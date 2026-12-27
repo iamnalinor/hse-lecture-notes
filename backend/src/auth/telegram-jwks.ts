@@ -32,7 +32,10 @@ function isJwksDocument(value: unknown): value is JwksDocument {
       (key) =>
         typeof key === "object" &&
         key !== null &&
-        KEY_FIELDS.every((name) => typeof (key as Record<string, unknown>)[name] === "string"),
+        KEY_FIELDS.every((name) => {
+          const field = (key as Record<string, unknown>)[name];
+          return typeof field === "string" && field.trim() !== "";
+        }),
     )
   );
 }

@@ -370,7 +370,7 @@ class _DocumentParser:
         if self._div_stack:
             self._div_stack[-1].proof_lines.append(proof)
             return
-        named = {m[1] for m in _REF_LINK_RE.finditer(title)}
+        named = {m[1] or m[2] for m in _REF_LINK_RE.finditer(title)}
         prev = next((b for b in self.blocks if b.anchor_id in named), None)
         if prev is None and self.blocks and self.blocks[-1].block_kind in _PROOF_OWNERS:
             prev = self.blocks[-1]

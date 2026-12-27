@@ -1,6 +1,16 @@
 {
   "lists": [
     {
+      "name": "internal line break",
+      "questions": ["x\ny", "q", "r"],
+      "valid": true
+    },
+    {
+      "name": "trailing line break",
+      "questions": ["x\n", "q", "r"],
+      "valid": false
+    },
+    {
       "name": "three short questions",
       "questions": ["Что такое ранг?", "Когда система совместна?", "Зачем нужен определитель?"],
       "valid": true

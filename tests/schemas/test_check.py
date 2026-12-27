@@ -40,6 +40,8 @@ def test_dates_stay_strings():
         "a: 1\nb: 2\na: 3",
         "x: [{a: 1, a: 2}]",
         "x: {<<: {a: 1, a: 2}}",
+        "x: {<<: {a: 1}, <<: {b: 2}}",
+        "a: &a {<<: *a}",
         "a: &a {x: 1, x: 2}\nb: {<<: *a}",
     ],
 )
@@ -50,6 +52,7 @@ def test_yaml_that_json_cannot_hold_is_rejected(text: str):
 
 def test_a_key_may_override_a_merged_one():
     assert check.load_yaml("a: &a {x: 1, y: 2}\nb: {<<: *a, x: 3}")["b"] == {"x": 3, "y": 2}
+    assert check.load_yaml("a: &a {x: 1}\nb: &b {<<: *a, x: 2}\nc: {<<: *b}")["c"] == {"x": 2}
     # The first source of a list wins where two sources share a key.
     assert check.load_yaml("b: {<<: [{x: 1, y: 1}, {x: 2}]}")["b"] == {"x": 1, "y": 1}
 

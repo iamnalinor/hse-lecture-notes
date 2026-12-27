@@ -20,12 +20,7 @@ import type { ServicePolicy } from "../src/types";
 import initialPolicy from "../policy.json";
 import { isNonEmpty } from "../src/text";
 import { gradeSourcesSql, parseGradeSources } from "./admin-grades";
-import {
-  mergePatch,
-  validatePolicy,
-  validatePolicyPatch,
-  withoutRetiredFields,
-} from "./admin-policy";
+import { applyPolicyPatch, validatePolicy, validatePolicyPatch } from "./admin-policy";
 import { assignmentSql, parseTelegramIds, rosterSql } from "./admin-tiers";
 
 const DB_NAME = "hse-lecture-notes";
@@ -125,8 +120,7 @@ function main(): void {
     validatePolicyPatch(raw);
     const previous = readPolicy(isRemote);
     const current: unknown = previous === null ? initialPolicy : JSON.parse(previous);
-    const merged = withoutRetiredFields(mergePatch(current, raw) as ServicePolicy);
-    validatePolicy(merged);
+    const merged = applyPolicyPatch(current, raw);
     const next = JSON.stringify(merged);
     writeD1(
       previous === null

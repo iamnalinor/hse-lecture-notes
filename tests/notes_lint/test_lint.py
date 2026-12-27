@@ -24,6 +24,7 @@ def test_lint_demo_clean(demo: Path):
         ("#ex:lec01:matrix", "#thm:lec01:matrixex", "the prefix here is ex:"),
         ("# Итоги", "# Самопроверка\n\n1. Задача.\n\n# Итоги", "section `# Самопроверка` is gone"),
         ("# Итоги", "# Глоссарий\n\nТермин\n:   определение.\n\n# Итоги", "section `# Глоссарий` is gone"),
+        ("date: 2026-09-03", "date: 2026-02-30", "01_sep03_matrices.md: front matter is not valid YAML"),
         ("date: 2026-09-03", "date: 2026-09-04", "mmmDD in the name"),
         ("# Итоги", "# Выводы", "no section `# Итоги`"),
         ("# Теория", "# Теория за \\$5", "literal $ in heading"),

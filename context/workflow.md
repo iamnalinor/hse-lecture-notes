@@ -10,8 +10,9 @@
 ./pipeline/setup.sh                     # TinyTeX + пакеты TeX Live + uv sync (идемпотентно, ~3 мин в первый раз)
 export PATH="$HOME/.TinyTeX/bin/x86_64-linux:$PATH"
 ./pipeline/fetch-sources.sh             # публичные репозитории-источники → sources/ (не коммитится)
-uv run pytest -q                        # пайплайн жив
 ```
+
+Для одной лекции достаточно проверок из §5. Полный `uv run pytest -q` выполняет CI. Для локального прогона установи также Bun и зависимости сайта по [шагу 3 в CLAUDE.md](../CLAUDE.md#environment).
 
 ## 1. Найти лекцию в плане курса
 

@@ -76,11 +76,12 @@ def test_text_of_an_unknown_div_and_an_orphan_proof_stay_in_the_section(tmp_path
     assert "Доказательство без утверждения." in section.statement_tex
 
 
-def test_a_proof_goes_to_the_block_its_title_names(tmp_path: Path) -> None:
+@pytest.mark.parametrize("title", ["теоремы [-@thm:x]", "[теоремы](#thm:x)"])
+def test_a_proof_goes_to_the_block_its_title_names(tmp_path: Path, title: str) -> None:
     _, blocks, _ = parse(
         tmp_path,
         "::: {.theorem #thm:x}\nТеорема.\n:::\n\n::: {.lemma #lem:y}\nЛемма.\n:::\n\n"
-        '::: {.proof title="теоремы [-@thm:x]"}\nПо лемме.\n:::\n',
+        f'::: {{.proof title="{title}"}}\nПо лемме.\n:::\n',
     )
     assert {b.anchor_id: b.proof_tex for b in blocks} == {"thm:x": "По лемме.", "lem:y": ""}
 

@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 
 import { buildPageContext } from "../../../src/chat/page-context";
 import { AgentToolRunner } from "../../../src/chat/tools/runner";
+import { SEARCH_MATERIALS_TOOL } from "../../../src/chat/tools/search-materials";
 import { TrackedD1 } from "../../../src/db";
 import { tokenizeAndStem } from "../../../src/stemmer";
 import { SqliteD1Shim } from "../../support/d1";
@@ -79,6 +80,8 @@ test("a question about grades from a lecture finds the syllabus and reads it unc
 test("on a syllabus page the model learns where the syllabus and the course materials are", async () => {
   const db = seedSyllabus();
   const list = await buildPageContext(db, "programs", "");
+  expect(list.context).toContain("Программы учебных дисциплин");
+  expect(SEARCH_MATERIALS_TOOL.description).toContain("программам учебных дисциплин");
   expect(list.outline).toContain("ПУДЫ (programs)");
   expect(list.outline).toContain("calculus: Математический анализ");
 

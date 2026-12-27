@@ -231,6 +231,8 @@ def _iter_body_blocks(body: ET.Element) -> list[ET.Element]:
     for child in body:
         if child.tag in (f"{W}p", f"{W}tbl"):
             blocks.append(child)
+        elif child.tag == "{http://schemas.openxmlformats.org/markup-compatibility/2006}AlternateContent":
+            raise ValueError("Unsupported block-level mc:AlternateContent in DOCX")
         elif child.tag == f"{W}sdt":
             if _is_toc_sdt(child):
                 continue
@@ -923,7 +925,7 @@ class _DocxConverter:
         plain = _plain_text(p)
         rendered = self._render_inlines(p)
         has_objects = any(node.tag in _OBJECT_TAGS for node in p.iter())
-        if not plain and "![" not in rendered and p.find(f".//{M}oMath") is None:
+        if not rendered.strip():
             return
         marker = self._numbering.next_marker(p)
         dotless_clause = None

@@ -89,15 +89,14 @@ def with_preview(body: str, block: str) -> str:
 def with_report(body: str, report: str) -> str:
     """Replace only the marked report: the rest of the description belongs to people and the preview.
 
-    A sync PR older than the markers has the report for its whole description, the preview after it;
-    the report is known by its first line.
+    In legacy descriptions the preview marks the end of the report. Without that boundary
+    keep the original body intact.
     """
     block = f"{REPORT_START}\n{report.strip()}\n{REPORT_END}"
     if first := REPORT.search(body):
         return body[: first.start()] + block + body[first.end() :]
-    if body.lstrip().startswith(REPORT_TITLE):
-        preview = PREVIEW.search(body)
-        return f"{block}\n\n{preview[0]}" if preview else block
+    if body.lstrip().startswith(REPORT_TITLE) and (preview := PREVIEW.search(body)):
+        return append_block(block, body[preview.start() :])
     return append_block(body, block)
 
 

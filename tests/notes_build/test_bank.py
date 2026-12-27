@@ -378,6 +378,14 @@ OTHER_BANK = """questions:
 """
 
 
+def test_invalid_questions_do_not_hide_schema_errors(demo: Path):
+    path = make_bank(demo, SHARED)
+    path.with_name("exam2-bank.yaml").write_text("questions: 42", encoding="utf-8")
+    with pytest.raises(ticket_bank.BankError, match=r"exam2-bank\.yaml.*questions"):
+        ticket_bank.load(path)
+    assert ticket_bank.snippets_markdown({"questions": 42}) == ""
+
+
 def test_answer_from_takes_the_answer_of_another_bank(demo: Path):
     assert BANK != SHARED
     path = make_bank(demo, SHARED)

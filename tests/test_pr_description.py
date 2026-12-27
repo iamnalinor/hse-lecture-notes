@@ -18,10 +18,12 @@ def test_replacing_sync_report_preserves_the_preview():
 
 def test_a_sync_pr_older_than_the_markers_gets_its_report_replaced():
     legacy = f"## Обновление документов ВШЭ\n\nOld report\n\n{OLD}"
+    legacy += "\nManual"
     updated = pr.with_report(legacy, "New report")
-    assert updated == f"{pr.REPORT_START}\nNew report\n{pr.REPORT_END}\n\n{OLD}"
-    assert pr.with_report("## Обновление документов ВШЭ\n\nOld report", "New report\n") == (
-        f"{pr.REPORT_START}\nNew report\n{pr.REPORT_END}"
+    assert updated == f"{pr.REPORT_START}\nNew report\n{pr.REPORT_END}\n\n{OLD}\nManual"
+    unknown_end = "## Обновление документов ВШЭ\n\nOld report\nManual"
+    assert pr.with_report(unknown_end, "New report\n") == (
+        f"{unknown_end}\n\n{pr.REPORT_START}\nNew report\n{pr.REPORT_END}"
     )
 
 

@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, setSystemTime, test } from "bun:
 
 import type { CaptchaAllowanceJwtPayload, Env, SessionJwtPayload } from "../../src/types";
 
+import { MINIMUMS } from "../../scripts/admin-policy";
 import { verifyCaptchaAllowance } from "../../src/allowance/captcha";
 import {
   ALLOWANCE_COOKIE_NAME,
@@ -29,6 +30,7 @@ import {
   signHs256Jwt,
 } from "../../src/crypto";
 import { TrackedD1 } from "../../src/db";
+import { defined } from "../../src/defined";
 import { normalizeIpAddress } from "../../src/http/ip-address";
 import { didFinalizeRunAtomically } from "../../src/quotas/finalize";
 import { answering } from "../support/async";
@@ -518,6 +520,24 @@ describe("chat with the captcha allowance", () => {
     });
     expect(threads(fx)).toEqual({ telegram_id: null, browser_id: browserId });
   });
+
+  test.each(["guest", "student"])(
+    "the minimum body limit admits a signed %s question",
+    async (tier) => {
+      const fx = fixture();
+      fx.shim.sqlite.run(
+        "UPDATE service_config SET value_json = json_set(value_json, '$.maxBodyBytes', ?) WHERE key = 'policy'",
+        [defined(MINIMUMS.maxBodyBytes)],
+      );
+      studentTier(fx.shim, "student");
+      const issued = await issue(fx);
+      const sessionToken =
+        tier === "guest" ? null : await sessionFor(await browserIdOf(fx, issued));
+      const frame = frameOf(issued, { sessionToken, text: "x", clientRequestId: "x" });
+      expect((await send(fx, frame)).status).toBe(200);
+      expect(runs(fx)).toMatchObject({ tier });
+    },
+  );
 
   test("a signed-in chat reads its account from the session on every request, never from the allowance", async () => {
     const fx = fixture();

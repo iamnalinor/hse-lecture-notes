@@ -30,7 +30,7 @@ function parseToolArgs(rawArgs: string): null | ToolArgs {
 
 /**
 Runs the model's tool calls for one turn: parses arguments, caches repeated calls and
-keeps every output under the per-call and per-turn character budgets.
+limits material returned per call and per turn. The loop may add a fixed explanation for skipped calls.
 */
 export class AgentToolRunner {
   private readonly ctx: ToolExecutionContext;

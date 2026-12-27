@@ -13,7 +13,7 @@ from .common import (
     Node,
     Report,
     ast_of,
-    attribute_refs,
+    attribute_nodes,
     check_attribute_slashes,
     check_cite,
     check_div_classes,
@@ -28,7 +28,6 @@ from .common import (
     iter_nodes,
     parse_day,
     split_sections,
-    walk,
 )
 
 MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
@@ -339,12 +338,11 @@ def lint_notes(
     sec = check_sections(rep, rel, blocks, cfg["courses"][course]["has_practice"])
 
     course_labels = labels.get(course, {})
-    walk(blocks, lambda n: _check_node(rep, rel, n, course_labels, lec_nn))
+    nodes = iter_nodes(blocks) + attribute_nodes(blocks)
+    for n in nodes:
+        _check_node(rep, rel, n, course_labels, lec_nn)
     check_texts(rep, rel, blocks)
-    in_attributes = attribute_refs(blocks)
-    for n in in_attributes:
-        check_cite(rep, rel, n, course_labels)
-    cites = [n for n in iter_nodes(blocks) if n["t"] == "Cite"] + in_attributes
+    cites = [n for n in nodes if n["t"] == "Cite"]
     _check_later_lectures(rep, rel, cites, lec_nn)
     _check_proof_order(rep, rel, blocks)
     _check_figure_mentions(rep, rel, blocks, cites)

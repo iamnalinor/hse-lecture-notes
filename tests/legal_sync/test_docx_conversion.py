@@ -68,10 +68,23 @@ def test_fidelity_reports_a_lost_formula() -> None:
     assert losses(raw, "Коэффициент $y$", []) == [("formula x", 1)]
 
 
-@pytest.mark.parametrize("text", ["", "Схема подачи "])
+def test_block_alternate_content_is_not_silently_discarded():
+    image = paragraph("", extra=DRAWING)
+    raw = make_docx(
+        paragraph("1. Пункт.")
+        + '<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006">'
+        + f'<mc:Choice Requires="a">{image}</mc:Choice><mc:Fallback>{image}</mc:Fallback></mc:AlternateContent>',
+        rels_xml=IMAGE_REL,
+        media={"image1.png": PNG},
+    )
+    with pytest.raises(ValueError, match="AlternateContent"):
+        convert_docx_bytes(raw)
+
+
+@pytest.mark.parametrize("text, label", [("", ""), ("", "Срок подачи"), ("Схема подачи ", "Срок подачи")])
 @pytest.mark.parametrize("in_table", [False, True])
-def test_footnote_with_an_image(text: str, in_table: bool) -> None:
-    content = paragraph("Срок подачи", extra='<w:r><w:footnoteReference w:id="1"/></w:r>')
+def test_footnote_with_an_image(text: str, label: str, in_table: bool) -> None:
+    content = paragraph(label, extra='<w:r><w:footnoteReference w:id="1"/></w:r>')
     if in_table:
         # A cell with a line break is rendered as HTML, where footnotes are printed under the table.
         content = f"<w:tbl><w:tr><w:tc>{content}{paragraph('30 июня')}</w:tc></w:tr></w:tbl>"

@@ -30,7 +30,7 @@
     "rateLimitPerMinute": {"$ref": "#/$defs/limit"},
     "maxQuestionChars": {"$ref": "#/$defs/limit", "minimum": 1},
     "maxQuoteChars": {"$ref": "#/$defs/limit"},
-    "maxBodyBytes": {"$ref": "#/$defs/limit", "minimum": 256},
+    "maxBodyBytes": {"$ref": "#/$defs/limit", "minimum": 2048},
     "maxHistoryChars": {"$ref": "#/$defs/limit", "minimum": 2000},
     "maxToolRounds": {"$ref": "#/$defs/limit", "minimum": 2},
     "maxToolCalls": {"$ref": "#/$defs/limit"},

@@ -49,7 +49,7 @@ def test_all_registered_data():
     ("kind", "key", "invalid"),
     [
         ("policy", "maxQuestionChars", 0),
-        ("policy", "maxBodyBytes", 255),
+        ("policy", "maxBodyBytes", 2047),
         ("policy", "maxHistoryChars", 1999),
         ("policy", "maxResponseChars", 0),
         ("policy", "maxRunDurationMs", 999),

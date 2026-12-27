@@ -21,7 +21,14 @@ def test_collect_checks_targets_before_replacing_previous_copy(tmp_path: Path):
     assert (dest / "a_theory.pdf").read_bytes() == b"old"
     (pdf / "a").mkdir(parents=True)
     (pdf / "a/theory.pdf").write_bytes(b"new")
-    assert (dest / "a_gone.pdf").exists()
+    foreign = dest / "README.md"
+    foreign.write_text("keep")
+    with pytest.raises(ValueError, match=r"README\.md"):
+        collect(src, pdf, dest)
+    assert foreign.read_text() == "keep"
+    assert (dest / "a_theory.pdf").read_bytes() == b"old"
+    assert (dest / "a_gone.pdf").read_bytes() == b"stale"
+    foreign.unlink()
     collect(src, pdf, dest)
     assert (dest / "a_theory.pdf").read_bytes() == b"new"
     assert not (dest / "a_gone.pdf").exists()
