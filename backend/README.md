@@ -198,7 +198,8 @@ Roster sync replaces only student assignments created by roster sync. It preserv
 # Biome, ESLint, tsc and knip; rewrites what it can fix. CI runs `lint:ci`, which only checks.
 bun run lint
 bun test
-# Opt-in real API checks: one short answer and a two-round tool exchange.
+# Opt-in real API checks, billed to the key: a short answer, a two-round tool exchange and a replay of
+# the saved history. One run makes up to six OpenAI calls or up to eight Anthropic calls.
 # Uses the key and optional OPENAI_BASE_URL from the ignored root .env.
 env -u OPENAI_API_KEY -u OPENAI_BASE_URL OPENAI_LIVE_TESTS=1 \
   bun --env-file=../.env test tests/llm/openai-live.test.ts

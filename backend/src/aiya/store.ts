@@ -77,6 +77,7 @@ export async function readSnapshot(db: TrackedD1): Promise<Snapshot> {
   return { revision: row.revision, groups, size: result.meta.size_after };
 }
 
+/** A status seen for the first time is an event too: the comment in migration 0005 predates this rule. */
 function changes(group: string, old: Group, page: Group): Change[] {
   const events: Change[] = [];
   for (const [contest, students] of Object.entries(page.contests)) {
