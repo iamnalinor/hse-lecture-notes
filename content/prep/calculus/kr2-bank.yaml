@@ -38,19 +38,19 @@ questions:
     kind: infinity
     topic: infinity
     text: >-
-      Найдите пределы функции $\frac{2x^3 - 1}{\sqrt{x^6 + x + 1}}$ при $x \to +\infty$ и при $x \to -\infty$.
+      Найди пределы функции $\frac{2x^3 - 1}{\sqrt{x^6 + x + 1}}$ при $x \to +\infty$ и при $x \to -\infty$.
     refs: [prob:kr2:infinity-ratio]
   - id: inf-conjugate
     kind: infinity
     topic: infinity
     text: >-
-      Найдите пределы функции $x + \sqrt{x^2 + 4x + 1}$ при $x \to +\infty$ и при $x \to -\infty$.
+      Найди пределы функции $x + \sqrt{x^2 + 4x + 1}$ при $x \to +\infty$ и при $x \to -\infty$.
     refs: [prob:kr2:infinity-conjugate]
   - id: inf-sqrt-2x
     kind: infinity
     topic: infinity
     text: >-
-      Найдите пределы функции $\sqrt{4x^2 + x} + 2x$ при $x \to +\infty$ и при $x \to -\infty$.
+      Найди пределы функции $\sqrt{4x^2 + x} + 2x$ при $x \to +\infty$ и при $x \to -\infty$.
     answer: >-
       При $x \to +\infty$ предел $+\infty$. При $x \to -\infty$ — сопряженное:
       $\frac{x}{\sqrt{4x^2 + x} - 2x}$, $\sqrt{4x^2 + x} = -2x\sqrt{1 + \frac{1}{4x}}$, ответ $-\frac14$.
@@ -58,7 +58,7 @@ questions:
     kind: infinity
     topic: infinity
     text: >-
-      Найдите пределы функции $\frac{\sqrt{x^2 + 1} + x}{3x - 1}$ при $x \to +\infty$ и при $x \to -\infty$.
+      Найди пределы функции $\frac{\sqrt{x^2 + 1} + x}{3x - 1}$ при $x \to +\infty$ и при $x \to -\infty$.
     answer: >-
       Делим на $x$; $\frac{\sqrt{x^2 + 1}}{x} \to 1$ при $x \to +\infty$ и $\to -1$ при $x \to -\infty$.
       Ответ: $\frac23$ и $0$.
@@ -67,21 +67,21 @@ questions:
     kind: o-params
     topic: o-params
     text: >-
-      Пусть $f(x) = x + 2x^2 - x^3 + o(x^3)$ при $x \to 0$. Найдите все $a, b$, при которых существует конечный
-      предел $\lim_{x \to 0} \frac{f(x + x^2) - ax - bx^2}{x^3}$, и найдите его.
+      Пусть $f(x) = x + 2x^2 - x^3 + o(x^3)$ при $x \to 0$. Найди все $a, b$, при которых существует конечный
+      предел $\lim_{x \to 0} \frac{f(x + x^2) - ax - bx^2}{x^3}$, и найди его.
     refs: [prob:kr2:o-composite]
   - id: op-cos-root
     kind: o-params
     topic: o-params
     text: >-
-      Найдите все $a, b$, при которых $a\cos x + b - \sqrt{1 + x^2} = o(x^2)$ при $x \to 0$.
+      Найди все $a, b$, при которых $a\cos x + b - \sqrt{1 + x^2} = o(x^2)$ при $x \to 0$.
     refs: [prob:kr2:o-cos-root]
   - id: op-composite-2
     kind: o-params
     topic: o-params
     text: >-
-      Пусть $f(x) = x - x^2 + 2x^3 + o(x^3)$ при $x \to 0$. Найдите все $a, b$, при которых существует конечный
-      предел $\lim_{x \to 0} \frac{f(x - 2x^2) - ax - bx^2}{x^3}$, и найдите его.
+      Пусть $f(x) = x - x^2 + 2x^3 + o(x^3)$ при $x \to 0$. Найди все $a, b$, при которых существует конечный
+      предел $\lim_{x \to 0} \frac{f(x - 2x^2) - ax - bx^2}{x^3}$, и найди его.
     answer: >-
       $f(x - 2x^2) = x - 3x^2 + 6x^3 + o(x^3)$; $a = 1$, $b = -3$, предел $6$. При других $a, b$ первый
       ненулевой коэффициент стоит при $x$ или $x^2$, и отношение стремится к бесконечности.
@@ -89,7 +89,7 @@ questions:
     kind: o-params
     topic: o-params
     text: >-
-      Найдите все $a, b$, при которых $a e^{x^2} + b\cos x - 1 = o(x^2)$ при $x \to 0$.
+      Найди все $a, b$, при которых $a e^{x^2} + b\cos x - 1 = o(x^2)$ при $x \to 0$.
     answer: >-
       $a e^{x^2} + b\cos x - 1 = (a + b - 1) + \left(a - \frac b2\right)x^2 + o(x^2)$; оба коэффициента
       нулевые: $a = \frac13$, $b = \frac23$.
@@ -98,59 +98,59 @@ questions:
     kind: limits
     topic: limits
     text: >-
-      Найдите $\lim\limits_{x \to 0} \frac{\ln(1 + \sin 4x)\,(e^{x^2} - 1)}{x\,(1 - \cos 2x)}$.
+      Найди $\lim\limits_{x \to 0} \frac{\ln(1 + \sin 4x)\,(e^{x^2} - 1)}{x\,(1 - \cos 2x)}$.
     refs: [prob:kr2:equiv-product]
   - id: lim-one-infinity
     kind: limits
     topic: limits
     text: >-
-      Найдите $\lim\limits_{x \to 0} \left(\frac{1 + \operatorname{tg} 3x}{1 + \sin x}\right)^{1/x}$.
+      Найди $\lim\limits_{x \to 0} \left(\frac{1 + \operatorname{tg} 3x}{1 + \sin x}\right)^{1/x}$.
     refs: [prob:kr2:one-infinity]
   - id: lim-exp-diff
     kind: limits
     topic: limits
-    text: Найдите $\lim\limits_{x \to 0} \frac{e^{5x} - e^{2x}}{\sin 3x}$.
+    text: Найди $\lim\limits_{x \to 0} \frac{e^{5x} - e^{2x}}{\sin 3x}$.
     answer: >-
       $1$. *Ключ:* $e^{5x} - e^{2x} = e^{2x}(e^{3x} - 1)$, $e^{3x} - 1 \sim 3x$, $\sin 3x \sim 3x$, $e^{2x} \to 1$.
   - id: lim-root-log-cos
     kind: limits
     topic: limits
-    text: Найдите $\lim\limits_{x \to 0} \frac{\sqrt[3]{1 + x \sin 2x} - 1}{\ln \cos x}$.
+    text: Найди $\lim\limits_{x \to 0} \frac{\sqrt[3]{1 + x \sin 2x} - 1}{\ln \cos x}$.
     answer: >-
       $-\frac43$. Числитель $\sim \frac{x \sin 2x}{3} \sim \frac{2x^2}{3}$; знаменатель
       $\ln\bigl(1 + (\cos x - 1)\bigr) \sim \cos x - 1 \sim -\frac{x^2}{2}$.
   - id: lim-shift
     kind: limits
     topic: limits
-    text: Найдите $\lim\limits_{x \to 1} \frac{\operatorname{arctg}(x^2 - 1)}{\ln x}$.
+    text: Найди $\lim\limits_{x \to 1} \frac{\operatorname{arctg}(x^2 - 1)}{\ln x}$.
     answer: >-
       $2$. Замена $t = x - 1 \to 0$: $\operatorname{arctg}(x^2 - 1) \sim x^2 - 1 = t(t + 2) \sim 2t$,
       $\ln x = \ln(1 + t) \sim t$.
   - id: lim-infinity-log
     kind: limits
     topic: limits
-    text: Найдите $\lim\limits_{x \to +\infty} x\bigl(\ln(x + 2) - \ln x\bigr)$.
+    text: Найди $\lim\limits_{x \to +\infty} x\bigl(\ln(x + 2) - \ln x\bigr)$.
     answer: >-
       $2$. $\ln(x + 2) - \ln x = \ln\left(1 + \frac2x\right) \sim \frac2x$ при $x \to +\infty$
       (подстановка $u = \frac2x \to 0$).
   - id: lim-one-infinity-rational
     kind: limits
     topic: limits
-    text: Найдите $\lim\limits_{x \to \infty} \left(\frac{x^2 + 2}{x^2 - 3}\right)^{x^2}$.
+    text: Найди $\lim\limits_{x \to \infty} \left(\frac{x^2 + 2}{x^2 - 3}\right)^{x^2}$.
     answer: >-
       $e^5$. Основание $1 + \frac{5}{x^2 - 3}$, логарифм основания $\sim \frac{5}{x^2 - 3}$, показатель
       $x^2 \ln(\ldots) \to 5$.
   - id: lim-cos-power
     kind: limits
     topic: limits
-    text: Найдите $\lim\limits_{x \to 0} (\cos 2x)^{1/x^2}$.
+    text: Найди $\lim\limits_{x \to 0} (\cos 2x)^{1/x^2}$.
     answer: >-
       $e^{-2}$. $\ln \cos 2x \sim \cos 2x - 1 \sim -\frac{(2x)^2}{2} = -2x^2$, показатель
       $\frac{\ln \cos 2x}{x^2} \to -2$.
   - id: lim-arcsin
     kind: limits
     topic: limits
-    text: Найдите $\lim\limits_{x \to 0} \frac{e^{\sin 3x} - 1}{\arcsin 2x}$.
+    text: Найди $\lim\limits_{x \to 0} \frac{e^{\sin 3x} - 1}{\arcsin 2x}$.
     answer: >-
       $\frac32$. $e^{\sin 3x} - 1 \sim \sin 3x \sim 3x$, $\arcsin 2x \sim 2x$ (следствие [-@cor:lec11:arc-limits]).
 
@@ -166,15 +166,15 @@ questions:
     kind: continuity
     topic: continuity
     text: >-
-      Найдите точки разрыва функции $f(x) = \frac{x^2 - x}{|x|\,(x^2 - 1)}$, определите их род
-      и доопределите функцию по непрерывности, где это возможно.
+      Найди точки разрыва функции $f(x) = \frac{x^2 - x}{|x|\,(x^2 - 1)}$, определи их род
+      и доопредели функцию по непрерывности, где это возможно.
     refs: [prob:kr2:classify]
   - id: cont-sin-removable
     kind: continuity
     topic: continuity
     text: >-
-      Найдите точки разрыва функции $f(x) = \frac{\sin x}{x(x - \pi)}$, определите их род
-      и доопределите функцию по непрерывности, где это возможно.
+      Найди точки разрыва функции $f(x) = \frac{\sin x}{x(x - \pi)}$, определи их род
+      и доопредели функцию по непрерывности, где это возможно.
     answer: >-
       Обе точки $0$ и $\pi$ — устранимые разрывы. При $x \to 0$: $\frac{\sin x}{x} \to 1$, предел $-\frac1\pi$.
       При $x \to \pi$: $\sin x = -\sin(x - \pi) \sim -(x - \pi)$, предел $-\frac1\pi$. Доопределение:
@@ -182,7 +182,7 @@ questions:
   - id: cont-arctg-jump
     kind: continuity
     topic: continuity
-    text: Исследуйте на непрерывность функцию $f(x) = \operatorname{arctg}\frac{1}{x - 2}$.
+    text: Исследуй на непрерывность функцию $f(x) = \operatorname{arctg}\frac{1}{x - 2}$.
     answer: >-
       Непрерывна при $x \ne 2$. В точке $2$: $f(2 - 0) = -\frac\pi2$ (аргумент стремится к $-\infty$),
       $f(2 + 0) = \frac\pi2$; скачок величины $\pi$.
@@ -200,18 +200,18 @@ questions:
     kind: rules
     topic: rules
     text: >-
-      Найдите производную функции $y = x \arcsin\frac x2 + \sqrt{4 - x^2}$ на $(-2;\ 2)$ и уравнение
+      Найди производную функции $y = x \arcsin\frac x2 + \sqrt{4 - x^2}$ на $(-2;\ 2)$ и уравнение
       касательной к её графику в точке с абсциссой $1$.
     refs: [prob:kr2:derivative-tangent]
   - id: rules-log-diff
     kind: rules
     topic: rules
-    text: Найдите $y'(1)$ для $y = (x^2 + 1)^{\operatorname{arctg} x}$.
+    text: Найди $y'(1)$ для $y = (x^2 + 1)^{\operatorname{arctg} x}$.
     refs: [prob:kr2:log-diff]
   - id: rules-ln-tg
     kind: rules
     topic: rules
-    text: Найдите производную функции $y = \ln \operatorname{tg}\frac x2$ при $0 < x < \pi$ и упростите её.
+    text: Найди производную функции $y = \ln \operatorname{tg}\frac x2$ при $0 < x < \pi$ и упрости её.
     answer: >-
       $y' = \frac{1}{\operatorname{tg}(x/2)} \cdot \frac{1}{2\cos^2(x/2)} = \frac{1}{2 \sin\frac x2 \cos\frac x2}
       = \frac{1}{\sin x}$.
@@ -219,20 +219,20 @@ questions:
     kind: rules
     topic: rules
     text: >-
-      Докажите, что $f(x) = x^3 + 2x + 1$ обратима на $\R$, и найдите $(f^{-1})'(4)$.
+      Докажи, что $f(x) = x^3 + 2x + 1$ обратима на $\R$, и найди $(f^{-1})'(4)$.
     answer: >-
       $\frac15$. $f'(x) = 3x^2 + 2 > 0$, $f$ строго возрастает и непрерывна; $f(1) = 4$, $f'(1) = 5$,
       $(f^{-1})'(4) = \frac{1}{f'(1)}$.
   - id: rules-tangent
     kind: rules
     topic: rules
-    text: Напишите уравнение касательной к графику $y = e^{2x} - x$ в точке с абсциссой $0$.
+    text: Напиши уравнение касательной к графику $y = e^{2x} - x$ в точке с абсциссой $0$.
     answer: >-
       $y = x + 1$: $y(0) = 1$, $y' = 2e^{2x} - 1$, $y'(0) = 1$.
   - id: rules-arctg-root
     kind: rules
     topic: rules
-    text: Найдите производную функции $y = \operatorname{arctg}\frac{x}{\sqrt{1 - x^2}}$ при $|x| < 1$ и упростите её.
+    text: Найди производную функции $y = \operatorname{arctg}\frac{x}{\sqrt{1 - x^2}}$ при $|x| < 1$ и упрости её.
     answer: >-
       $y' = \frac{1}{1 + \frac{x^2}{1 - x^2}} \cdot \frac{\sqrt{1 - x^2} + \frac{x^2}{\sqrt{1 - x^2}}}{1 - x^2}
       = (1 - x^2) \cdot \frac{1}{(1 - x^2)^{3/2}} = \frac{1}{\sqrt{1 - x^2}}$.
@@ -240,7 +240,7 @@ questions:
     kind: rules
     topic: rules
     text: >-
-      Кривая задана параметрически: $x = t^3 + t$, $y = t^2 + 2t$. Найдите $y'_x$ и уравнение касательной
+      Кривая задана параметрически: $x = t^3 + t$, $y = t^2 + 2t$. Найди $y'_x$ и уравнение касательной
       в точке $t = 1$.
     answer: >-
       $x'_t = 3t^2 + 1 > 0$, $y'_x = \frac{2t + 2}{3t^2 + 1}$. При $t = 1$: точка $(2;\ 3)$, наклон $1$,
@@ -248,7 +248,7 @@ questions:
   - id: rules-x-ln-x
     kind: rules
     topic: rules
-    text: Найдите производную функции $y = x^{\ln x}$ при $x > 0$.
+    text: Найди производную функции $y = x^{\ln x}$ при $x > 0$.
     answer: >-
       $y = e^{\ln^2 x}$, $y' = e^{\ln^2 x} \cdot \frac{2 \ln x}{x} = \frac{2 \ln x}{x}\, x^{\ln x}$.
 
@@ -257,25 +257,25 @@ questions:
     kind: extrema
     topic: extrema
     text: >-
-      Найдите наибольшее и наименьшее значения функции $f(x) = 2x^3 - 3x^2 - 12x + 1$ на отрезке $[-2;\ 3]$.
+      Найди наибольшее и наименьшее значения функции $f(x) = 2x^3 - 3x^2 - 12x + 1$ на отрезке $[-2;\ 3]$.
     refs: [prob:kr2:max-min]
   - id: ext-cusp
     kind: extrema
     topic: extrema
-    text: Найдите промежутки монотонности и точки экстремума функции $f(x) = \sqrt[3]{x^2}\,(x - 5)$.
+    text: Найди промежутки монотонности и точки экстремума функции $f(x) = \sqrt[3]{x^2}\,(x - 5)$.
     refs: [prob:kr2:monotone-cusp]
   - id: ext-quartic
     kind: extrema
     topic: extrema
     text: >-
-      Найдите наибольшее и наименьшее значения функции $f(x) = x^4 - 2x^2 + 3$ на отрезке $[-1;\ 2]$.
+      Найди наибольшее и наименьшее значения функции $f(x) = x^4 - 2x^2 + 3$ на отрезке $[-1;\ 2]$.
     answer: >-
       $f' = 4x(x^2 - 1)$, критические $-1$, $0$, $1$; $f(-1) = 2$, $f(0) = 3$, $f(1) = 2$, $f(2) = 11$.
       Наибольшее $11$ (в точке $2$), наименьшее $2$ (в точках $\pm 1$).
   - id: ext-trig
     kind: extrema
     topic: extrema
-    text: Найдите наибольшее и наименьшее значения функции $f(x) = x + 2\cos x$ на отрезке $[0;\ \pi]$.
+    text: Найди наибольшее и наименьшее значения функции $f(x) = x + 2\cos x$ на отрезке $[0;\ \pi]$.
     answer: >-
       $f' = 1 - 2\sin x = 0$ при $x = \frac\pi6$ и $\frac{5\pi}{6}$. Значения: $f(0) = 2$,
       $f\left(\frac\pi6\right) = \frac\pi6 + \sqrt3 \approx 2{,}26$, $f\left(\frac{5\pi}{6}\right) = \frac{5\pi}{6} - \sqrt3
@@ -284,7 +284,7 @@ questions:
   - id: ext-rational
     kind: extrema
     topic: extrema
-    text: Найдите промежутки монотонности и точки экстремума функции $f(x) = \frac{x^2}{x - 1}$.
+    text: Найди промежутки монотонности и точки экстремума функции $f(x) = \frac{x^2}{x - 1}$.
     answer: >-
       $f' = \frac{x(x - 2)}{(x - 1)^2}$. Возрастает на $(-\infty;\ 0]$ и на $[2;\ +\infty)$, убывает на
       $[0;\ 1)$ и на $(1;\ 2]$. Максимум в точке $0$ ($f(0) = 0$), минимум в точке $2$ ($f(2) = 4$).
@@ -292,7 +292,7 @@ questions:
     kind: extrema
     topic: extrema
     text: >-
-      Найдите промежутки монотонности, точки экстремума, наибольшее и наименьшее значения
+      Найди промежутки монотонности, точки экстремума, наибольшее и наименьшее значения
       функции $f(x) = x e^{-x^2}$ на $\R$.
     answer: >-
       $f' = (1 - 2x^2)e^{-x^2}$. Возрастает на $\left[-\frac{1}{\sqrt2};\ \frac{1}{\sqrt2}\right]$, убывает на
@@ -302,7 +302,7 @@ questions:
   - id: ext-ray
     kind: extrema
     topic: extrema
-    text: Найдите наименьшее значение функции $f(x) = x + \frac{4}{x^2}$ при $x > 0$.
+    text: Найди наименьшее значение функции $f(x) = x + \frac{4}{x^2}$ при $x > 0$.
     answer: >-
       $3$, в точке $x = 2$. $f' = 1 - \frac{8}{x^3}$: $f' < 0$ на $(0;\ 2)$ и $f' > 0$ на $(2;\ +\infty)$, поэтому
       $f$ убывает на $(0;\ 2]$ и возрастает на $[2;\ +\infty)$.
@@ -310,7 +310,7 @@ questions:
     kind: extrema
     topic: extrema
     text: >-
-      Найдите наибольшее и наименьшее значения функции $f(x) = x^2 - 4|x - 1|$ на отрезке $[-1;\ 3]$.
+      Найди наибольшее и наименьшее значения функции $f(x) = x^2 - 4|x - 1|$ на отрезке $[-1;\ 3]$.
     answer: >-
       При $x < 1$ имеем $f = x^2 + 4x - 4$, $f' = 2x + 4 \ne 0$ на $[-1;\ 1)$; при $x > 1$ имеем $f = (x - 2)^2$,
       ноль производной в точке $2$; в точке $1$ производной нет ($f'_- = 6$, $f'_+ = -2$). Значения:
@@ -332,12 +332,12 @@ questions:
   - id: mv-arctg
     kind: mean-value
     topic: mean-value
-    text: Докажите, что $\frac{x}{1 + x^2} < \operatorname{arctg} x < x$ при $x > 0$.
+    text: Докажи, что $\frac{x}{1 + x^2} < \operatorname{arctg} x < x$ при $x > 0$.
     refs: [prob:kr2:arctg-bounds]
   - id: mv-one-root
     kind: mean-value
     topic: mean-value
-    text: Докажите, что уравнение $x^5 + x^3 + x - 1 = 0$ имеет ровно один действительный корень.
+    text: Докажи, что уравнение $x^5 + x^3 + x - 1 = 0$ имеет ровно один действительный корень.
     answer: >-
       $f(0) = -1 < 0 < 2 = f(1)$: корень есть (Больцано–Коши). $f' = 5x^4 + 3x^2 + 1 > 0$, по следствию
       [-@cor:lec13:roots] корней не больше одного.
@@ -351,28 +351,28 @@ questions:
   - id: mv-lagrange-c
     kind: mean-value
     topic: mean-value
-    text: Найдите точку $c$ из теоремы Лагранжа для $f(x) = x^3$ на отрезке $[0;\ 3]$.
+    text: Найди точку $c$ из теоремы Лагранжа для $f(x) = x^3$ на отрезке $[0;\ 3]$.
     answer: >-
       $c = \sqrt3$: $\frac{27 - 0}{3} = 9 = 3c^2$, и $\sqrt3 \in (0;\ 3)$.
   - id: mv-cauchy-c
     kind: mean-value
     topic: mean-value
     text: >-
-      Найдите точку $c$ из теоремы Коши для $f(x) = e^x$, $g(x) = e^{2x}$ на отрезке $[0;\ \ln 2]$.
+      Найди точку $c$ из теоремы Коши для $f(x) = e^x$, $g(x) = e^{2x}$ на отрезке $[0;\ \ln 2]$.
     answer: >-
       $c = \ln\frac32$. $g' = 2e^{2x} \ne 0$; $\frac{2 - 1}{4 - 1} = \frac13 = \frac{e^c}{2e^{2c}} = \frac{1}{2e^c}$,
       $e^c = \frac32$, и $0 < \ln\frac32 < \ln 2$.
   - id: mv-sqrt
     kind: mean-value
     topic: mean-value
-    text: Докажите, что $\sqrt x < \frac{x + 1}{2}$ при $x > 1$.
+    text: Докажи, что $\sqrt x < \frac{x + 1}{2}$ при $x > 1$.
     answer: >-
       Лагранж для $\sqrt x$ на $[1;\ x]$: $\sqrt x - 1 = \frac{x - 1}{2\sqrt c}$, $1 < c < x$, поэтому
       $\sqrt x - 1 < \frac{x - 1}{2}$.
   - id: mv-arcsin-arccos
     kind: mean-value
     topic: mean-value
-    text: Докажите, что $\arcsin x + \arccos x = \frac\pi2$ при $x \in [-1;\ 1]$.
+    text: Докажи, что $\arcsin x + \arccos x = \frac\pi2$ при $x \in [-1;\ 1]$.
     answer: >-
       На $(-1;\ 1)$ производная суммы $\frac{1}{\sqrt{1 - x^2}} - \frac{1}{\sqrt{1 - x^2}} = 0$, по следствию
       [-@cor:lec13:constant] сумма постоянна; при $x = 0$ она равна $0 + \frac\pi2$. В точках $\pm 1$ —
@@ -380,5 +380,5 @@ questions:
   - id: mv-identity
     kind: mean-value
     topic: mean-value
-    text: Докажите тождество $2\operatorname{arctg} x + \arcsin\frac{2x}{1 + x^2} = \pi$ при $x \ge 1$.
+    text: Докажи тождество $2\operatorname{arctg} x + \arcsin\frac{2x}{1 + x^2} = \pi$ при $x \ge 1$.
     refs: [prob:lec13:identity]

@@ -71,7 +71,7 @@ archived: true
 ## Прототипы
 
 ::: {.problem #prob:kr1:ind-divisibility}
-Докажите, что $3^{2n+1} + 2^{n+2}$ делится на $7$ при всех $n \in \N$.
+Докажи, что $3^{2n+1} + 2^{n+2}$ делится на $7$ при всех $n \in \N$.
 :::
 
 ::: solution
@@ -87,7 +87,7 @@ $$f(k+1) = 9 \cdot 3^{2k+1} + 2 \cdot 2^{k+2} = 9\left(3^{2k+1} + 2^{k+2}\right)
 :::
 
 ::: {.problem #prob:kr1:ind-identity}
-Докажите, что при всех $n \in \N$
+Докажи, что при всех $n \in \N$
 $$\frac{1}{1 \cdot 4} + \frac{1}{4 \cdot 7} + \dots + \frac{1}{(3n - 2)(3n + 1)} = \frac{n}{3n + 1}.$$
 :::
 
@@ -102,7 +102,7 @@ $$\frac{k}{3k+1} + \frac{1}{(3k+1)(3k+4)} = \frac{k(3k + 4) + 1}{(3k+1)(3k+4)} =
 :::
 
 ::: {.problem #prob:kr1:ind-n0}
-При каких $n \in \N$ верно неравенство $2^n > n^2 + n$? Докажите.
+При каких $n \in \N$ верно неравенство $2^n > n^2 + n$? Докажи.
 :::
 
 ::: solution
@@ -118,7 +118,7 @@ $$\frac{k}{3k+1} + \frac{1}{(3k+1)(3k+4)} = \frac{k(3k + 4) + 1}{(3k+1)(3k+4)} =
 :::
 
 ::: {.problem #prob:kr1:ind-strengthen}
-Докажите, что $1 + \dfrac{1}{2^3} + \dfrac{1}{3^3} + \dots + \dfrac{1}{n^3} < \dfrac32$ при всех $n \in \N$.
+Докажи, что $1 + \dfrac{1}{2^3} + \dfrac{1}{3^3} + \dots + \dfrac{1}{n^3} < \dfrac32$ при всех $n \in \N$.
 :::
 
 ::: solution
@@ -136,7 +136,7 @@ $$\frac{1}{(k+1)^3} + \frac{1}{2(k+1)^2} \le \frac{1}{2k^2}.$$
 :::
 
 ::: {.problem #prob:kr1:ind-two}
-Последовательность задана условиями $a_1 = 2$, $a_2 = 8$, $a_{n+2} = 4a_{n+1} - 4a_n$. Докажите, что $a_n = n \cdot 2^n$ при всех $n \in \N$.
+Последовательность задана условиями $a_1 = 2$, $a_2 = 8$, $a_{n+2} = 4a_{n+1} - 4a_n$. Докажи, что $a_n = n \cdot 2^n$ при всех $n \in \N$.
 :::
 
 ::: solution
@@ -183,7 +183,7 @@ $(a + b)^n = \sum_{k=0}^{n} C_n^k a^k b^{n-k}$, $C_n^k = \frac{n!}{k!(n-k)!}$.
 ## Прототипы
 
 ::: {.problem #prob:kr1:bin-integer}
-Найдите все члены разложения $\left(\sqrt3 - \sqrt[4]{5}\right)^6$, являющиеся целыми числами.
+Найди все члены разложения $\left(\sqrt3 - \sqrt[4]{5}\right)^6$, являющиеся целыми числами.
 :::
 
 ::: solution
@@ -205,7 +205,7 @@ $T_k = C_{100}^k \cdot 2^{k/3} \cdot 3^{(100-k)/2}$. Рациональност�
 :::
 
 ::: {.problem #prob:kr1:bin-coefficient}
-В разложении $\left(x^2 - \dfrac{1}{2x}\right)^9$ найдите:
+В разложении $\left(x^2 - \dfrac{1}{2x}\right)^9$ найди:
 
 - (а) член, не содержащий $x$;
 - (б) коэффициент при $x^3$.
@@ -224,7 +224,7 @@ $T_k = C_9^k \left(-\frac{1}{2x}\right)^k (x^2)^{9-k} = C_9^k \left(-\frac12\rig
 :::
 
 ::: {.problem #prob:kr1:bin-max}
-Найдите наибольший коэффициент многочлена $(1 + 2x)^{10}$.
+Найди наибольший коэффициент многочлена $(1 + 2x)^{10}$.
 :::
 
 ::: solution
@@ -274,7 +274,7 @@ $(a_n)$ ограничена $\Leftrightarrow$ $\exists C > 0\ \forall n \in \N\
 ## Прототипы
 
 ::: {.problem #prob:kr1:unbounded-factorial}
-Докажите по определению неограниченность последовательности
+Докажи по определению неограниченность последовательности
 $$a_n = \frac{n! - 3^n}{2^n + n}.$$
 :::
 
@@ -290,7 +290,7 @@ $$a_n \ge \frac14 \cdot \frac n2 = \frac n8.$$
 :::
 
 ::: {.problem #prob:kr1:unbounded-sign}
-Докажите по определению, что не ограничена последовательность
+Докажи по определению, что не ограничена последовательность
 $$a_n = \frac{(-1)^n n^2}{3n + 1}.$$
 :::
 
@@ -301,7 +301,7 @@ $|a_n| = \frac{n^2}{3n + 1} \ge \frac{n^2}{4n} = \frac n4$ при всех $n \g
 :::
 
 ::: {.problem #prob:kr1:bounded-c}
-Докажите по определению, что последовательность $a_n = \dfrac{4n^2 - 3n\cos n}{n^2 + 2}$ ограничена.
+Докажи по определению, что последовательность $a_n = \dfrac{4n^2 - 3n\cos n}{n^2 + 2}$ ограничена.
 :::
 
 ::: solution
@@ -311,7 +311,7 @@ $|a_n| = \frac{n^2}{3n + 1} \ge \frac{n^2}{4n} = \frac n4$ при всех $n \g
 :::
 
 ::: {.problem #prob:kr1:bounded-decide}
-Выясните, ограничены ли последовательности. Ответ докажите по определению.
+Выясни, ограничены ли последовательности. Ответ докажи по определению.
 
 - (а) $a_n = n\left(\sqrt{n^2 + 1} - n\right)$;
 - (б) $b_n = n^2\left(\sqrt{n^2 + 1} - n\right)$.
@@ -366,7 +366,7 @@ $\lim\limits_{n \to \infty} a_n = a$, если $\forall \varepsilon > 0\ \exists
 ## Прототипы
 
 ::: {.problem #prob:kr1:eps-rational}
-Докажите по определению, что $\lim\limits_{n \to \infty} \dfrac{3n^2 - 1}{n^2 + 2n} = 3$.
+Докажи по определению, что $\lim\limits_{n \to \infty} \dfrac{3n^2 - 1}{n^2 + 2n} = 3$.
 :::
 
 ::: solution
@@ -377,7 +377,7 @@ $$|a_n - 3| = \left|\frac{3n^2 - 1 - 3n^2 - 6n}{n^2 + 2n}\right| = \frac{6n + 1}
 :::
 
 ::: {.problem #prob:kr1:eps-bounded-factor}
-Докажите по определению, что $\lim\limits_{n \to \infty} \dfrac{3n\cos(n!) - n^2}{n^3 - 5n^2 + 1} = 0$.
+Докажи по определению, что $\lim\limits_{n \to \infty} \dfrac{3n\cos(n!) - n^2}{n^3 - 5n^2 + 1} = 0$.
 :::
 
 ::: solution
@@ -389,7 +389,7 @@ $\frac8n < \varepsilon$ при $n > \frac8\varepsilon$. При $n > N = \max\lef
 :::
 
 ::: {.problem #prob:kr1:eps-root}
-Докажите по определению, что $\lim\limits_{n \to \infty} \dfrac{\sqrt n + 2}{\sqrt{4n + 1}} = \dfrac12$.
+Докажи по определению, что $\lim\limits_{n \to \infty} \dfrac{\sqrt n + 2}{\sqrt{4n + 1}} = \dfrac12$.
 :::
 
 ::: solution
@@ -402,8 +402,8 @@ $\frac{1}{\sqrt n} < \varepsilon$ при $n > \frac{1}{\varepsilon^2}$; при $
 :::
 
 ::: {.problem #prob:kr1:eps-negation}
-- (а) Докажите по определению, что $1$ не является пределом последовательности $a_n = \dfrac{2n + 1}{n + 3}$.
-- (б) Докажите по определению, что последовательность $b_n = (-1)^n + \dfrac1n$ расходится.
+- (а) Докажи по определению, что $1$ не является пределом последовательности $a_n = \dfrac{2n + 1}{n + 3}$.
+- (б) Докажи по определению, что последовательность $b_n = (-1)^n + \dfrac1n$ расходится.
 :::
 
 ::: solution
@@ -454,7 +454,7 @@ $q^n \to 0$ при $|q| < 1$; $\sqrt[n]{a} \to 1$ при $a > 0$; $\sqrt[n]{n} \
 ## Прототипы
 
 ::: {.problem #prob:kr1:arith-fractions}
-Вычислите $\lim\limits_{n \to \infty} \left(\dfrac{n^3 + 2n^2}{3n^2 - 1} - \dfrac{n^2 + 1}{3n + 2}\right)$.
+Вычисли $\lim\limits_{n \to \infty} \left(\dfrac{n^3 + 2n^2}{3n^2 - 1} - \dfrac{n^2 + 1}{3n + 2}\right)$.
 :::
 
 ::: solution
@@ -468,7 +468,7 @@ $$\frac{8 + \frac2n + \frac{1}{n^3}}{9 + \frac6n - \frac{3}{n^2} - \frac{2}{n^3}
 :::
 
 ::: {.problem #prob:kr1:arith-scale}
-Вычислите $\lim\limits_{n \to \infty} \dfrac{2^{n+1} + n^7 + (n + 1)!}{(n + 3) \cdot n! + 5^n}$.
+Вычисли $\lim\limits_{n \to \infty} \dfrac{2^{n+1} + n^7 + (n + 1)!}{(n + 3) \cdot n! + 5^n}$.
 :::
 
 ::: solution
@@ -480,7 +480,7 @@ $$\frac{\dfrac{2 \cdot 2^n}{(n+1)!} + \dfrac{n^7}{(n+1)!} + 1}{\dfrac{n+3}{n+1} 
 :::
 
 ::: {.problem #prob:kr1:arith-bounded}
-Вычислите $\lim\limits_{n \to \infty} \left(\dfrac{n^2 \sin n + 3n^3}{n^3 + 1} + \dfrac{(-1)^n n}{n^2 + 4}\right)$.
+Вычисли $\lim\limits_{n \to \infty} \left(\dfrac{n^2 \sin n + 3n^3}{n^3 + 1} + \dfrac{(-1)^n n}{n^2 + 4}\right)$.
 :::
 
 ::: solution
@@ -492,7 +492,7 @@ $$\frac{n^2 \sin n + 3n^3}{n^3 + 1} + \frac{(-1)^n n}{n^2 + 4} = \frac{3n^3}{n^3
 :::
 
 ::: {.problem #prob:kr1:arith-nested}
-Вычислите $\lim\limits_{n \to \infty} \left(\sqrt{n + 2\sqrt n} - \sqrt{n - \sqrt n}\right)$.
+Вычисли $\lim\limits_{n \to \infty} \left(\sqrt{n + 2\sqrt n} - \sqrt{n - \sqrt n}\right)$.
 :::
 
 ::: solution
@@ -506,7 +506,7 @@ $$\frac{3}{\sqrt{1 + \frac{2}{\sqrt n}} + \sqrt{1 - \frac{1}{\sqrt n}}} \to \fra
 :::
 
 ::: {.problem #prob:kr1:arith-cubic}
-Вычислите $\lim\limits_{n \to \infty} \left(\sqrt[3]{n^3 + 3n^2} - \sqrt{n^2 + n}\right)$.
+Вычисли $\lim\limits_{n \to \infty} \left(\sqrt[3]{n^3 + 3n^2} - \sqrt{n^2 + n}\right)$.
 :::
 
 ::: solution
@@ -520,7 +520,7 @@ $$n u_n - n = \frac{3n^2}{n^2 u_n^2 + n^2 u_n + n^2} = \frac{3}{u_n^2 + u_n + 1}
 :::
 
 ::: {.problem #prob:kr1:arith-nested3}
-Вычислите $\lim\limits_{n \to \infty} \left(\sqrt{9n + \sqrt{n + 2\sqrt n}} - 3\sqrt n\right)$.
+Вычисли $\lim\limits_{n \to \infty} \left(\sqrt{9n + \sqrt{n + 2\sqrt n}} - 3\sqrt n\right)$.
 :::
 
 ::: solution
@@ -566,13 +566,13 @@ $1 + \frac{3}{2n - 3} \to 1$, но $\left(1 + \frac{3}{2n-3}\right)^{n+1} \not\t
 :::
 
 ::: {.remark #rem:kr1:e-real-powers tag="соглашение курса"}
-Запись $\left(\left(1 + \frac3m\right)^{m/3}\right)^{3(n+1)/m}$ и ссылка «внутри $e$, показатель $\to \frac32$» в курсе пока не обоснованы: предела $x_n^{y_n}$ с нецелыми показателями еще нет. На КР пользуйтесь целыми степенями, корнями и подпоследовательностями, как в прототипах.
+Запись $\left(\left(1 + \frac3m\right)^{m/3}\right)^{3(n+1)/m}$ и ссылка «внутри $e$, показатель $\to \frac32$» в курсе пока не обоснованы: предела $x_n^{y_n}$ с нецелыми показателями еще нет. На КР пользуйся целыми степенями, корнями и подпоследовательностями, как в прототипах.
 :::
 
 ## Прототипы
 
 ::: {.problem #prob:kr1:e-roots}
-Вычислите $\lim\limits_{n \to \infty} \dfrac{\sqrt[n]{3n^2} + 2\sqrt[n]{5}}{\sqrt[n]{n + 1}}$.
+Вычисли $\lim\limits_{n \to \infty} \dfrac{\sqrt[n]{3n^2} + 2\sqrt[n]{5}}{\sqrt[n]{n + 1}}$.
 :::
 
 ::: solution
@@ -582,7 +582,7 @@ $\sqrt[n]{3n^2} = \sqrt[n]{3} \cdot \sqrt[n]{n} \cdot \sqrt[n]{n} \to 1$, $\sqrt
 :::
 
 ::: {.problem #prob:kr1:e-shift}
-Вычислите:
+Вычисли:
 
 - (а) $\lim\limits_{n \to \infty} \left(1 + \dfrac3n\right)^{n - 2}$;
 - (б) $\lim\limits_{n \to \infty} \left(\dfrac{n + 1}{n + 4}\right)^{n}$;
@@ -608,7 +608,7 @@ $$b_n^n < \left(1 + \frac{1}{n^2}\right)^{2n^2} = \left(a_{n^2}\right)^2 < 9, \q
 :::
 
 ::: {.problem #prob:kr1:e-power-root}
-Вычислите $\lim\limits_{n \to \infty} \left(\dfrac{3n + 4}{3n + 1}\right)^{2n}$.
+Вычисли $\lim\limits_{n \to \infty} \left(\dfrac{3n + 4}{3n + 1}\right)^{2n}$.
 :::
 
 ::: solution
@@ -620,7 +620,7 @@ $$b_n^3 = \left(1 + \frac3m\right)^{6n} = \left(1 + \frac3m\right)^{2m - 2} = \f
 :::
 
 ::: {.problem #prob:kr1:e-combo}
-Вычислите $\lim\limits_{n \to \infty} \dfrac{\sqrt[n]{2n^3} + \left(\frac{4n + 1}{4n - 1}\right)^{2n}}{\sqrt[n]{5} + \sqrt[n]{n + 3}}$.
+Вычисли $\lim\limits_{n \to \infty} \dfrac{\sqrt[n]{2n^3} + \left(\frac{4n + 1}{4n - 1}\right)^{2n}}{\sqrt[n]{5} + \sqrt[n]{n + 3}}$.
 :::
 
 ::: solution
@@ -662,7 +662,7 @@ $$c_m = \left(1 + \frac2m\right)^{m + 1} = \left(1 + \frac2m\right)^m \left(1 + 
 ## Прототипы
 
 ::: {.problem #prob:kr1:squeeze-poly}
-Найдите $\lim\limits_{n \to \infty} \sqrt[n]{\dfrac{5n^3 - n^2 + 2\sin n}{n^2 + 4}}$.
+Найди $\lim\limits_{n \to \infty} \sqrt[n]{\dfrac{5n^3 - n^2 + 2\sin n}{n^2 + 4}}$.
 :::
 
 ::: solution
@@ -674,7 +674,7 @@ $$\frac{2n}{5} = \frac{2n^3}{5n^2} \le \frac{5n^3 - n^2 + 2\sin n}{n^2 + 4} \le 
 :::
 
 ::: {.problem #prob:kr1:squeeze-exp}
-Найдите $\lim\limits_{n \to \infty} \sqrt[n]{5^n + n \cdot 3^n + 2}$.
+Найди $\lim\limits_{n \to \infty} \sqrt[n]{5^n + n \cdot 3^n + 2}$.
 :::
 
 ::: solution
@@ -686,7 +686,7 @@ $$5 \le \sqrt[n]{5^n + n \cdot 3^n + 2} \le 5 \sqrt[n]{4} \sqrt[n]{n} \to 5.$$
 :::
 
 ::: {.problem #prob:kr1:squeeze-ratio}
-Найдите $\lim\limits_{n \to \infty} \sqrt[n]{\dfrac{2^n + 6^n}{3^n + n^2}}$.
+Найди $\lim\limits_{n \to \infty} \sqrt[n]{\dfrac{2^n + 6^n}{3^n + n^2}}$.
 :::
 
 ::: solution
@@ -698,7 +698,7 @@ $$\frac{6^n}{2n^2 \cdot 3^n} \le \frac{2^n + 6^n}{3^n + n^2} \le \frac{2 \cdot 6
 :::
 
 ::: {.problem #prob:kr1:squeeze-small}
-Найдите $\lim\limits_{n \to \infty} \sqrt[n]{\left(\frac23\right)^n + \left(\frac34\right)^n + \frac1n}$.
+Найди $\lim\limits_{n \to \infty} \sqrt[n]{\left(\frac23\right)^n + \left(\frac34\right)^n + \frac1n}$.
 :::
 
 ::: solution
@@ -744,7 +744,7 @@ $$\frac{6^n}{2n^2 \cdot 3^n} \le \frac{2^n + 6^n}{3^n + n^2} \le \frac{2 \cdot 6
 ## Прототипы
 
 ::: {.problem #prob:kr1:rec-increasing}
-Последовательность задана условиями $x_1 = 1$, $x_{n+1} = \sqrt{5 + 4x_n}$. Докажите, что она сходится, и найдите её предел.
+Последовательность задана условиями $x_1 = 1$, $x_{n+1} = \sqrt{5 + 4x_n}$. Докажи, что она сходится, и найди её предел.
 :::
 
 ::: solution
@@ -760,7 +760,7 @@ $$\frac{6^n}{2n^2 \cdot 3^n} \le \frac{2^n + 6^n}{3^n + n^2} \le \frac{2 \cdot 6
 :::
 
 ::: {.problem #prob:kr1:rec-decreasing}
-Последовательность задана условиями $x_1 = 5$, $x_{n+1} = \sqrt{6 + x_n}$. Докажите, что она сходится, и найдите её предел.
+Последовательность задана условиями $x_1 = 5$, $x_{n+1} = \sqrt{6 + x_n}$. Докажи, что она сходится, и найди её предел.
 :::
 
 ::: solution
@@ -776,7 +776,7 @@ $$\frac{6^n}{2n^2 \cdot 3^n} \le \frac{2^n + 6^n}{3^n + n^2} \le \frac{2 \cdot 6
 :::
 
 ::: {.problem #prob:kr1:rec-fraction}
-Последовательность задана условиями $x_1 = 1$, $x_{n+1} = \dfrac{4x_n + 2}{x_n + 3}$. Докажите, что она сходится, и найдите её предел.
+Последовательность задана условиями $x_1 = 1$, $x_{n+1} = \dfrac{4x_n + 2}{x_n + 3}$. Докажи, что она сходится, и найди её предел.
 :::
 
 ::: solution
@@ -793,7 +793,7 @@ $$x_{n+1} = 4 - \frac{10}{x_n + 3}, \qquad x_{n+1} - x_n = \frac{4x_n + 2 - x_n^
 :::
 
 ::: {.problem #prob:kr1:rec-logistic}
-Последовательность задана условиями $x_1 = \frac13$, $x_{n+1} = x_n(2 - x_n)$. Докажите, что она сходится, и найдите её предел.
+Последовательность задана условиями $x_1 = \frac13$, $x_{n+1} = x_n(2 - x_n)$. Докажи, что она сходится, и найди её предел.
 :::
 
 ::: solution
@@ -809,7 +809,7 @@ $$x_{n+1} = 4 - \frac{10}{x_n + 3}, \qquad x_{n+1} - x_n = \frac{4x_n + 2 - x_n^
 :::
 
 ::: {.problem #prob:kr1:rec-sum}
-Докажите, что последовательность $s_n = \dfrac{2 + \sin 1}{3} + \dfrac{2 + \sin 2}{3^2} + \dots + \dfrac{2 + \sin n}{3^n}$ сходится.
+Докажи, что последовательность $s_n = \dfrac{2 + \sin 1}{3} + \dfrac{2 + \sin 2}{3^2} + \dots + \dfrac{2 + \sin n}{3^n}$ сходится.
 :::
 
 ::: solution
@@ -856,7 +856,7 @@ $$s_n \le 1 + \frac13 + \dots + \frac{1}{3^{n-1}} = \frac{1 - 3^{-n}}{1 - \frac1
 ## Прототипы
 
 ::: {.problem #prob:kr1:bonus-numerators}
-Найдите $\lim\limits_{n \to \infty} \sum\limits_{k=1}^{n} \dfrac{2k + 1}{n^2 + 3k}$.
+Найди $\lim\limits_{n \to \infty} \sum\limits_{k=1}^{n} \dfrac{2k + 1}{n^2 + 3k}$.
 :::
 
 ::: solution
@@ -868,7 +868,7 @@ $$\frac{n^2 + 2n}{n^2 + 3n} \le S_n \le \frac{n^2 + 2n}{n^2 + 3},$$
 :::
 
 ::: {.problem #prob:kr1:bonus-product}
-Найдите $\lim\limits_{n \to \infty} \left(1 - \dfrac{1}{2^2}\right)\left(1 - \dfrac{1}{3^2}\right) \cdots \left(1 - \dfrac{1}{n^2}\right)$.
+Найди $\lim\limits_{n \to \infty} \left(1 - \dfrac{1}{2^2}\right)\left(1 - \dfrac{1}{3^2}\right) \cdots \left(1 - \dfrac{1}{n^2}\right)$.
 :::
 
 ::: solution
@@ -880,7 +880,7 @@ $$P_n = \prod_{k=2}^{n} \frac{k - 1}{k} \cdot \prod_{k=2}^{n} \frac{k + 1}{k} = 
 :::
 
 ::: {.problem #prob:kr1:bonus-mean}
-Пусть $a_n \to 0$. Докажите, что $\dfrac{a_1 + a_2 + \dots + a_n}{n} \to 0$.
+Пусть $a_n \to 0$. Докажи, что $\dfrac{a_1 + a_2 + \dots + a_n}{n} \to 0$.
 :::
 
 ::: solution
@@ -894,7 +894,7 @@ $$\left|\frac{a_1 + \dots + a_n}{n}\right| \le \frac{A}{n} + \frac{|a_{N_1 + 1}|
 :::
 
 ::: {.problem #prob:kr1:bonus-unbounded}
-Последовательность задана рекуррентно: $x_1 = 1$, $x_{n+1} = x_n + \dfrac{1}{x_n}$. Найдите её предел.
+Последовательность задана рекуррентно: $x_1 = 1$, $x_{n+1} = x_n + \dfrac{1}{x_n}$. Найди её предел.
 :::
 
 ::: solution
@@ -909,20 +909,20 @@ $$\left|\frac{a_1 + \dots + a_n}{n}\right| \le \frac{A}{n} + \frac{|a_{N_1 + 1}|
 
 # Пробный вариант
 
-Пишите 1 ч 20 мин, без шпаргалки (калькулятор можно), баллы как в демоверсии: 1–4 — по 10, 5a и 5b — по 10, 5c — 15, 6 — 10, 7 — 15, 8* — 15.
+Пиши 1 ч 20 мин, без шпаргалки (калькулятор можно), баллы как в демоверсии: 1–4 — по 10, 5a и 5b — по 10, 5c — 15, 6 — 10, 7 — 15, 8* — 15.
 
-1. Докажите методом математической индукции, что $2^{5n+3} + 5^n \cdot 3^{n+2}$ делится на $17$ при любом $n \in \N$.
-2. Найдите члены разложения $\left(\sqrt2 + \sqrt[3]{3}\right)^9$, являющиеся целыми числами.
-3. Докажите по определению неограниченность последовательности $a_n = \dfrac{2^n - n^3}{n^2 + 1}$.
-4. Докажите по определению: $\lim\limits_{n \to \infty} \dfrac{2n^2 + (-1)^n n}{n^2 + 4} = 2$.
-5. Вычислите пределы, используя арифметику предела, стандартные сходимости и свойства б.м., б.б. и ограниченных последовательностей:
+1. Докажи методом математической индукции, что $2^{5n+3} + 5^n \cdot 3^{n+2}$ делится на $17$ при любом $n \in \N$.
+2. Найди члены разложения $\left(\sqrt2 + \sqrt[3]{3}\right)^9$, являющиеся целыми числами.
+3. Докажи по определению неограниченность последовательности $a_n = \dfrac{2^n - n^3}{n^2 + 1}$.
+4. Докажи по определению: $\lim\limits_{n \to \infty} \dfrac{2n^2 + (-1)^n n}{n^2 + 4} = 2$.
+5. Вычисли пределы, используя арифметику предела, стандартные сходимости и свойства б.м., б.б. и ограниченных последовательностей:
 
    - (а) $\lim\limits_{n \to \infty} \left(\dfrac{2n^3 - n}{n^2 + 3} - \dfrac{4n^2 + 1}{2n - 1}\right)$;
    - (б) $\lim\limits_{n \to \infty} \left(\sqrt{4n + \sqrt{9n + \sqrt n}} - 2\sqrt n\right)$;
    - (в) $\lim\limits_{n \to \infty} \dfrac{2\sqrt[n]{n^3} + \left(\frac{3n - 1}{3n + 2}\right)^{n}}{4 - \sqrt[n]{n^2}}$.
-6. Найдите предел, используя теорему о двух милиционерах: $\lim\limits_{n \to \infty} \sqrt[n]{n^3 \cdot 2^n + 3^n}$.
-7. Последовательность задана рекуррентно: $x_1 = 0$, $x_{n+1} = \dfrac{6}{5 - x_n}$. Докажите, что она сходится, и найдите её предел.
-8. \* Найдите $\lim\limits_{n \to \infty} \left(1 + \dfrac{1}{1 \cdot 3}\right)\left(1 + \dfrac{1}{2 \cdot 4}\right) \cdots \left(1 + \dfrac{1}{n(n + 2)}\right)$.
+6. Найди предел, используя теорему о двух милиционерах: $\lim\limits_{n \to \infty} \sqrt[n]{n^3 \cdot 2^n + 3^n}$.
+7. Последовательность задана рекуррентно: $x_1 = 0$, $x_{n+1} = \dfrac{6}{5 - x_n}$. Докажи, что она сходится, и найди её предел.
+8. \* Найди $\lim\limits_{n \to \infty} \left(1 + \dfrac{1}{1 \cdot 3}\right)\left(1 + \dfrac{1}{2 \cdot 4}\right) \cdots \left(1 + \dfrac{1}{n(n + 2)}\right)$.
 
 ::: answers
 1. Переход: $f(k+1) = 32 f(k) - 17 \cdot 5^k \cdot 3^{k+2}$; база $f(1) = 256 + 135 = 391 = 17 \cdot 23$.
