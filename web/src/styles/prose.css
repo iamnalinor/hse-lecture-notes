@@ -179,7 +179,8 @@ a long proof clipped it there.
   max-width: 100%;
 }
 
-:root[data-theme="dark"] .prose-notes figure img {
+/* Drawings are SVG (TikZ). A scan or a photo is a raster image and must not turn into a negative. */
+:root[data-theme="dark"] .prose-notes figure img[src$=".svg"] {
   filter: invert(0.9) hue-rotate(180deg);
 }
 
