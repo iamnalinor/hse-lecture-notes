@@ -10,6 +10,7 @@ import { paths } from "#web/domain/paths.ts";
 import {
   type CalculatedGrade,
   calculateGrade,
+  fieldMark,
   type MarkField,
   markFields,
   type Marks,
@@ -39,9 +40,9 @@ import { MarkControl } from "./mark-control.tsx";
 /** Works counted in points have maximums of their own: «из 2,9». */
 const Max = ({ field }: { readonly field: MarkField | undefined }) =>
   field !== undefined &&
-  field.max !== 10 && (
+  field.inputMax !== 10 && (
     <span className="text-footnote font-normal whitespace-nowrap text-muted">
-      из {formatFieldMark(field.max)}
+      из {formatFieldMark(field.inputMax)}
     </span>
   );
 
@@ -78,13 +79,15 @@ const Work = ({
     if (field === undefined) {
       return null;
     }
-    const mark = marks[field.key];
+    const mark = fieldMark(field, marks);
     return (
       <>
         <MarkControl
-          label={field.max === 10 ? label : `${label}, максимум ${formatFieldMark(field.max)}`}
+          label={
+            field.inputMax === 10 ? label : `${label}, максимум ${formatFieldMark(field.inputMax)}`
+          }
           mark={mark}
-          max={field.max}
+          max={field.inputMax}
           onSet={(next) => {
             onSet(field.key, next);
           }}

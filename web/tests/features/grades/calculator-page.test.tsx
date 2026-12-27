@@ -78,6 +78,30 @@ describe("grade calculator page", () => {
     forgetCalculators("");
   });
 
+  it("clamps saved marks when a syllabus lowers the input limit", () => {
+    const first = renderCalculator();
+    set("КР-1", "10");
+    first.unmount();
+    const page = PudPageSchema.parse({
+      ...PAGE,
+      grading: [
+        {
+          ...PAGE.grading[0],
+          elements: [
+            { name: "КР-1", weight: 0.5, input_max: 8 },
+            { name: "Экзамен", weight: 0.5 },
+          ],
+          optional_exam: undefined,
+        },
+      ],
+    });
+    renderCalculator({ page });
+    const label = "КР-1, максимум 8,0";
+    expect(slider(label)).toHaveAttribute("max", "8");
+    expect(screen.getByRole("textbox", { name: label })).toHaveValue("8,0");
+    expect(result()).toBe("Итог4,00");
+  });
+
   it("counts the grade from the marks and keeps them through the exam checkbox", () => {
     renderCalculator();
     expect(result()).toBe("Итог0,00");

@@ -231,6 +231,12 @@
           "description": "Only what the name does not say and the reader needs.",
           "$ref": "#/$defs/text"
         },
+        "input_max": {
+          "description": "Highest mark a student can enter, without rescaling its contribution.",
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 10
+        },
         "blocking": {
           "type": "boolean"
         },

@@ -37,6 +37,7 @@ const ElementSchema = z.object({
   blocking: z.boolean().default(false),
   /** Under the threshold the grade is the mark of this work. */
   fail_is_grade: z.boolean().default(false),
+  input_max: z.number().positive().max(10).optional(),
   name: z.string(),
   note: z.string().optional(),
   parts: z.array(PartSchema).default([]),
