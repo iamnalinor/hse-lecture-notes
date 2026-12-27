@@ -18,12 +18,19 @@ type Place = CSSProperties & Record<`--${string}`, string>;
 
 const px = (value: number): string => `${String(value)}px`;
 
-/** Under a title: shifted so that the text of the rows continues the text of the title, clamped to the viewport. */
-const underTitle = (box: DOMRect): Place => {
-  const top = Math.max(EDGE, box.bottom + GAP);
+/** Under a title: continues the text of the title, clamped to the window; flips above when too tight below. */
+const underTitle = (box: DOMRect, height: number): Place => {
+  const below = Math.max(0, innerHeight - Math.max(EDGE, box.bottom + GAP) - EDGE);
+  const above = Math.max(0, Math.min(box.top, innerHeight) - GAP - EDGE);
+  const isAbove = below < Math.min(height, ENOUGH) && above > below;
+  const top = isAbove
+    ? Math.max(EDGE, Math.min(box.top, innerHeight) - GAP - Math.min(height, above))
+    : Math.max(EDGE, box.bottom + GAP);
+  const room = isAbove ? Math.min(height, above) : Math.max(0, innerHeight - top - EDGE);
   return {
-    "--menu-height": px(Math.max(0, innerHeight - top - EDGE)),
+    "--menu-height": px(room),
     "--menu-left": px(Math.max(EDGE, box.left - 9)),
+    "--menu-origin": isAbove ? "100%" : "0",
     "--menu-top": px(top),
   };
 };
@@ -40,15 +47,18 @@ const cut = (space: number, row: number): number =>
 /** At a field: as wide as the field, above it only when there is too little room below. */
 const atField = (box: DOMRect, height: number, row: number): Place => {
   const below = Math.max(0, innerHeight - box.bottom - GAP - EDGE);
-  const above = Math.max(0, box.top - GAP - EDGE);
+  const above = Math.max(0, Math.min(box.top, innerHeight) - GAP - EDGE);
   const isAbove = below < Math.min(height, ENOUGH) && above > below;
   const space = isAbove ? above : below;
   const room = height <= space ? height : cut(space, row);
+  const top = isAbove
+    ? Math.max(EDGE, Math.min(box.top, innerHeight) - GAP - room)
+    : Math.max(EDGE, box.bottom + GAP);
   return {
     "--menu-height": px(room),
     "--menu-left": px(box.left),
     "--menu-origin": isAbove ? "100%" : "0",
-    "--menu-top": px(isAbove ? box.top - GAP - room : box.bottom + GAP),
+    "--menu-top": px(top),
     "--menu-width": px(box.width),
   };
 };
@@ -65,11 +75,11 @@ type MeasureArgs = {
 const measureMenu = ({ anchor, button, current, dialog }: MeasureArgs) => {
   const box = button.getBoundingClientRect();
   const isVisible = box.bottom > 0 && box.top < innerHeight;
-  if (anchor === "title") {
-    return { isVisible, place: underTitle(box) };
-  }
   // The list has a height only once it is shown; the borders are outside of `scrollHeight`.
   const height = dialog.scrollHeight + dialog.offsetHeight - dialog.clientHeight;
+  if (anchor === "title") {
+    return { isVisible, place: underTitle(box, height) };
+  }
   const row = dialog.querySelector<HTMLElement>(current)?.offsetHeight ?? 0;
   return { isVisible, place: atField(box, height, row) };
 };
@@ -94,13 +104,7 @@ export const useMenuDialog = (anchor: Anchor, current: string) => {
     item?.focus();
     item?.scrollIntoView({ block: "nearest" });
 
-    const reposition = () => {
-      setPlace(measureMenu({ anchor, button, current, dialog }).place);
-    };
-    const onScroll = (event: Event) => {
-      if (event.target instanceof Node && dialog.contains(event.target)) {
-        return;
-      }
+    const syncPosition = () => {
       const next = measureMenu({ anchor, button, current, dialog });
       if (!next.isVisible) {
         dialog.close();
@@ -109,10 +113,16 @@ export const useMenuDialog = (anchor: Anchor, current: string) => {
       }
       setPlace(next.place);
     };
-    window.addEventListener("resize", reposition);
+    const onScroll = (event: Event) => {
+      if (event.target instanceof Node && dialog.contains(event.target)) {
+        return;
+      }
+      syncPosition();
+    };
+    window.addEventListener("resize", syncPosition);
     window.addEventListener("scroll", onScroll, { capture: true, passive: true });
     return () => {
-      window.removeEventListener("resize", reposition);
+      window.removeEventListener("resize", syncPosition);
       window.removeEventListener("scroll", onScroll, { capture: true });
     };
   }, [anchor, current, isOpen]);

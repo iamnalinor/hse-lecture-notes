@@ -53,6 +53,9 @@ test("group select keeps form steady on error, scrolls selected item into view, 
   await page.keyboard.press("End");
   await expect(field).toHaveText("БПИ2610");
   await page.keyboard.press("Home");
+  await page.keyboard.type("10");
+  await expect(field).toHaveText("БПИ2610");
+  await page.keyboard.press("Home");
   await page.keyboard.press("Alt+ArrowDown");
 
   // Pick БПИ2610 inside the open menu, then reopen and verify it stays visible (including Firefox).
@@ -75,6 +78,10 @@ test("group select keeps form steady on error, scrolls selected item into view, 
   await page.setViewportSize({ width: 844, height: 390 });
   await expect(last).toBeFocused();
   await expectRowVisibleInside(dialog, last, 390);
+
+  // If a tiny resize pushes the anchor off-screen, the menu closes instead of leaving the focused row outside.
+  await page.setViewportSize({ width: 844, height: 240 });
+  await expect(dialog).toBeHidden();
 });
 
 const PUD_COURSES = [
@@ -123,6 +130,10 @@ test("calculator course menu stays inside the viewport or closes when the title 
   page,
 }) => {
   await mockSiteData(page);
+  // Without a study plan the picker lists all courses in one block instead of filtering them by curriculum ids.
+  await page.route("**/data/curriculum.json", async (route) => {
+    await route.fulfill({ status: 404 });
+  });
   await page.route("**/data/pud/index.json", async (route) => {
     await route.fulfill({ json: PUD_COURSES, status: 200 });
   });
@@ -137,17 +148,25 @@ test("calculator course menu stays inside the viewport or closes when the title 
   await trigger.click();
 
   const dialog = page.locator('dialog[open][data-sheet="menu"]');
-  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("link", { name: "Алгебра" })).toBeVisible();
+  await expect(dialog.getByRole("link", { name: "Математический анализ" })).toBeVisible();
 
-  // Scroll the page slightly: the menu stays clamped inside the viewport.
-  await page.evaluate(() => {
-    globalThis.scrollTo(0, 60);
-  });
-  const afterPartialScroll = await dialog.boundingBox();
-  if (afterPartialScroll !== null) {
-    expect(afterPartialScroll.y).toBeGreaterThanOrEqual(0);
-    expect(afterPartialScroll.y + afterPartialScroll.height).toBeLessThanOrEqual(390);
+  // Scroll until the title's bottom edge sits just inside the top of the window: the menu clamps to EDGE (12 px).
+  const triggerBox = await trigger.boundingBox();
+  if (triggerBox === null) {
+    throw new Error("Course trigger has no bounding box");
   }
+  const partialY = Math.max(0, Math.round(triggerBox.y + triggerBox.height - 2));
+  await page.evaluate((y) => {
+    globalThis.scrollTo(0, y);
+  }, partialY);
+  await expect(dialog).toBeVisible();
+  await expect
+    .poll(async () => {
+      const box = await dialog.boundingBox();
+      return box !== null && Math.round(box.y) === 12 && box.y + box.height <= 390;
+    })
+    .toBe(true);
 
   // Scroll the title completely past the top edge: the menu closes instead of drifting above y=0.
   await page.evaluate(() => {
