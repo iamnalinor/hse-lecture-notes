@@ -15,7 +15,7 @@
   },
   "$defs": {
     "questions": {
-      "description": "The site shows three random questions, so a pool has at least three, all different.",
+      "description": "The site shows three random questions, so a pool has at least three, all different. Internal line breaks are allowed, leading and trailing whitespace is not.",
       "type": "array",
       "minItems": 3,
       "uniqueItems": true,
@@ -23,7 +23,7 @@
         "type": "string",
         "minLength": 1,
         "maxLength": 110,
-        "pattern": "^\\S(.*\\S)?$"
+        "pattern": "^\\S([\\s\\S]*\\S)?(?![\\s\\S])"
       }
     }
   }
