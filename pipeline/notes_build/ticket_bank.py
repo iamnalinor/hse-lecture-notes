@@ -135,8 +135,11 @@ def _with_shared_answers(bank: Bank, path: Path) -> Bank:
                 raise BankError(
                     f"question {q.get('id')}: answer_from {source}: no bank {other.name} next to this one"
                 )
+            source_questions = _read(other).get("questions")
+            if not isinstance(source_questions, list):
+                raise BankError(f"{other.name}: questions must be a list")
             others[exam] = {
-                x["id"]: x for x in _read(other).get("questions") or [] if isinstance(x, dict) and "id" in x
+                x["id"]: x for x in source_questions if isinstance(x, dict) and isinstance(x.get("id"), str)
             }
         origin = others[exam].get(question)
         if origin is None or "answer_from" in origin:
@@ -342,9 +345,10 @@ def check(bank: Bank, exam: str, labels: Labels) -> tuple[list[str], list[str]]:
 
 
 def snippets_markdown(bank: Bank) -> str:
+    questions = bank.get("questions")
     parts = [
         f"::: {{#{q['id']}--{field}}}\n{q[field].strip()}\n:::\n"
-        for q in bank.get("questions") or []
+        for q in (questions if isinstance(questions, list) else [])
         if isinstance(q, dict) and isinstance(q.get("id"), str)
         for field in SNIPPET_FIELDS
         if isinstance(q.get(field), str)

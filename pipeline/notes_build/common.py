@@ -157,7 +157,7 @@ def read_front_matter(path: Path) -> dict:
         meta = yaml.safe_load(m.group(1))
         if meta is None:  # No fields at all is a document without metadata; any other value is an error.
             meta = {}
-    except yaml.YAMLError as e:
+    except (yaml.YAMLError, ValueError) as e:
         raise BuildError(f"{path}: front matter is not valid YAML: {e}") from e
     if not isinstance(meta, dict):
         raise BuildError(f"{path}: front matter must be a list of `field: value` lines")
