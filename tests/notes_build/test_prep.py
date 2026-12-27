@@ -8,10 +8,10 @@ from notes_build import prep_event
 from notes_build.common import PREP_IDS
 from notes_build.site_data import prep_entries
 from search_index.site import prep_search_entry
-from tests.support import HAS_TEX, ROOT, build, lint, make_colloq
+from tests.support import HAS_TEX, HAS_TIKZ, ROOT, build, lint, make_colloq
 
 
-@pytest.mark.skipif(not HAS_TEX, reason="нужен TeX")
+@pytest.mark.skipif(not HAS_TEX, reason="needs TeX")
 def test_cheatsheet_page_count(demo: Path):
     sheet = demo / "prep" / "algebra" / "cheatsheet" / "kr1-cheatsheet-1side.tex"
     sheet.write_text(
@@ -23,7 +23,7 @@ def test_cheatsheet_page_count(demo: Path):
     assert "2 pages, but variant 1side must be exactly 1" in res.stderr
 
 
-@pytest.mark.skipif(not HAS_TEX, reason="нужен TeX")
+@pytest.mark.skipif(not HAS_TEX, reason="needs TeX")
 @pytest.mark.parametrize("layout", ["cards", "columns", "table"])
 def test_cheatsheet_layout_needs_two_pages(demo: Path, layout: str):
     cheatsheet = demo / "prep" / "algebra" / "cheatsheet"
@@ -95,7 +95,7 @@ def set_exam_time(demo: Path, when: str) -> None:
     syllabus.write_text(text.replace("{ date: 2026-11-07 }", when), encoding="utf-8")
 
 
-@pytest.mark.skipif(not HAS_TEX, reason="нужен TeX для TikZ → SVG")
+@pytest.mark.skipif(not HAS_TIKZ, reason="needs xelatex and dvisvgm for figures")
 @pytest.mark.parametrize(
     "when,days,label",
     [
@@ -349,7 +349,7 @@ def test_prep_unknown_name(demo: Path, name: str):
     assert build(demo, "--no-pdf", "--no-html").returncode != 0
 
 
-@pytest.mark.skipif(not HAS_TEX, reason="нужен TeX")
+@pytest.mark.skipif(not HAS_TEX, reason="needs TeX")
 def test_archived_colloq_pdf(demo: Path):
     page = make_colloq(demo)
     page.write_text(
@@ -462,7 +462,7 @@ def test_quiz_unknown_name(demo: Path, name: str):
 def test_prep_ids_match_site():
     ts = (ROOT / "web" / "src" / "domain" / "preps.ts").read_text(encoding="utf-8")
     m = re.search(r"export const PREP_IDS = \[([^\]]*)\]", ts)
-    assert m, "PREP_IDS не найден в preps.ts"
+    assert m, "no PREP_IDS in preps.ts"
     assert tuple(re.findall(r'"([^"]+)"', m.group(1))) == PREP_IDS
 
 

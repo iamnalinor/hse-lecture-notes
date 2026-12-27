@@ -78,18 +78,10 @@ def test_bank_builds(demo: Path):
         ),
         ("    count: 2", "    count: 3", "2 questions of kind definition, but the ticket needs 3"),
         ("  - id: elem", "  - id: matrix", "id is repeated"),
-        ("Что такое матрица?", '"Что такое $\\lambda$?"', "backslash in double quotes"),
         (
             "Что такое матрица?",
             '"Что такое $\\varepsilon$?"',
             "backslash in a double-quoted string",
-        ),
-        ("Что такое матрица?", "Что такое $ матрица?", "$ in the text"),
-        ("Что такое матрица?", "Что такое $\\boxed{A}$?", "boxed"),
-        (
-            "Что такое матрица?",
-            "Что такое матрица, см. [-@def:lec09:x]?",
-            "reference @def:lec09:x leads nowhere",
         ),
         (
             "    text: Что такое матрица?",
@@ -110,6 +102,31 @@ def test_bank_builds(demo: Path):
         ("Что такое матрица?", "<!-- потом -->", "matrix: text: nothing to read"),
         ("Что такое матрица?", "Что такое матрица? <!--BANK-END-->", "matrix: text: raw html"),
         ("Что такое матрица?", "Что такое \\textbf{матрица}?", "matrix: text: raw tex"),
+    ],
+)
+def test_broken_bank_stops_lint_and_build(demo: Path, old: str, new: str, expected: str):
+    assert old in BANK
+    make_bank(demo, BANK.replace(old, new, 1))
+    res = lint(demo)
+    assert res.returncode != 0
+    assert expected in res.stdout, res.stdout
+    assert build(demo, "--no-pdf", "--no-html").returncode == 0
+    res = build(demo, "--no-pdf", "--only", "prep/algebra/colloq1.md")
+    assert res.returncode != 0
+    assert expected in res.stderr, res.stderr
+
+
+@pytest.mark.parametrize(
+    "old,new,expected",
+    [
+        ("Что такое матрица?", '"Что такое $\\lambda$?"', "backslash in double quotes"),
+        ("Что такое матрица?", "Что такое $ матрица?", "$ in the text"),
+        ("Что такое матрица?", "Что такое $\\boxed{A}$?", "boxed"),
+        (
+            "Что такое матрица?",
+            "Что такое матрица, см. [-@def:lec09:x]?",
+            "reference @def:lec09:x leads nowhere",
+        ),
         (
             "refs: [thm:lec01:assoc]\n",
             "refs: [def:lec01:matrix]\n",
@@ -117,21 +134,12 @@ def test_bank_builds(demo: Path):
         ),
     ],
 )
-def test_lint_bank_catches(demo: Path, old: str, new: str, expected: str):
+def test_lint_catches_mistakes_in_questions(demo: Path, old: str, new: str, expected: str):
     assert old in BANK
     make_bank(demo, BANK.replace(old, new, 1))
     res = lint(demo)
     assert res.returncode != 0
     assert expected in res.stdout, res.stdout
-    if (
-        "double quotes" not in expected
-        and "leads nowhere" not in expected
-        and "$" not in expected
-        and "boxed" not in expected
-        and "has no proof" not in expected
-    ):
-        assert build(demo, "--no-pdf", "--no-html").returncode == 0
-        assert build(demo, "--no-pdf", "--only", "prep/algebra/colloq1.md").returncode != 0
 
 
 def squash_html(text: str) -> str:
@@ -184,7 +192,7 @@ def test_lint_bank_generator_section(demo: Path):
     assert "section {#sec:colloq1:generator} without bank" in res.stdout, res.stdout
 
 
-@pytest.mark.skipif(not HAS_TEX, reason="нужен TeX")
+@pytest.mark.skipif(not HAS_TEX, reason="needs TeX")
 def test_bank_questions_stay_out_of_pdf(demo: Path):
     page = make_bank(demo).with_name("colloq1.md")
     archived = page.read_text(encoding="utf-8").replace("pdf: false", "archived: true")

@@ -153,7 +153,13 @@ def read_front_matter(path: Path) -> dict:
     m = re.match(r"^---\n(.*?)\n(---|\.\.\.)\n", text, re.DOTALL)
     if not m:
         raise BuildError(f"{path}: no YAML front matter")
-    return yaml.safe_load(m.group(1)) or {}
+    try:
+        meta = yaml.safe_load(m.group(1)) or {}
+    except yaml.YAMLError as e:
+        raise BuildError(f"{path}: front matter is not valid YAML: {e}") from e
+    if not isinstance(meta, dict):
+        raise BuildError(f"{path}: front matter must be a list of `field: value` lines")
+    return meta
 
 
 def discover(src: Path) -> list[Doc]:
@@ -173,7 +179,9 @@ def discover(src: Path) -> list[Doc]:
 
 
 def discover_extra(src: Path) -> list[Doc]:
-    """Notes in `extra/<course>/<week_id>.md`: no course catalog, search, PDF or label index."""
+    """Notes in `extra/<course>/<week_id>.md`: not in the course catalog or the label index, no PDF.
+
+    The site search does find them (`site_data.py`)."""
     return [
         Doc(p, EXTRA_SCOPE, p.parent.name, p.stem, read_front_matter(p), src)
         for p in sorted((src / EXTRA_SCOPE).glob("*/*.md"))

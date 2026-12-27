@@ -2,7 +2,8 @@ from pathlib import Path
 
 import pytest
 
-from tests.support import HAS_TEX, lint
+from notes_lint.common import font_glyphs
+from tests.support import lint
 
 
 def test_lint_demo_clean(demo: Path):
@@ -20,7 +21,7 @@ def test_lint_demo_clean(demo: Path):
         ("$A = (a_{ij})$", "$A \\text{ см. [-@def:lec01:matrix]}$", "inside a formula"),
         ("Первая лекция курса", "По рекомендации Р4 первая лекция курса", "service word"),
         ("#def:lec01:matrix", "#def:lec02:matrix", "lecture number lec02"),
-        ("#ex:lec01:matrix", "#thm:lec01:matrixex", "is ex:"),
+        ("#ex:lec01:matrix", "#thm:lec01:matrixex", "the prefix here is ex:"),
         ("# Итоги", "# Самопроверка\n\n1. Задача.\n\n# Итоги", "section `# Самопроверка` is gone"),
         ("# Итоги", "# Глоссарий\n\nТермин\n:   определение.\n\n# Итоги", "section `# Глоссарий` is gone"),
         ("date: 2026-09-03", "date: 2026-09-04", "mmmDD in the name"),
@@ -102,7 +103,7 @@ def test_lint_theory_catches(demo: Path, old: str, new: str, expected: str):
     assert expected in res.stdout, res.stdout
 
 
-@pytest.mark.skipif(not HAS_TEX, reason="нужен шрифт CMU из TeX Live")
+@pytest.mark.skipif(font_glyphs() is None, reason="needs the CMU fonts of TeX Live")
 def test_lint_missing_glyph(demo: Path):
     p = demo / "notes" / "algebra" / "01_sep03_matrices.md"
     p.write_text(

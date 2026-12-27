@@ -53,11 +53,13 @@ from notes_build.site_data import write_site_data
 
 
 def check_lecture_numbers(docs: list[Doc]) -> None:
-    """Lecture numbers identify old URLs when a lecture slug changes."""
+    """Lecture numbers order the course, number its blocks and identify old URLs when a lecture slug changes."""
     seen: dict[tuple[str, str], str] = {}
     for doc in docs:
         if doc.kind != "notes":
             continue
+        if type(doc.meta.get("lecture")) is not int:
+            raise BuildError(f"{doc.rel}: lecture={doc.meta.get('lecture')!r} must be an integer")
         key = (doc.course, doc.week_id[:2])
         if key in seen:
             raise BuildError(

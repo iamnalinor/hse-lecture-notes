@@ -7,7 +7,6 @@ uv run pipeline/lint.py --strict  # Treat warnings as errors.
 
 import argparse
 import dataclasses
-import datetime as dt
 import json
 import sys
 import tempfile
@@ -19,16 +18,20 @@ from build import build_index
 from notes_build import curriculum, pud, ticket_bank
 from notes_build.common import CONFIG, CONTENT, BuildError, BuildPaths, Doc, discover, discover_extra
 from notes_build.legal import lint_legal
-from notes_lint.common import Report
-from notes_lint.notes import lint_notes
+from notes_lint.common import Report, font_glyphs, parse_day
+from notes_lint.notes import NOTE_FIELDS, lint_notes
 from notes_lint.prep import lint_prep
 from notes_lint.reference import lint_theory
 
 
 def extra_config(cfg: dict[str, Any], doc: Doc) -> dict[str, Any]:
     """Course config for a note outside the catalog: its course has no schedule and keeps practice."""
-    date = dt.date.fromisoformat(str(doc.meta.get("date")))
-    course = {"name": doc.meta.get("course_name"), "weekday": date.weekday(), "has_practice": True}
+    date = parse_day(Report(), doc.rel, doc.meta, "date")
+    course = {
+        "name": doc.meta.get("course_name"),
+        "weekday": date.weekday() if date else None,
+        "has_practice": True,
+    }
     return {**cfg, "courses": {**cfg["courses"], doc.course: course}}
 
 
@@ -37,6 +40,17 @@ def lint_target(path: Path) -> Path:
     if path.name.endswith(ticket_bank.BANK_SUFFIX):
         path = path.with_name(path.name.removesuffix(ticket_bank.BANK_SUFFIX) + ".md")
     return path.resolve()
+
+
+def print_report(rep: Report, strict: bool) -> int:
+    """Print the findings and return the exit code."""
+    if font_glyphs() is None:
+        # Not a warning: machines without TeX must be able to run the strict linter.
+        print("NOTE: kpsewhich finds no fonts of the PDF, characters missing from them are not reported")
+    for line in rep.errors + rep.warnings:
+        print(line)
+    print(f"\n{len(rep.errors)} errors, {len(rep.warnings)} warnings")
+    return int(bool(rep.errors or (strict and rep.warnings)))
 
 
 def main() -> int:
@@ -67,7 +81,7 @@ def main() -> int:
             continue
         checked.add(d.path.resolve())
         if d in extra:
-            lint_notes(d.path, d.rel, extra_config(cfg, d), labels, rep)
+            lint_notes(d.path, d.rel, extra_config(cfg, d), labels, rep, (*NOTE_FIELDS, "course_name"))
         elif d.kind == "notes":
             lint_notes(d.path, d.rel, cfg, labels, rep)
         elif d.kind == "prep":
@@ -103,12 +117,7 @@ def main() -> int:
         if not p.is_file() or lint_target(p) not in checked:
             rep.err(str(p), "not checked: no such file among the sources of the linter")
 
-    for line in rep.errors + rep.warnings:
-        print(line)
-    print(f"\n{len(rep.errors)} errors, {len(rep.warnings)} warnings")
-    if rep.errors or (args.strict and rep.warnings):
-        return 1
-    return 0
+    return print_report(rep, args.strict)
 
 
 if __name__ == "__main__":
