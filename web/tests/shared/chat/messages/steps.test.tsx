@@ -9,24 +9,22 @@ import { renderWithApp } from "../../../support/render.tsx";
 it("keeps collapsed results out of the tab order and restores focus on collapse", async () => {
   const user = userEvent.setup();
   renderWithApp(
-    <>
-      <ChatStepsBlock
-        isBackgroundResponse={false}
-        isCheckingBrowser={false}
-        isRunningSteps={false}
-        onJumpToBlock={vi.fn()}
-        steps={[{ kind: "search", state: "done", res: ["Матрицы"], links: ["/algebra/01/"] }]}
-      />
-      <button type="button">Next</button>
-    </>,
+    <ChatStepsBlock
+      isBackgroundResponse={false}
+      isCheckingBrowser={false}
+      isRunningSteps={false}
+      onJumpToBlock={vi.fn()}
+      steps={[{ kind: "search", state: "done", res: ["Матрицы"], links: ["/algebra/01/"] }]}
+    />,
   );
   const toggle = screen.getByRole("button", { expanded: false });
-  toggle.focus();
-  await user.tab();
-  expect(screen.getByText("Next")).toHaveFocus();
+  const link = screen.getByRole("link");
+  // jsdom does not take the content of an inert element out of the tab order.
+  expect(link.closest("[inert]")).not.toBeNull();
   await user.click(toggle);
-  await user.tab();
-  expect(screen.getByRole("link")).toHaveFocus();
+  expect(link.closest("[inert]")).toBeNull();
+  link.focus();
   fireEvent.click(toggle);
   expect(toggle).toHaveFocus();
+  expect(link.closest("[inert]")).not.toBeNull();
 });

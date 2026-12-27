@@ -71,7 +71,6 @@ const StepLabel = ({ step }: { readonly step: ChatStep }): JSX.Element => {
 type StepResProps = {
   readonly onJumpToBlock: (blockId: string) => void;
   readonly step: ChatStep;
-  readonly isOpen: boolean;
 };
 
 const ResultLink = ({
@@ -98,7 +97,7 @@ const ResultLink = ({
   );
 };
 
-const StepResult = ({ onJumpToBlock, step, isOpen }: StepResProps): JSX.Element | null => {
+const StepResult = ({ onJumpToBlock, step }: StepResProps): JSX.Element | null => {
   if (step.state === "running" || step.res === undefined || step.res.length === 0) {
     return null;
   }
@@ -109,11 +108,7 @@ const StepResult = ({ onJumpToBlock, step, isOpen }: StepResProps): JSX.Element 
         // eslint-disable-next-line @eslint-react/no-array-index-key -- ordered step results
         <span key={`${refId}-${idx}`}>
           {idx > 0 && ", "}
-          <ResultLink
-            href={isOpen ? step.links?.[idx] : undefined}
-            label={refId}
-            onJumpToBlock={onJumpToBlock}
-          />
+          <ResultLink href={step.links?.[idx]} label={refId} onJumpToBlock={onJumpToBlock} />
         </span>
       ))}
       {more > 0 && ` и еще ${more}`}
@@ -221,7 +216,7 @@ export const ChatStepsBlock = ({
                   </span>
                   <span className="ai-step-main">
                     <StepLabel step={step} />
-                    <StepResult isOpen={isOpen} onJumpToBlock={onJumpToBlock} step={step} />
+                    <StepResult onJumpToBlock={onJumpToBlock} step={step} />
                   </span>
                 </li>
               ))}
