@@ -5,8 +5,7 @@ import {
 } from "@iamnalinor/better-judge/contract";
 
 const isMatch = (node: Element | null, tag: string, value: string) =>
-  node !== null &&
-  node.localName === tag &&
+  node?.localName === tag &&
   node.childElementCount === 0 &&
   (tag === "pre" ? node.textContent : node.textContent.trim().toLowerCase()) === value;
 

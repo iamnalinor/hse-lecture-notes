@@ -233,8 +233,6 @@ With `autoSearch: true` in the policy (off when absent), the run searches the ma
 
 Bootstrap defaults and production policy target a $15 rolling seven-day global budget, warning at $12; actual plus reserved spend gates admission. The budget is a threshold for admitting new work, not a hard cap: it is checked before each step of a run, and the last step of an answer may cost more than what was left. Money is not accounted inside a step, and a running answer is not cut for the budget (the owner's decision of 27.12.2026). Standard tariffs for Terra and Luna were rechecked on 2026-11-24 against [official pricing](https://developers.openai.com/api/docs/pricing.md); pricing version 1 remains valid. Cache savings use returned usage, not an assumed cache hit rate.
 
-
-
 ### Search index provisioning
 
 Before the first metadata-aware sync, create the three string indexes on the existing 1024-dimensional cosine index. Run these commands in `backend/` with the deployment account.

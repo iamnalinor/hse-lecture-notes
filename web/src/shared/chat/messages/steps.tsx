@@ -175,14 +175,14 @@ export const ChatStepsBlock = ({
   onJumpToBlock,
   steps: allSteps,
 }: StepsBlockProps): JSX.Element | null => {
-  const [stepsOpen, setStepsOpen] = useState<boolean>();
+  const [stepsOpen = isStopped, setStepsOpen] = useState<boolean>();
   const steps = allSteps
     .filter((step) => step.kind !== "note")
     .map((step) =>
       isStopped && step.state === "running" ? { ...step, state: "error" as const } : step,
     );
 
-  const isOpen = isRunningSteps || (stepsOpen ?? isStopped);
+  const isOpen = isRunningSteps || stepsOpen;
   const { toggleRef, bodyRef } = useStepsFocus(isOpen, steps.length > 0);
   if (!isRunningSteps && steps.length === 0) {
     return null;

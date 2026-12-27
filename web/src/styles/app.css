@@ -294,9 +294,9 @@ stray `text-sm` does nothing instead of adding an eleventh size.
     /* Chromium only updates nested thumb hover reliably when the pseudo-element
        is attached directly to the matched scroller. */
     :is(
-        :root[data-scrollbars="classic"],
-        :root[data-scrollbars="classic"] *
-      )::-webkit-scrollbar-thumb:hover {
+      :root[data-scrollbars="classic"],
+      :root[data-scrollbars="classic"] *
+    )::-webkit-scrollbar-thumb:hover {
       background: var(--scroll-thumb-hover);
     }
     :root[data-scrollbars="classic"] .ai-toc::-webkit-scrollbar,

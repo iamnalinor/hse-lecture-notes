@@ -8,8 +8,7 @@ Counters are kept by Cloudflare, so no table is involved.
 export const RATE_LIMIT_PERIOD_SEC = 60;
 
 export type RateLimitVerdict =
-  | { readonly allowed: false; readonly retryAfterSec: number }
-  | { readonly allowed: true };
+  { readonly allowed: false; readonly retryAfterSec: number } | { readonly allowed: true };
 
 /**
 Takes one unit from the counter of `key`. A missing binding is an error, never a free pass: it is

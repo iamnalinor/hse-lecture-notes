@@ -25,8 +25,7 @@ const MIGRATION_IDEMPOTENCY_WINDOW_MS = 10 * 60_000;
 const TURNSTILE_TIMEOUT_MS = 10_000;
 
 export type BrowserTokenCheck =
-  | { status: "missing" }
-  | { status: "ok"; browserId: string; browserToken: string };
+  { status: "missing" } | { status: "ok"; browserId: string; browserToken: string };
 
 /** Verifies only the signed token explicitly sent by the SPA from localStorage. */
 export async function resolveBrowserToken(

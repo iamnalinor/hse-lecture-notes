@@ -22,6 +22,7 @@ Canonicalizes Russian + LaTeX quote strings so selections across KaTeX formulas,
 newlines, typography dashes/quotes, and block boundaries match the source TeX reliably.
 */
 export function normalizeQuoteText(input: string): string {
+  const nbsp = "\u{A0}";
   return (
     input
       .normalize("NFKC")
@@ -29,7 +30,7 @@ export function normalizeQuoteText(input: string): string {
       .replaceAll(/[«»„“”]/g, '"')
       .replaceAll(/[‘’`]/g, "'")
       .replaceAll(/[—–−]/g, "-")
-      .replaceAll("\u{A0}", " ")
+      .replaceAll(nbsp, " ")
       .replaceAll("$$", "$")
       .replaceAll(/\\\(|\\\)|\\\[|\\\]/g, "$")
       .replaceAll(/\s+/g, " ")
@@ -175,7 +176,7 @@ export async function isValidCourseQuote(
   // 1. If a specific blockId is provided, check that block first (1 PK read)
   if (isNonEmpty(quote.blockId)) {
     const block = await findBlockTextForQuote(db, course, docId, quote.blockId);
-    if (block !== null && block.course === course && block.doc_id === docId) {
+    if (block?.course === course && block.doc_id === docId) {
       const combined = `${block.title}\n${block.statement_tex}\n${block.proof_tex}`;
       if (doesContainNormalized(combined, quote.tex)) {
         return true;

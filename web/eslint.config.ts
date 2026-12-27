@@ -155,6 +155,8 @@ export default defineConfig([
       "unicorn/filename-case": "off",
       // null is part of JSON, the DOM and React APIs; banning it forces awkward conversions.
       "unicorn/no-null": "off",
+      // Keep non-breaking spaces visible inline in Russian copy and its test fixtures.
+      "unicorn/no-magic-escape-sequences": "off",
       // Fights conventional short names (props, params, ref, el) — noise, not clarity.
       "unicorn/name-replacements": "off",
       // `() => undefined` is the explicit "ignore" callback; `() => {}` reads like a mistake.
