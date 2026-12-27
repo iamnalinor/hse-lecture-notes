@@ -21,6 +21,7 @@
 | Отревьюить подготовку | `prompts/facts.md` → `prompts/prep-review.md` → `prompts/prep.md` |
 | Читлист к КР | `prompts/cheatsheet.md` → `courses/<course>.md` → `content/prep/<course>/krN.md` |
 | ПУД, «План учебной дисциплины» (`content/pud/<id>.yaml` → `/programs/<id>/`) | `prompts/pud.md` |
+| Правовые документы (`content/legal/`: тексты обновляет `pipeline/sync_legal.py`, вручную не правятся) | `site.md` → `style/writing-ru.md` |
 | Отревьюить любую другую страницу | `prompts/facts.md` → промпт этой страницы → `style/writing-ru.md` |
 | Работать над сайтом и ревьюить его | `web/README.md` → `site.md` → `style/design.md` |
 | Работать с разделом ejudge, интеграцией Better Judge и реле | [ejudge.md](ejudge.md) |
