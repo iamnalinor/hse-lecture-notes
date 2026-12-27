@@ -64,6 +64,17 @@ const HistoryMenu = ({
           </OverflowFade>
         </button>
       ))}
+      {chat.hasMore && !chat.isLoadingMore && chat.moreError === null && (
+        <button
+          className="ai-hist-item ai-hist-more"
+          onClick={() => {
+            void chat.loadMore();
+          }}
+          type="button"
+        >
+          Показать еще
+        </button>
+      )}
       {chat.isLoadingMore && (
         <div aria-label="Загружаем чаты" className="px-3 py-2" role="status">
           <Text type="text-subhead/loose" widths={["w-4/5", "w-3/5", "w-[70%]"]} />

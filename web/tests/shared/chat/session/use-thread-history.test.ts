@@ -102,3 +102,23 @@ it("names the reason the next page did not load", async () => {
   await act(() => result.current.loadMore());
   expect(result.current.moreError).toBe("HTTP 503");
 });
+
+it("fills the gap between a refreshed list and an exhausted page even with the old chat selected", async () => {
+  const first = summary("1", 1);
+  const latest = summary("3", 3);
+  const middle = summary("2", 2);
+  const { result } = renderHook(useThreadHistory);
+  act(() => {
+    result.current.replacePage(page([first], false));
+    result.current.refreshPage({
+      ...page([latest], true),
+      thread: { ...first, createdAt: 1, messages: [] },
+    });
+  });
+  expect(result.current.hasMore).toBe(true);
+  vi.mocked(fetchChatThread).mockResolvedValueOnce(page([middle, first], false));
+  await act(() => result.current.loadMore());
+  expect(fetchChatThread).toHaveBeenLastCalledWith(null, latest);
+  expect(result.current.threads).toEqual([latest, middle, first]);
+  expect(result.current.hasMore).toBe(false);
+});

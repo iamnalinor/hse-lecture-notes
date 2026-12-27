@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { type SetStateAction, useCallback, useRef, useState } from "react";
 
 import type { ChatThreadSummary } from "#web/domain/chat/model.ts";
 
@@ -55,9 +55,18 @@ const listOf = ({ thread, threads }: ThreadResponse): readonly ChatThreadSummary
 };
 
 export const useThreadHistory = () => {
-  const [threads, setThreads] = useState<readonly ChatThreadSummary[]>([]);
-  // undefined means no server list has arrived yet, null means pagination is exhausted.
-  const [before, setBefore] = useState<ChatThreadSummary | null | undefined>();
+  const [list, setList] = useState<{
+    threads: readonly ChatThreadSummary[];
+    // undefined until the first server list, null once pagination is exhausted.
+    before: ChatThreadSummary | null | undefined;
+  }>({ threads: [], before: undefined });
+  const { threads, before } = list;
+  const setThreads = useCallback((update: SetStateAction<readonly ChatThreadSummary[]>) => {
+    setList((current) => ({
+      ...current,
+      threads: typeof update === "function" ? update(current.threads) : update,
+    }));
+  }, []);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [moreError, setMoreError] = useState<null | string>(null);
   const generationRef = useRef(0);
@@ -65,17 +74,25 @@ export const useThreadHistory = () => {
     generationRef.current += 1;
     setIsLoadingMore(false);
     setMoreError(null);
-    setThreads(listOf(page));
-    setBefore(pageCursor(page));
+    setList({ threads: listOf(page), before: pageCursor(page) });
   }, []);
   /** The first page read again in the background: the pages the reader opened below it stay. */
   const refreshPage = useCallback((page: ThreadResponse) => {
-    setThreads((previous) => appendThreads(listOf(page), previous).toSorted(byRecency));
-    setBefore((previous) => (previous === undefined ? pageCursor(page) : previous));
+    setList((previous) => {
+      const ids = new Set(previous.threads.map((thread) => thread.id));
+      // The selected thread may be returned separately, outside the actual page.
+      const hasOverlap = page.threads.some((thread) => ids.has(thread.id));
+      return {
+        threads: appendThreads(listOf(page), previous.threads).toSorted(byRecency),
+        before: hasOverlap && previous.before !== undefined ? previous.before : pageCursor(page),
+      };
+    });
   }, []);
   const mergeList = useCallback((page: ThreadResponse) => {
-    setThreads((previous) => mergeThreads(previous, page.threads));
-    setBefore((previous) => (previous === undefined ? pageCursor(page) : previous));
+    setList((previous) => ({
+      threads: mergeThreads(previous.threads, page.threads),
+      before: previous.before === undefined ? pageCursor(page) : previous.before,
+    }));
   }, []);
   const hasMore = before !== undefined && before !== null;
   const loadMore = async (): Promise<void> => {
@@ -90,8 +107,14 @@ export const useThreadHistory = () => {
       if (request !== generationRef.current) {
         return;
       }
-      setThreads((prev) => appendThreads(prev, page.threads));
-      setBefore(pageCursor(page));
+      setList((prev) =>
+        prev.before === before
+          ? {
+              threads: appendThreads(prev.threads, page.threads).toSorted(byRecency),
+              before: pageCursor(page),
+            }
+          : prev,
+      );
       setIsLoadingMore(false);
     } catch (error) {
       if (request === generationRef.current) {
