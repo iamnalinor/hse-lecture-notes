@@ -11,6 +11,7 @@ import { defined } from "../../defined";
 import { isNonEmpty } from "../../text";
 import { courseArg, optionalStringArg } from "./args";
 import { classifyChronology } from "./chronology";
+import { fitItems } from "./output-budget";
 
 export const READ_DOCUMENT_TOOL: LlmTool = {
   type: "function",
@@ -39,36 +40,33 @@ export const READ_DOCUMENT_TOOL: LlmTool = {
 
 type Heading = { id: string; level: number; title?: string };
 
-/** Room left for the runner's own wrapping, so a result is never cut in the middle. */
-const OUTPUT_MARGIN = 200;
 const COMPACT_STATEMENT_LIMIT = 600;
 
-/** Section-level summary block that duplicates its heading (or child clauses when present). */
+/** The prose of a section as a whole: a table of contents has its heading already. */
 const isSectionAggregate = (b: DocumentBlockRow): boolean =>
   b.block_kind === "section" || (b.block_kind === "legal_section" && b.anchor_id === b.section_id);
 
-/** Legal aggregates can contain prose outside the indexed clauses. */
-function dropDuplicateSectionAggregates(blocks: DocumentBlockRow[]): DocumentBlockRow[] {
-  const sectionsWithChildren = new Set(
-    blocks.filter((b) => !isSectionAggregate(b) && b.section_id !== null).map((b) => b.section_id),
-  );
-  return blocks.filter(
-    (b) =>
-      !(
-        b.block_kind === "section" &&
-        b.section_id !== null &&
-        sectionsWithChildren.has(b.section_id)
-      ),
-  );
+/**
+The anchors that name more than one of the blocks: those without a label of their own have the anchor of
+their section, and so has its prose. `read_block` needs the unique id of such a block.
+*/
+function sharedAnchors(blocks: DocumentBlockRow[]): Set<string> {
+  const seen = new Set<string>();
+  const shared = new Set([""]);
+  for (const { anchor_id: anchor } of blocks) {
+    (seen.has(anchor) ? shared : seen).add(anchor);
+  }
+  return shared;
 }
 
 /** A syllabus is a few short sections, and a formula or a table cut in the middle is of no use: it stays whole. */
 const statementLimit = (docKind: string): number =>
   docKind === "program" ? Infinity : COMPACT_STATEMENT_LIMIT;
 
-const compactBlock = (b: DocumentBlockRow, limit: number) => {
+const compactBlock = (b: DocumentBlockRow, limit: number, shared: Set<string>) => {
   const isTruncated = b.statement_tex.length > limit;
   return {
+    ...(shared.has(b.anchor_id) && { id: b.id }),
     anchor_id: b.anchor_id,
     block_kind: b.block_kind,
     title: b.title,
@@ -80,10 +78,11 @@ const compactBlock = (b: DocumentBlockRow, limit: number) => {
 };
 
 /** One line per block: what to pass to `read_block` and what the block is. */
-const blockLine = (b: DocumentBlockRow) => `${b.anchor_id} · ${b.block_kind} · ${b.title}`;
+const blockLine = (b: DocumentBlockRow, shared: Set<string>) =>
+  `${shared.has(b.anchor_id) ? b.id : b.anchor_id} · ${b.block_kind} · ${b.title}`;
 
 const tocHint = (course: string, docId: string) =>
-  `Это оглавление, а не текст: документ целиком не помещается в один ответ. Раздел целиком: read_document с section_id. Один блок полностью, с доказательством: read_block с id «/${course}/${docId}#метка».`;
+  `Это оглавление, а не текст: документ целиком не помещается в один ответ. Раздел целиком: read_document с section_id. Один блок полностью, с доказательством: read_block с id «/${course}/${docId}#метка», а если вместо метки стоит block:…, то с ним.`;
 
 /** Adds `item` to `list` when `result` still fits in `budget`; otherwise leaves both as they were. */
 function didPushIfFits<T>(result: object, list: T[], item: T, budget: number): boolean {
@@ -106,13 +105,14 @@ function tableOfContents(
   blocks: DocumentBlockRow[],
   budget: number,
 ): string {
+  const shared = sharedAnchors(blocks);
   const content = blocks.filter((b) => !isSectionAggregate(b));
   const known = new Set(outline.map((h) => h.id));
   const sections = outline.map((h) => ({
     id: h.id,
     title: h.title ?? "",
     level: h.level,
-    blocks: content.filter((b) => b.section_id === h.id).map((block) => blockLine(block)),
+    blocks: content.filter((b) => b.section_id === h.id).map((block) => blockLine(block, shared)),
   }));
   const loose = content.filter((b) => b.section_id === null || !known.has(b.section_id));
   if (loose.length > 0) {
@@ -120,7 +120,7 @@ function tableOfContents(
       id: "",
       title: "Вне разделов",
       level: 1,
-      blocks: loose.map((block) => blockLine(block)),
+      blocks: loose.map((block) => blockLine(block, shared)),
     });
   }
   const result = {
@@ -155,20 +155,29 @@ function sectionInParts(
   budget: number,
 ): string {
   const limit = statementLimit(header.doc_kind);
+  const shared = sharedAnchors(blocks);
   const result = {
     ...header,
     blocks: [] as ReturnType<typeof compactBlock>[],
-    omitted: [] as { anchor_id: string; block_kind: string; title: string }[],
+    omitted: [] as { id?: string; anchor_id: string; block_kind: string; title: string }[],
     more_omitted: 0,
     how_to_read:
-      "Раздел не поместился целиком. Блоки из omitted читай через read_block; если more_omitted больше нуля, остальные блоки без названий — читай подразделы через read_document с section_id.",
+      "Раздел не поместился целиком. Блоки из omitted и сокращенные (truncated) читай через read_block, по id, если он указан; если more_omitted больше нуля, остальные блоки без названий — читай подразделы через read_document с section_id.",
   };
   for (const b of blocks) {
     const isOmitting = result.omitted.length > 0 || result.more_omitted > 0;
-    if (!isOmitting && didPushIfFits(result, result.blocks, compactBlock(b, limit), budget)) {
+    if (
+      !isOmitting &&
+      didPushIfFits(result, result.blocks, compactBlock(b, limit, shared), budget)
+    ) {
       continue;
     }
-    const omitted = { anchor_id: b.anchor_id, block_kind: b.block_kind, title: b.title };
+    const omitted = {
+      ...(shared.has(b.anchor_id) && { id: b.id }),
+      anchor_id: b.anchor_id,
+      block_kind: b.block_kind,
+      title: b.title,
+    };
     if (result.more_omitted > 0 || !didPushIfFits(result, result.omitted, omitted, budget)) {
       result.more_omitted += 1;
     }
@@ -211,8 +220,13 @@ export async function runReadDocument(
     const lines = documents.map((d) =>
       [d.doc_id, d.doc_kind, d.date, d.title].filter(Boolean).join(" · "),
     );
+    const { output } = fitItems(lines, ctx.maxToolOutputChars, (shown, omitted) => ({
+      course,
+      documents: shown,
+      ...(omitted > 0 && { omitted }),
+    }));
     return {
-      output: JSON.stringify({ course, documents: lines }),
+      output,
       step: { kind: "read", target: `Оглавление ${course}`, state: "done" },
     };
   }
@@ -228,7 +242,7 @@ export async function runReadDocument(
   }
 
   const outline = JSON.parse(doc.outline_json) as Heading[];
-  const rawBlocks = await listDocumentBlocks(
+  const blocks = await listDocumentBlocks(
     ctx.db,
     course,
     docId,
@@ -236,7 +250,7 @@ export async function runReadDocument(
       ? { id: sectionId, sectionIds: sectionWithDescendants(outline, sectionId) }
       : null,
   );
-  const blocks = dropDuplicateSectionAggregates(rawBlocks);
+  const shared = sharedAnchors(blocks);
   const header = {
     course,
     doc_kind: doc.doc_kind,
@@ -246,17 +260,21 @@ export async function runReadDocument(
     introduction: doc.introduction,
     chronology: classifyChronology(ctx, course, doc.doc_id, doc.order_index),
   };
-  const budget = ctx.maxToolOutputChars - OUTPUT_MARGIN;
+  const budget = ctx.maxToolOutputChars;
   const whole = JSON.stringify({
     ...header,
     outline,
-    blocks: blocks.map((block) => compactBlock(block, statementLimit(doc.doc_kind))),
+    blocks: blocks.map((block) => compactBlock(block, statementLimit(doc.doc_kind), shared)),
   });
   let output = whole;
   if (whole.length > budget) {
     output = isNonEmpty(sectionId)
       ? sectionInParts(header, blocks, budget)
       : tableOfContents(header, outline, blocks, budget);
+  }
+  if (output.length > budget) {
+    // The end of the turn: not even the frame of the reply fits.
+    output = JSON.stringify({ course, doc_id: doc.doc_id, truncated: true });
   }
   return {
     output,

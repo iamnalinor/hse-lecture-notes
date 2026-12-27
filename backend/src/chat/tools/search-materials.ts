@@ -4,8 +4,9 @@ import type { ToolArgs, ToolExecutionContext, ToolResult } from "./types";
 import { type BlockScope, findBlockByExactId, type SearchBlockRow } from "../../course-repo";
 import { codePoints, isNonEmpty } from "../../text";
 import { courseArg, optionalStringArg, textArg } from "./args";
-import { ownTitle, readableLabel } from "./block-label";
+import { idIfShared, ownTitle, readableLabel } from "./block-label";
 import { classifyChronology } from "./chronology";
+import { fitItems } from "./output-budget";
 import {
   fuseRankings,
   searchFts,
@@ -19,7 +20,7 @@ export const SEARCH_MATERIALS_TOOL: LlmTool = {
   type: "function",
   name: "search_materials",
   description:
-    "Гибридный поиск (FTS5 + семантика) по определениям, теоремам, леммам, задачам, примерам, разделам конспектов и официальным документам ВШЭ (course='legal') и ПУДам, планам учебных дисциплин (course='programs'). Для квизов и других проверочных работ также ищет страницы подготовки по каталогу. Возвращает подходящие блоки: ref (адрес /курс/документ#метка — это и ссылка для ответа, и id для read_block), тип, заголовок, фрагмент и метку chronology. Разделов конспектов в выдаче не больше двух.",
+    "Гибридный поиск (FTS5 + семантика) по определениям, теоремам, леммам, задачам, примерам, разделам конспектов и официальным документам ВШЭ (course='legal') и ПУДам, планам учебных дисциплин (course='programs'). Для квизов и других проверочных работ также ищет страницы подготовки по каталогу. Возвращает подходящие блоки: ref (адрес /курс/документ#метка — это и ссылка для ответа, и id для read_block; если у блока есть отдельный id, в read_block передавай его), тип, заголовок, фрагмент и метку chronology. Разделов конспектов в выдаче не больше двух.",
   parameters: {
     type: "object",
     properties: {
@@ -85,10 +86,11 @@ function snippetOf(row: SearchBlockRow): string {
 
 /**
 One hit. `ref` (`/course/doc_id#anchor`) is both the link for the answer and the id for `read_block`:
-it replaces the hashed id, the anchor, the course, the document and its kind.
+it replaces the anchor, the course, the document and its kind. The hashed id comes only when the ref is shared.
 */
 function formatSearchItem(ctx: ToolExecutionContext, row: SearchBlockRow) {
   return {
+    ...idIfShared(row),
     ref: materialLink(row),
     block_kind: row.block_kind,
     ...ownTitle(row),
@@ -159,7 +161,6 @@ export async function runSearchMaterials(
   const vecRows = await searchVectors(ctx, query, scope, ftsRows);
   const byTheory = await searchProblemsByTheory(ctx, query, scope, ftsRows);
   const rows = [...fuseRankings(ftsRows, vecRows, sectionLimit(scope)), ...byTheory.rows];
-  const merged = rows.map((row) => formatSearchItem(ctx, row));
 
   ctx.signal?.throwIfAborted();
   const pages =
@@ -167,18 +168,24 @@ export async function runSearchMaterials(
       ? await searchPreparationPages(ctx, scope.course, query)
       : [];
   const hits = [
-    ...pages.map((page) => ({ label: page.title, url: page.url })),
-    ...rows.map((row) => ({ label: readableLabel(row), url: materialLink(row) })),
+    ...pages.map((page) => ({ page, label: page.title, url: page.url })),
+    ...rows.map((row) => ({
+      item: formatSearchItem(ctx, row),
+      label: readableLabel(row),
+      url: materialLink(row),
+    })),
   ];
-  const visible = hits.slice(0, 3);
-  const more = hits.length - visible.length;
+  const { kept, output } = fitItems(hits, ctx.maxToolOutputChars, (shown, omitted) => ({
+    documents: shown.flatMap((hit) => ("page" in hit ? [hit.page] : [])),
+    results: shown.flatMap((hit) => ("item" in hit ? [hit.item] : [])),
+    usedSemantic: vecRows.length > 0 || byTheory.usedSemantic,
+    ...(omitted > 0 && { omitted }),
+  }));
+  const visible = kept.slice(0, 3);
+  const more = kept.length - visible.length;
 
   return {
-    output: JSON.stringify({
-      documents: pages,
-      results: merged,
-      usedSemantic: vecRows.length > 0 || byTheory.usedSemantic,
-    }),
+    output,
     step: {
       kind: "search",
       q: query,

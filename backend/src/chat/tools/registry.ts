@@ -12,7 +12,10 @@ const TOOLS: readonly { definition: LlmTool; run: ToolHandler }[] = [
   { definition: SEARCH_MATERIALS_TOOL, run: runSearchMaterials },
   { definition: READ_BLOCK_TOOL, run: runReadBlock },
   { definition: READ_DOCUMENT_TOOL, run: runReadDocument },
-  { definition: SAMPLE_PROBLEMS_TOOL, run: async (_ctx, args) => await runSampleProblems(args) },
+  {
+    definition: SAMPLE_PROBLEMS_TOOL,
+    run: async (ctx, args) => await runSampleProblems(args, fetch, ctx.maxToolOutputChars),
+  },
 ];
 
 /** The 4 agent tools offered to the model: search_materials, read_block, read_document, sample_problems. */
