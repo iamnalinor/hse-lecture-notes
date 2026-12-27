@@ -2,11 +2,7 @@
   "lists": [
     {
       "name": "three short questions",
-      "questions": [
-        "Что такое ранг?",
-        "Когда система совместна?",
-        "Зачем нужен определитель?"
-      ],
+      "questions": ["Что такое ранг?", "Когда система совместна?", "Зачем нужен определитель?"],
       "valid": true
     },
     {
@@ -47,37 +43,22 @@
     },
     {
       "name": "a space at an end",
-      "questions": [
-        " q",
-        "q 1",
-        "q 2"
-      ],
+      "questions": [" q", "q 1", "q 2"],
       "valid": false
     },
     {
       "name": "a blank question",
-      "questions": [
-        " ",
-        "q 1",
-        "q 2"
-      ],
+      "questions": [" ", "q 1", "q 2"],
       "valid": false
     },
     {
       "name": "two questions",
-      "questions": [
-        "q 1",
-        "q 2"
-      ],
+      "questions": ["q 1", "q 2"],
       "valid": false
     },
     {
       "name": "a repeated question",
-      "questions": [
-        "q",
-        "q",
-        "r"
-      ],
+      "questions": ["q", "q", "r"],
       "valid": false
     }
   ],

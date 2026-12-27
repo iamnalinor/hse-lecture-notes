@@ -12,7 +12,7 @@ const ROOT = path.resolve(import.meta.dirname, "../..");
 const DEFAULT_CONTENT_DIR = path.join(ROOT, "content");
 const SOURCE_DIR = "chat-suggestions";
 const MIN_QUESTIONS = 3;
-const MAX_LENGTH = 110;
+const FITS_LENGTH = /^.{1,110}$/su;
 const HOME_KEY = "@home";
 
 type Entry = readonly [string, readonly string[]];
@@ -51,9 +51,9 @@ const checkList = (where: string, value: unknown): readonly string[] => {
       throw new Error(`${where}: a question has a space at an end: ${JSON.stringify(question)}`);
     }
     // Code points, as `maxLength` of the schema counts them: the same limit for an editor and for the build.
-    if (question === "" || [...question].length > MAX_LENGTH) {
+    if (!FITS_LENGTH.test(question)) {
       throw new Error(
-        `${where}: question is empty or longer than ${String(MAX_LENGTH)} code points: ${JSON.stringify(question.slice(0, 40))}`,
+        `${where}: question is empty or longer than 110 code points: ${JSON.stringify(question.slice(0, 40))}`,
       );
     }
   }

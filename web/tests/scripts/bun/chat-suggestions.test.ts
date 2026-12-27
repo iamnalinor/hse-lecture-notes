@@ -122,7 +122,11 @@ test("judges the shared question lists as the schema does", () => {
   withRepo((repo) => {
     for (const { name, questions, valid } of cases.lists) {
       const lines = questions.map((question) => `  - ${JSON.stringify(question)}`);
-      writeText(path.join(repo, "chat-suggestions"), "home.yaml", `questions:\n${lines.join("\n")}\n`);
+      writeText(
+        path.join(repo, "chat-suggestions"),
+        "home.yaml",
+        `questions:\n${lines.join("\n")}\n`,
+      );
       if (valid) {
         expect(() => collectChatSuggestions(repo), name).not.toThrow();
       } else {

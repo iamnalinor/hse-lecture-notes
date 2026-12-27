@@ -40,12 +40,12 @@ Workers rate limit bindings (`ratelimits` in `wrangler.jsonc`) track requests pe
 - `POST /v1/allowance` and `GET /v1/account` return JSON with `code: "rate_limited"`, `message`, and `retryAfterSec: 60`. Both expose `Retry-After` via `Access-Control-Expose-Headers`. The site also reads `retryAfterSec` from the body.
 - The eJudge WebSocket upgrade (`GET /v1/ejudge/ws/<host>:<port>`) returns an empty body when either the browser or network limit refuses it. This response omits `Access-Control-Expose-Headers`.
 
-| Binding                            | Counts                            | Limit       | Why                                                |
-| ---------------------------------- | --------------------------------- | ----------- | -------------------------------------------------- |
+| Binding                            | Counts                                                 | Limit            | Why                                                                                    |
+| ---------------------------------- | ------------------------------------------------------ | ---------------- | -------------------------------------------------------------------------------------- |
 | `ALLOWANCE_RATE_LIMIT_PER_NETWORK` | `POST /v1/allowance` and `GET /v1/account`, by network | 15 / minute each | Separate counters (`account:` prefix) keep chat reads from consuming captcha attempts. |
-| `RELAY_RATE_LIMIT_PER_BROWSER`     | Relay connections, by `browserId` | 30 / minute | Bounds connections opened with one allowance.      |
-| `RELAY_RATE_LIMIT_PER_NETWORK`     | Relay connections, by network     | 60 / minute | Bounds connections across browsers on one network. |
-| `GRADES_RATE_LIMIT_PER_NETWORK`    | Grade lookups, by network         | 10 / minute | A visit takes one lookup.                          |
+| `RELAY_RATE_LIMIT_PER_BROWSER`     | Relay connections, by `browserId`                      | 30 / minute      | Bounds connections opened with one allowance.                                          |
+| `RELAY_RATE_LIMIT_PER_NETWORK`     | Relay connections, by network                          | 60 / minute      | Bounds connections across browsers on one network.                                     |
+| `GRADES_RATE_LIMIT_PER_NETWORK`    | Grade lookups, by network                              | 10 / minute      | A visit takes one lookup.                                                              |
 
 `networkKey` (`src/rate-limit/network-key.ts`) groups requests by network: one IPv4 address (`v4:a.b.c.d`), one IPv6 `/48`, and an IPv4-mapped IPv6 address as the IPv4 address it carries. An address that cannot be parsed shares the key `unknown` and is limited together. The address is always the request's own `CF-Connecting-IP` (`clientIp` in `src/http/ip-address.ts`); `X-Forwarded-For` decides nothing. `checkVisitorLimits` (`src/rate-limit/visitor-limits.ts`), used by the relay, applies the browser counter first, so one browser's refusal leaves the budget of everyone behind the same NAT untouched. Students behind one NAT are rare enough that no limit is raised for them (`context/site.md`, «Лимиты по IP»). To change a number, change `wrangler.jsonc`: its `namespace_id` is a positive integer unique in the account, and bindings that share one share counters.
 
