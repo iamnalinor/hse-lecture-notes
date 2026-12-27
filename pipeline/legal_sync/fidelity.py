@@ -1,19 +1,21 @@
 """End-to-end word-fidelity verification: raw .docx XML vs rendered HTML fragment.
 
 Ensures that neither OOXML conversion nor Pandoc/Lua rendering drops a single word,
-number, table cell, or footnote from the official HSE .docx source.
+number, table cell, footnote, or formula from the official HSE .docx source.
+It looks for losses only: added or reordered text passes.
 """
 
 from __future__ import annotations
 
 import io
 import re
+import unicodedata
 import xml.etree.ElementTree as ET
 import zipfile
 from collections import Counter
 from html.parser import HTMLParser
 
-from .docx_to_md import _is_toc_paragraph, _is_toc_sdt, _plain_text
+from .docx_to_md import M, _is_toc_paragraph, _is_toc_sdt, _plain_text
 from .ooxml_numbering import W
 
 _TOKEN_RE = re.compile(r"[^\W_]+")
@@ -29,8 +31,16 @@ class _HtmlTextExtractor(HTMLParser):
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
         self.parts: list[str] = []
+        self.formulas: list[str] = []
+        self._in_math = False
+        self._in_annotation = False
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag == "math":
+            self._in_math = True
+            self.formulas.append("")
+        elif tag == "annotation":
+            self._in_annotation = True
         if tag in ("p", "div", "li", "td", "th", "tr", "br", "h1", "h2", "h3", "h4", "section", "sup"):
             self.parts.append(" ")
         num = dict(attrs).get("data-source-number")
@@ -38,17 +48,29 @@ class _HtmlTextExtractor(HTMLParser):
             self.parts.append(f" {num} ")
 
     def handle_endtag(self, tag: str) -> None:
+        if tag == "math":
+            self._in_math = False
+        elif tag == "annotation":
+            self._in_annotation = False
         if tag in ("p", "div", "li", "td", "th", "tr", "h1", "h2", "h3", "h4", "section"):
             self.parts.append(" ")
 
     def handle_data(self, data: str) -> None:
         self.parts.append(data)
+        # The annotation repeats the formula as TeX.
+        if self._in_math and not self._in_annotation:
+            self.formulas[-1] += data
 
 
 def html_to_text(html_fragment: str) -> str:
     parser = _HtmlTextExtractor()
     parser.feed(html_fragment)
     return "".join(parser.parts)
+
+
+def _formula_key(text: str) -> str:
+    """Letters and digits of a formula. OMML and MathML nest the same symbols in a different order."""
+    return "".join(sorted(ch for ch in unicodedata.normalize("NFKC", text).casefold() if ch.isalnum()))
 
 
 def _source_paragraphs(node: ET.Element):
@@ -62,9 +84,9 @@ def _source_paragraphs(node: ET.Element):
         yield from _source_paragraphs(child)
 
 
-def extract_docx_source_text(data: bytes) -> str:
-    """Extract all non-TOC text from a .docx file: body paragraphs, tables, and referenced footnotes."""
-    parts: list[str] = []
+def _source_content(data: bytes) -> list[ET.Element]:
+    """Non-TOC paragraphs of the body and tables, then those of the referenced footnotes."""
+    paragraphs: list[ET.Element] = []
     with zipfile.ZipFile(io.BytesIO(data)) as z:
         names = set(z.namelist())
         doc = ET.fromstring(z.read("word/document.xml"))
@@ -72,7 +94,7 @@ def extract_docx_source_text(data: bytes) -> str:
         referenced_fn_ids: set[str] = set()
         if body is not None:
             for paragraph in _source_paragraphs(body):
-                parts.append(_plain_text(paragraph))
+                paragraphs.append(paragraph)
                 for ref in paragraph.iter(f"{W}footnoteReference"):
                     fid = ref.attrib.get(f"{W}id", "")
                     if fid:
@@ -82,8 +104,22 @@ def extract_docx_source_text(data: bytes) -> str:
             fn_root = ET.fromstring(z.read("word/footnotes.xml"))
             for fn in fn_root.findall(f"{W}footnote"):
                 if fn.attrib.get(f"{W}id", "") in referenced_fn_ids:
-                    parts.extend(_plain_text(p) for p in fn.findall(f".//{W}p"))
-    return "\n".join(p for p in parts if p)
+                    paragraphs.extend(fn.findall(f".//{W}p"))
+    return paragraphs
+
+
+def extract_docx_source_text(data: bytes) -> str:
+    """Extract all non-TOC text from a .docx file: body paragraphs, tables, and referenced footnotes."""
+    return "\n".join(text for p in _source_content(data) if (text := _plain_text(p)))
+
+
+def extract_docx_formulas(data: bytes) -> list[str]:
+    """Symbols of every Office Math expression, read from the XML without the converter."""
+    return [
+        "".join(node.text or "" for node in expression.iter(f"{M}t"))
+        for paragraph in _source_content(data)
+        for expression in paragraph.iter(f"{M}oMath")
+    ]
 
 
 def verify_word_fidelity(
@@ -92,15 +128,25 @@ def verify_word_fidelity(
     *,
     omitted_texts: list[str] | tuple[str, ...] = (),
 ) -> list[tuple[str, int]]:
-    """Return (token, missing count) for source words missing from the rendered fragment."""
+    """Return (token, missing count) for source words and formulas missing from the rendered fragment."""
     expected: Counter[str] = Counter()
+    formulas: Counter[str] = Counter()
     for payload in docx_payloads:
         expected += tokenize(extract_docx_source_text(payload))
+        for formula in extract_docx_formulas(payload):
+            # Word also stores plain prose as math, and the converter prints it as text.
+            if re.fullmatch(r"\s*[а-яёА-ЯЁ]+\s*", formula):
+                expected += tokenize(formula)
+            elif key := _formula_key(formula):
+                formulas[key] += 1
     for text in omitted_texts:
         expected.subtract(tokenize(text))
 
-    actual = tokenize(html_to_text(rendered_html))
-    missing: list[tuple[str, int]] = []
+    parser = _HtmlTextExtractor()
+    parser.feed(rendered_html)
+    actual = tokenize("".join(parser.parts))
+    lost_formulas = formulas - Counter(_formula_key(text) for text in parser.formulas)
+    missing = [(f"formula {key}", count) for key, count in lost_formulas.items()]
     for tok, count in expected.items():
         if count <= 0:
             continue
@@ -111,4 +157,11 @@ def verify_word_fidelity(
     return missing
 
 
-__all__ = ["_is_toc_sdt", "extract_docx_source_text", "html_to_text", "tokenize", "verify_word_fidelity"]
+__all__ = [
+    "_is_toc_sdt",
+    "extract_docx_formulas",
+    "extract_docx_source_text",
+    "html_to_text",
+    "tokenize",
+    "verify_word_fidelity",
+]

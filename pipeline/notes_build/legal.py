@@ -5,6 +5,7 @@ Kept separate from course `discover()` so legal documents bypass `build_index` a
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import shutil
@@ -173,6 +174,24 @@ def legal_catalog_data(src: Path) -> dict[str, Any]:
     return {"groups": groups, "documents": documents}
 
 
+def legal_asset_problems(legal_dir: Path, slug: str, markdown: str) -> list[str]:
+    """Compare the images of a synced document with what its Markdown shows.
+
+    The sync names an image after its SHA-1, so a damaged file is found without a separate list of hashes.
+    """
+    assets_dir = legal_dir / "assets" / slug
+    shown = set(re.findall(r"\bfig/([0-9a-f]{12}\.\w+)", markdown))
+    stored = {path.name for path in assets_dir.iterdir()} if assets_dir.is_dir() else set()
+    problems = [f"missing image assets/{slug}/{name}" for name in sorted(shown - stored)]
+    problems += [f"unused image assets/{slug}/{name}" for name in sorted(stored - shown)]
+    problems += [
+        f"damaged image assets/{slug}/{name}"
+        for name in sorted(shown & stored)
+        if hashlib.sha1((assets_dir / name).read_bytes()).hexdigest()[:12] != name.partition(".")[0]
+    ]
+    return problems
+
+
 def lint_legal(src: Path, rep: Any, wanted: set[Path] | None = None) -> set[Path]:
     """Validate legal/ manifest, lockfile, and anchor and footnote hygiene of the synced documents.
 
@@ -212,6 +231,8 @@ def lint_legal(src: Path, rep: Any, wanted: set[Path] | None = None) -> set[Path
         if slug not in lock_docs:
             rep.err("legal/lock.json", f"missing lock entry for {slug!r}")
         text = md_path.read_text(encoding="utf-8")
+        for problem in legal_asset_problems(src / LEGAL_SCOPE, slug, text):
+            rep.err(rel, f"{problem} (run pipeline/sync_legal.py --update)")
         seen_ids: set[str] = set()
         for a, b in _ANCHOR_RE.findall(text):
             aid = a or b
