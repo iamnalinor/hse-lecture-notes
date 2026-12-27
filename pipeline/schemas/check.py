@@ -52,7 +52,9 @@ class _Loader(yaml.SafeLoader):
         for key, _ in node.value:
             if key.tag == "tag:yaml.org,2002:merge":
                 if merged:
-                    raise ConstructorError(None, None, "repeated <<: use a list of merge sources", key.start_mark)
+                    raise ConstructorError(
+                        None, None, "repeated <<: use a list of merge sources", key.start_mark
+                    )
                 merged = True
                 continue
             name = self.construct_object(key, deep=True)

@@ -145,7 +145,7 @@ def test_solution_follows_its_problem(demo: Path, check: Check, practice: str, e
             '{.theorem ref="def:lec01:matrix"}',
             "is a block of type definition",
         ),
-        ('{.theorem ref=', r'{.theorem title="$\boxed{x}$" ref=', "boxed"),
+        ("{.theorem ref=", r'{.theorem title="$\boxed{x}$" ref=', "boxed"),
         ("$(AB)C = A(BC)$.", "\\emph{Всегда}.", "raw tex"),
     ],
 )

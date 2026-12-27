@@ -23,7 +23,7 @@ def test_collect_checks_targets_before_replacing_previous_copy(tmp_path: Path):
     (pdf / "a/theory.pdf").write_bytes(b"new")
     foreign = dest / "README.md"
     foreign.write_text("keep")
-    with pytest.raises(ValueError, match="README.md"):
+    with pytest.raises(ValueError, match=r"README\.md"):
         collect(src, pdf, dest)
     assert foreign.read_text() == "keep"
     assert (dest / "a_theory.pdf").read_bytes() == b"old"

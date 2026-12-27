@@ -37,6 +37,7 @@ grading:
       - { name: Экзамен, weight: 0.61, when: { session: 2 }, blocking: true }
 """
 
+
 def load_text(text: str) -> dict:
     return pud.parse(text, "algebra.yaml")
 
