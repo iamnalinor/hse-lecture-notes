@@ -130,6 +130,86 @@ def test_a_sync_interrupted_at_any_write_is_repaired_by_the_next_one(
     pytest.fail("the sync never finished")
 
 
+def multi_doc_corpus(root: Path, files: dict[str, dict[str, str]]) -> corpus.Corpus:
+    folder = root / "notes/algebra"
+    if folder.exists():
+        for existing in folder.glob("*.md"):
+            existing.unlink()
+    folder.mkdir(parents=True, exist_ok=True)
+    for filename, blocks in files.items():
+        (folder / f"{filename}.md").write_text(lemmas(blocks), encoding="utf-8")
+    return corpus.collect_corpus(root)
+
+
+@pytest.mark.parametrize(
+    ("before_files", "after_files"),
+    [
+        # Target in 01 deleted while 02 references it (01 commits before 02).
+        (
+            {"01_a": {"y": "Свойство."}, "02_b": {"x": "Лемма по [-@lem:y]."}},
+            {"01_a": {"z": "Другая лемма."}, "02_b": {"x": "Лемма без ссылки."}},
+        ),
+        # Target in 02 deleted while 01 references it (01 commits before 02).
+        (
+            {"01_a": {"x": "Лемма по [-@lem:y]."}, "02_b": {"y": "Свойство."}},
+            {"01_a": {"x": "Лемма без ссылки."}, "02_b": {"z": "Другая лемма."}},
+        ),
+        # Target added in 02 while 01 adds a reference to it (01 commits before 02: must not dangle).
+        (
+            {"01_a": {"x": "Лемма без ссылки."}, "02_b": {"z": "Другая лемма."}},
+            {"01_a": {"x": "Лемма по [-@lem:y]."}, "02_b": {"y": "Свойство."}},
+        ),
+        # Target added in 01 while 02 adds a reference to it (01 commits before 02: must not link old 02).
+        (
+            {"01_a": {"z": "Другая лемма."}, "02_b": {"x": "Лемма без ссылки."}},
+            {"01_a": {"y": "Свойство."}, "02_b": {"x": "Лемма по [-@lem:y]."}},
+        ),
+    ],
+    ids=["delete-01-ref-from-02", "delete-02-ref-from-01", "add-02-ref-from-01", "add-01-ref-from-02"],
+)
+@pytest.mark.parametrize("retried", ["after", "before"])
+def test_cross_document_references_survive_interruption_and_rollback(
+    tmp_path: Path,
+    before_files: dict[str, dict[str, str]],
+    after_files: dict[str, dict[str, str]],
+    retried: str,
+) -> None:
+    old = multi_doc_corpus(tmp_path / "old", before_files)
+    new = multi_doc_corpus(tmp_path / "new", after_files)
+    target = new if retried == "after" else old
+    allowed_doc_states = {
+        (
+            doc.content_hash,
+            tuple(
+                sorted(
+                    (b.id, b.statement_tex)
+                    for b in blocks
+                    if (b.course, b.doc_kind, b.doc_id) == (doc.course, doc.doc_kind, doc.doc_id)
+                )
+            ),
+        )
+        for docs, blocks, _ in (old, new)
+        for doc in docs
+    }
+    clean = FakeBackend()
+    cloudflare.sync_to_cloudflare(clean, *target)
+    for writes in range(100):
+        cf = FakeBackend()
+        cloudflare.sync_to_cloudflare(cf, *old)
+        cf.writes_left = writes
+        try:
+            cloudflare.sync_to_cloudflare(cf, *new)
+        except InterruptedSyncError as step:
+            assert_d1_consistent(cf, allowed_doc_states)
+            cf.writes_left = None
+            cloudflare.sync_to_cloudflare(cf, *target)
+            assert stored(cf) == stored(clean), f"interrupted before: {step}"
+        else:
+            assert writes >= 4
+            return
+    pytest.fail("the sync never finished")
+
+
 def test_a_new_vector_format_embeds_every_block_again(tmp_path: Path, monkeypatch: Any) -> None:
     source = corpus_of(tmp_path, BEFORE)
     cf = FakeBackend()

@@ -174,3 +174,58 @@ test("calculator course menu stays inside the viewport or closes when the title 
   });
   await expect(dialog).toBeHidden();
 });
+
+test("calculator course menu moves focus across loading, error retry, and loaded states", async ({
+  page,
+}) => {
+  await mockSiteData(page);
+  await page.route("**/data/curriculum.json", async (route) => {
+    await route.fulfill({ status: 404 });
+  });
+  await page.route("**/data/pud/algebra.json", async (route) => {
+    await route.fulfill({ json: ALGEBRA_PUD, status: 200 });
+  });
+
+  const firstAttempt = Promise.withResolvers<void>();
+  const secondAttempt = Promise.withResolvers<void>();
+  let indexRequests = 0;
+  await page.route("**/data/pud/index.json", async (route) => {
+    indexRequests += 1;
+    if (indexRequests === 1) {
+      await firstAttempt.promise;
+      await route.fulfill({ body: "down", status: 503 });
+      return;
+    }
+    await secondAttempt.promise;
+    await route.fulfill({ json: PUD_COURSES, status: 200 });
+  });
+
+  await page.setViewportSize({ width: 844, height: 640 });
+  await page.goto("/grades/calculator/algebra/");
+
+  const trigger = page.getByRole("button", { name: "Курс: Алгебра" });
+  await expect(trigger).toBeVisible();
+  await trigger.click();
+
+  const dialog = page.locator('dialog[open][data-sheet="menu"]');
+  await expect(dialog.getByRole("status")).toHaveText("Загружаем список курсов…");
+
+  // Once the initial load fails, the error alert appears and focus moves from <dialog> to «Повторить».
+  firstAttempt.resolve();
+  const retry = dialog.getByRole("button", { name: "Повторить" });
+  await expect(dialog.getByRole("alert")).toContainText("HTTP 503");
+  await expect(retry).toBeFocused();
+
+  // Clicking «Повторить» keeps the button mounted, focused, disabled, and busy instead of flickering back to loading.
+  await retry.click();
+  await expect(retry).toBeDisabled();
+  await expect(retry).toHaveAttribute("aria-busy", "true");
+  await expect(retry).toBeFocused();
+  await expect(dialog.getByText("Загружаем список курсов…")).toHaveCount(0);
+
+  // Once the retry succeeds, focus moves onto the active course link inside the open menu.
+  secondAttempt.resolve();
+  const activeCourse = dialog.getByRole("link", { name: "Алгебра" });
+  await expect(activeCourse).toBeVisible();
+  await expect(activeCourse).toBeFocused();
+});

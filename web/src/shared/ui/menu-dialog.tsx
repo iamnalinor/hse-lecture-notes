@@ -193,9 +193,8 @@ export const useMenuDialog = (anchor: Anchor, current: string, contentKey?: stri
       return;
     }
     applyPlace(dialog, measureMenu({ anchor, button, current, dialog }).place);
-    if (
-      !(document.activeElement instanceof HTMLElement && dialog.contains(document.activeElement))
-    ) {
+    const active = document.activeElement;
+    if (active === dialog || !(active instanceof HTMLElement && dialog.contains(active))) {
       focusCurrent(dialog, current);
     }
   }, [anchor, contentKey, current, isOpen]);

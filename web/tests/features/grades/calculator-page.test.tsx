@@ -388,17 +388,19 @@ describe("grade calculator page", () => {
     const nextIndex = PudIndexSchema.parse(
       [COURSE, calculus].map((course) => ({ ...course, hasGrading: true })),
     );
-    let shouldFail = true;
+    let attempt = 0;
+    const retryAnswer = Promise.withResolvers<Response>();
     vi.stubGlobal(
       "fetch",
       vi.fn<typeof fetch>((input) => {
         const url = input instanceof Request ? input.url : String(input);
-        if (url.endsWith("pud/index.json")) {
-          return Promise.resolve(
-            shouldFail ? new Response("down", { status: 503 }) : Response.json(nextIndex),
-          );
+        if (!url.endsWith("pud/index.json")) {
+          return Promise.resolve(new Response("not found", { status: 404 }));
         }
-        return Promise.resolve(new Response("not found", { status: 404 }));
+        attempt += 1;
+        return attempt === 1
+          ? Promise.resolve(new Response("down", { status: 503 }))
+          : retryAnswer.promise;
       }),
     );
     try {
@@ -416,8 +418,20 @@ describe("grade calculator page", () => {
       );
       expect(dialog).toHaveTextContent("HTTP 503");
 
-      shouldFail = false;
-      fireEvent.click(within(dialog).getByRole("button", { name: "Повторить" }));
+      const retryButton = within(dialog).getByRole("button", { name: "Повторить" });
+      fireEvent.click(retryButton);
+      await waitFor(() => {
+        expect(retryButton).toHaveAttribute("aria-busy", "true");
+      });
+      expect(retryButton).toHaveAttribute("aria-disabled", "true");
+      fireEvent.click(retryButton);
+      expect(attempt).toBe(2);
+      expect(within(dialog).queryByText("Загружаем список курсов…")).toBeNull();
+
+      await act(async () => {
+        retryAnswer.resolve(Response.json(nextIndex));
+        await Promise.resolve();
+      });
       expect(
         await within(dialog).findByRole("link", { name: "Математический анализ" }),
       ).toBeVisible();

@@ -96,7 +96,7 @@ function didPushIfFits<T>(result: object, list: T[], item: T, budget: number): b
 
 /**
 When `more_omitted` grows wider (9 → 10, 99 → 100), items already pushed under `more_omitted: 0`
-can push the JSON a few bytes over `budget`. Drop the tail of `named` (then `items`) until it fits.
+can push the JSON a few characters over `budget`. Drop the tail of `named` (then `items`) until it fits.
 */
 function trimToBudget(
   result: { more_omitted: number },

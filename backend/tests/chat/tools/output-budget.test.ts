@@ -245,7 +245,7 @@ test.each([
   "read_document ($kind) keeps content when more_omitted widens to $targetOmitted",
   async ({ count, kind, targetOmitted }) => {
     const { args, probeBase, run } = wideCounterFixture(kind, count);
-    // Sweep every byte across one item's width around the digit boundary where `more_omitted` crosses 10 or 100.
+    // Sweep every character across one item's width around the digit boundary where `more_omitted` crosses 10 or 100.
     const baseOut = await run(60_000, probeBase).execute("read_document", args);
     const exact = baseOut.output.length;
     let hasWideCounter = false;

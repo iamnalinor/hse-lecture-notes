@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useId } from "react";
+import { useId, useState } from "react";
 
 import type { Curriculum } from "#web/domain/curriculum.ts";
 
@@ -69,7 +69,14 @@ const MenuBody = ({
             {failureDetail(error)}
           </p>
         </div>
-        <button className={BUTTON_SECONDARY} disabled={isLoading} onClick={onRetry} type="button">
+        {/* `aria-disabled`, not `disabled`: the focus stays on the button if the retry fails again. */}
+        <button
+          aria-busy={isLoading}
+          aria-disabled={isLoading}
+          className={`${BUTTON_SECONDARY} aria-disabled:cursor-default aria-disabled:opacity-50`}
+          onClick={isLoading ? undefined : onRetry}
+          type="button"
+        >
           {isLoading ? <Spinner /> : <RotateCwIcon size={16} />}
           Повторить
         </button>
@@ -84,16 +91,26 @@ const MenuBody = ({
   );
 };
 
+/** A retry without data clears the error of the query: the menu keeps showing the last one until the courses arrive. */
+const useLastError = (error: Error | null): Error | null => {
+  const [lastError, setLastError] = useState(error);
+  if (error !== null && error !== lastError) {
+    setLastError(error);
+  }
+  return error ?? lastError;
+};
+
 /**
 The course is the title of the calculator: a tap on it opens the other courses.
 */
 export const CoursePicker = ({ courses, error, isLoading, isSwitched, onRetry, picked }: Props) => {
   // Without the study plan the courses are listed in one block.
   const { data: curriculum } = useQuery({ ...curriculumQuery, throwOnError: false });
+  const shownError = useLastError(error);
   const { buttonRef, dialogRef, isOpen, onClosed, open, pick } = useMenuDialog(
     "title",
     '[aria-current="page"], button',
-    contentStateOf(courses, error),
+    contentStateOf(courses, shownError),
   );
   const dialogId = useId();
   return (
@@ -122,7 +139,7 @@ export const CoursePicker = ({ courses, error, isLoading, isSwitched, onRetry, p
         <MenuBody
           courses={courses}
           curriculum={curriculum}
-          error={error}
+          error={shownError}
           isLoading={isLoading}
           onPick={pick}
           onRetry={onRetry}

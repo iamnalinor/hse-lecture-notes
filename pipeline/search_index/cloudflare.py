@@ -46,7 +46,7 @@ _DOC_COLUMNS = (
 _BLOCK_UPSERT_BATCH = 5  # 5 rows * 15 bound parameters (vectorized is the literal 0)
 _BLOCK_DELETE_BATCH = 40
 _REFERENCE_DELETE_BATCH = 50
-_REFERENCE_INSERT_BATCH = 40
+_REFERENCE_INSERT_BATCH = 30  # 30 rows * 3 bound parameters (src, dst, src_hash)
 _VECTOR_DELETE_BATCH = 80
 _BLOCK_READ_BATCH = 80
 
@@ -370,6 +370,7 @@ class IndexSync:
         if only_course and global_blocks is None and not skip_vectorize:
             raise ValueError("Partial vector sync needs the global selection")
         self.cf, self.docs, self.blocks, self.refs = cf, docs, blocks, refs
+        self._block_hashes = {b.id: b.content_hash for b in blocks}
         self.skip_vectorize, self.only_course, self.global_blocks = skip_vectorize, only_course, global_blocks
         self.allow_mass_deletion = allow_mass_deletion
         self._inventory: tuple[set[str], set[str]] | None = None
@@ -559,16 +560,28 @@ class IndexSync:
             )
             for chunk in _batches(sorted(changed_ids), _REFERENCE_DELETE_BATCH)
         ]
-        changed_refs = [(src, dst) for src, dst in self.refs if src in changed_ids]
+        # Include incoming refs to newly created/restored targets so a rollback after deleting a target
+        # restores cross-document links even when the referencing document's own hash did not change.
+        # Guard both endpoints (and the source hash) so an interruption between document batches never
+        # leaves a dangling reference or links an outdated source version to a new target.
+        affected_refs = list(
+            dict.fromkeys((src, dst) for src, dst in self.refs if src in changed_ids or dst in changed_ids)
+        )
         stmts.extend(
             (
-                "INSERT OR IGNORE INTO block_references (from_block_id, to_block_id, ref_kind) VALUES "
-                + ", ".join("(?, ?, 'ref')" for _ in chunk),
-                [value for pair in chunk for value in pair],
+                "WITH v(src, dst, src_hash) AS (VALUES "
+                + ", ".join("(?, ?, ?)" for _ in chunk)
+                + ") INSERT OR IGNORE INTO block_references (from_block_id, to_block_id, ref_kind) "
+                "SELECT v.src, v.dst, 'ref' FROM v "
+                "WHERE EXISTS ("
+                "  SELECT 1 FROM course_blocks "
+                "  WHERE id = v.src AND (v.src_hash IS NULL OR content_hash = v.src_hash)"
+                ") AND EXISTS (SELECT 1 FROM course_blocks WHERE id = v.dst)",
+                [value for src, dst in chunk for value in (src, dst, self._block_hashes.get(src))],
             )
-            for chunk in _batches(changed_refs, _REFERENCE_INSERT_BATCH)
+            for chunk in _batches(affected_refs, _REFERENCE_INSERT_BATCH)
         )
-        return stmts, len(changed_refs)
+        return stmts, len(affected_refs)
 
     def _sync_documents_and_blocks(
         self,
