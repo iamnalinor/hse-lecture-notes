@@ -59,16 +59,16 @@ const IdleStatus = ({
 /** Offline availability and the action or progress of downloading the remaining files. */
 export const OfflineStatus = () => {
   const { canDownload, count, countError, download, startDownload } = useOfflineStatus();
-  if (count === undefined) {
-    if (countError === null) {
-      return null;
-    }
+  if (countError !== null) {
     // A storage that cannot be read is not silence: without it the reader cannot know what is saved.
     return (
       <span className="min-h-11 text-subhead text-muted" role="status">
         Не удалось проверить, что сохранено офлайн ({failureDetail(countError)})
       </span>
     );
+  }
+  if (count === undefined) {
+    return null;
   }
   const isEverything = count.saved === count.total;
   if (download.kind === "running") {

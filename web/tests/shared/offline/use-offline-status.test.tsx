@@ -1,7 +1,8 @@
 import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
+import { act, cleanup, render, renderHook, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 
+import { OfflineStatus } from "#web/shared/offline/offline-status.tsx";
 import { useOfflineStatus } from "#web/shared/offline/use-offline-status.ts";
 
 const mountStatus = (response: Response) => {
@@ -47,4 +48,20 @@ it("reads the worker manifest and recounts cached files without connectivity", a
   });
   await act(() => client.invalidateQueries({ queryKey: ["offline-count"] }));
   expect(open).toHaveBeenCalledTimes(2);
+});
+
+it("withdraws the offline confirmation when a recount fails", async () => {
+  const { client, open } = mountStatus(
+    Response.json({ version: "v", docs: [], files: {}, precache: [] }),
+  );
+  render(
+    <QueryClientProvider client={client}>
+      <OfflineStatus />
+    </QueryClientProvider>,
+  );
+  const confirmation = await screen.findByText(/доступны офлайн/u);
+  open.mockRejectedValue(new Error("storage"));
+  await act(() => client.invalidateQueries({ queryKey: ["offline-count"] }));
+  expect(await screen.findByRole("status")).toHaveTextContent("storage");
+  expect(confirmation).not.toBeInTheDocument();
 });

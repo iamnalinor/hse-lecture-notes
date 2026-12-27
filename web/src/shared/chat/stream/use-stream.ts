@@ -36,19 +36,20 @@ export type ChatStreamController = {
 };
 
 const connectStream = (
-  args: SendArgs & { readonly clientRequestId: string },
+  args: SendArgs,
   allowance: ChatAccess,
-  callbacks: ChatStreamCallbacks,
+  { callbacks, clientRequestId, rememberInterrupted }: ReturnType<typeof startStreamTurn>,
 ): ActiveChatStream | null => {
   try {
     // Capture the session actually sent, since a newer one may be active when the reply arrives.
     const { sessionToken } = readStoredAuth();
+    let admitted = false;
     return openChatMessageStream(
       getChatEnvConfig().apiUrl,
       {
         allowanceToken: allowance.allowanceToken,
         browserToken: allowance.browserToken,
-        clientRequestId: args.clientRequestId,
+        clientRequestId,
         course: args.docContext.course,
         docId: args.docContext.docId,
         quote: args.quote,
@@ -62,11 +63,15 @@ const connectStream = (
       },
       {
         ...callbacks,
+        onMeta: (meta) => {
+          admitted = true;
+          callbacks.onMeta(meta);
+        },
         onError: (error) => {
           if (error.code === "allowance_expired") {
             void invalidateAllowance(allowance.allowanceToken);
           } else if (sessionToken !== null && error.code === "session_expired") {
-            void expireSession(sessionToken);
+            void expireSession(sessionToken, admitted ? undefined : rememberInterrupted);
           }
           callbacks.onError(error);
         },
@@ -179,6 +184,11 @@ const startStreamTurn = (
 
     clientRequestId,
     isRepeat: isRepeat(args),
+    rememberInterrupted: () => {
+      if (isSameTurn()) {
+        setters.rememberInterrupted(clientRequestId, isRepeat(args));
+      }
+    },
     isCurrent,
     isSameTurn,
     context: {
@@ -288,7 +298,7 @@ export const useChatStream = (
         return;
       }
       // The length limit is the server's to enforce: it checks the policy in force and names it.
-      streamRef.current = connectStream({ ...args, clientRequestId }, outcome.allowance, callbacks);
+      streamRef.current = connectStream(args, outcome.allowance, turn);
       if (streamRef.current !== null) {
         detachRef.current = callbacks.onCloseUnexpected;
       }

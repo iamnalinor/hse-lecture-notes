@@ -417,6 +417,10 @@ it("ends only the rejected stream session and reuses the allowance for the relay
   expect(readStoredAuth()).toMatchObject({ browserToken: "browser", tier: "guest", user: null });
   expect(readStoredAuth().maxQuestionChars).toBeUndefined();
   expect(chat.current.isStreaming).toBe(false);
+  expect(chat.current.user).toBeNull();
+  expect(chat.current.draft).toBe("");
+  expect(chat.current.messages).toEqual([]);
+  expect(chat.current.draftError).toMatch(/вход.*войди/iu);
   const fetcher = vi.fn();
   vi.stubGlobal("fetch", fetcher);
   expect(
@@ -427,6 +431,15 @@ it("ends only the rejected stream session and reuses the allowance for the relay
     }),
   ).toMatchObject({ allowanceToken: "allowance" });
   expect(fetcher).not.toHaveBeenCalled();
+  expect(openChatMessageStream).toHaveBeenCalledOnce();
+  mockLogin({ user: account, tier: "student" });
+  vi.mocked(ensureChatAllowance).mockResolvedValueOnce({
+    ...allowance,
+    user: account,
+    tier: "student",
+  });
+  await act(() => chat.current.login());
+  expect(chat.current.draft).toBe("Вопрос");
   expect(openChatMessageStream).toHaveBeenCalledOnce();
 });
 
