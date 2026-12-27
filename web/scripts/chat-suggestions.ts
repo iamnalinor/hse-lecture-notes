@@ -3,7 +3,7 @@ Collects and validates the site's starter chat questions from `content/chat-sugg
 
 Run directly with Bun:
   bun scripts/chat-suggestions.ts         # prints JSON to stdout (used by vite.config.ts)
-  bun scripts/chat-suggestions.ts --check # validates without printing JSON
+  bun scripts/chat-suggestions.ts --check # validates, and asks every lecture to have questions
 */
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
@@ -144,8 +144,26 @@ export const collectChatSuggestions = (
   return result;
 };
 
+/** Lectures without questions of their own. The site falls back to the course's, so only the check asks for all. */
+export const lecturesWithoutQuestions = (
+  data: Readonly<Record<string, readonly string[]>>,
+  root: string = DEFAULT_CONTENT_DIR,
+): readonly string[] =>
+  readdirSync(path.join(root, "notes"), { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile() && entry.name.endsWith(".md"))
+    .map((entry) => `${path.basename(entry.parentPath)}/${entry.name.slice(0, -".md".length)}`)
+    .filter((key) => !Object.hasOwn(data, key))
+    .toSorted((left, right) => left.localeCompare(right));
+
 if (import.meta.main) {
   const data = collectChatSuggestions();
+  const missing = process.argv.includes("--check") ? lecturesWithoutQuestions(data) : [];
+  if (missing.length > 0) {
+    console.error(
+      `chat-suggestions: add the lectures to \`docs\` of their course file: ${missing.join(", ")}`,
+    );
+    process.exit(1);
+  }
   if (process.argv.includes("--check")) {
     console.log(`chat-suggestions valid (${String(Object.keys(data).length)} pages)`);
   } else {

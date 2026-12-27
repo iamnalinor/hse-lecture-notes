@@ -20,11 +20,17 @@ describe("getChatSuggestionPool", () => {
     }
   });
 
-  it("returns the fixed fallback for a page without questions", () => {
-    const pool = getChatSuggestionPool({
-      course: "algebra",
-      docId: "12_nov25_polynomials_vectors",
-    });
+  it("asks the questions of the course or section on a page without its own", () => {
+    for (const course of ["calculus", "programs"]) {
+      expect(getChatSuggestionPool({ course, docId: "no-such-page" })).toBe(
+        getChatSuggestionPool({ course, docId: "" }),
+      );
+      expect(getChatSuggestionPool({ course, docId: "" })).not.toBe(FALLBACK_CHAT_SUGGESTIONS);
+    }
+  });
+
+  it("returns the fixed fallback where neither the page nor its course has questions", () => {
+    const pool = getChatSuggestionPool({ course: "vvpi", docId: "04_dec16_seminar" });
     expect(pool).toBe(FALLBACK_CHAT_SUGGESTIONS);
     expect(pool).toHaveLength(SUGGESTIONS_SHOWN);
   });
@@ -43,9 +49,7 @@ describe("getChatSuggestions", () => {
   });
 
   it("does not shuffle the fallback", () => {
-    expect(getChatSuggestions({ course: "calculus", docId: "no-such-page" })).toEqual(
-      FALLBACK_CHAT_SUGGESTIONS,
-    );
+    expect(getChatSuggestions({ course: "vvpi", docId: "" })).toEqual(FALLBACK_CHAT_SUGGESTIONS);
   });
 });
 

@@ -3,7 +3,10 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { collectChatSuggestions } from "../../../scripts/chat-suggestions.ts";
+import {
+  collectChatSuggestions,
+  lecturesWithoutQuestions,
+} from "../../../scripts/chat-suggestions.ts";
 
 const writeText = (directory: string, name: string, text: string): void => {
   // eslint-disable-next-line security/detect-non-literal-fs-filename -- temp fixture directory
@@ -134,6 +137,18 @@ test("includes the YAML file name in syntax error messages", () => {
   withRepo((repo) => {
     writeText(path.join(repo, "chat-suggestions"), "algebra.yaml", "course:\n  - [unclosed\n");
     expect(() => collectChatSuggestions(repo)).toThrow(/algebra\.yaml:/u);
+  });
+});
+
+test("names the lectures that have no questions, and asks nothing of other pages", () => {
+  withRepo((repo) => {
+    writeText(
+      path.join(repo, "chat-suggestions"),
+      "algebra.yaml",
+      `course:\n${fifteen("c")}docs:\n  01_a:\n${six("l").replaceAll("  -", "    -")}`,
+    );
+    writeText(path.join(repo, "notes/algebra"), "02_b.md", "x");
+    expect(lecturesWithoutQuestions(collectChatSuggestions(repo), repo)).toEqual(["algebra/02_b"]);
   });
 });
 
