@@ -44,17 +44,18 @@ finish() {
 }
 trap finish EXIT
 
+if [[ -L "$TINYTEX_DIR" ]]; then echo "Refusing to replace a symlink" >&2; exit 1; fi
+if ! is_empty_or_absent "$TINYTEX_DIR" &&
+  [[ ! -f "$TINYTEX_DIR/tlpkg/texlive.tlpdb" || ! -d "$TINYTEX_DIR/texmf-dist" ]]; then
+  echo "!! $TINYTEX_DIR is not empty and is not a TinyTeX installation. Nothing was changed:" >&2
+  echo "   move it away or set TINYTEX_DIR to another directory." >&2
+  exit 1
+fi
+
 fresh=false
 if needs_install; then
   if [[ "$(uname -s)-$(uname -m)" != Linux-x86_64 ]]; then
     echo "!! Only TinyTeX for Linux x86_64 is supported, this is $(uname -s) $(uname -m)" >&2
-    exit 1
-  fi
-  if [[ -L "$TINYTEX_DIR" ]]; then echo "Refusing to replace a symlink" >&2; exit 1; fi
-  if ! is_empty_or_absent "$TINYTEX_DIR" &&
-    [[ ! -f "$TINYTEX_DIR/tlpkg/texlive.tlpdb" || ! -d "$TINYTEX_DIR/texmf-dist" ]]; then
-    echo "!! $TINYTEX_DIR is not empty and is not a TinyTeX installation. Nothing was changed:" >&2
-    echo "   move it away or set TINYTEX_DIR to another directory." >&2
     exit 1
   fi
   echo ">> Downloading TinyTeX $TINYTEX_VERSION"

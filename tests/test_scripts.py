@@ -65,3 +65,13 @@ def test_foreign_commit_stops_sync(tmp_path):
 def test_reversed_pages():
     with pytest.raises(ValueError):
         parse_pages("4-2", 5)
+
+
+def test_unknown_directory_with_a_binary_is_not_an_installation(tmp_path):
+    dest = tmp_path / "tex"
+    binaries = dest / "bin/x86_64-linux"
+    binaries.mkdir(parents=True)
+    stub(binaries, "xelatex", "touch ran")
+    stub(binaries, "tlmgr", "touch ran; exit 1")
+    result = run(tmp_path, ROOT / "pipeline/setup.sh", TINYTEX_DIR=str(dest))
+    assert result.returncode and not (tmp_path / "ran").exists()

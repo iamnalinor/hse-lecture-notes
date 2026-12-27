@@ -184,3 +184,12 @@ def test_quoted_and_nested_code(tmp_path):
     path = tmp_path / "note.md"
     path.write_text("> ```c\n> int x;\n> ```\n\n- list\n\n    ```cpp\n    int y;\n    ```\n")
     assert [b.line for b in check_c_cpp.code_blocks(path)] == [1, 7]
+
+
+def test_warning_diagnostics_use_the_c_locale(tmp_path, monkeypatch):
+    monkeypatch.setenv("LC_ALL", "POSIX")
+    compiler = tmp_path / "compiler"
+    compiler.write_text('#!/bin/sh\n[ "$LC_ALL" = C ] && echo "warning: example" >&2\nexit 0\n')
+    compiler.chmod(0o755)
+    path = note(tmp_path, ('{.c warns="example"}', "int x;"))
+    assert not check_c_cpp.check([path], gcc=str(compiler)).errors
