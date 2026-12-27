@@ -129,8 +129,8 @@ export type Entry = {
 };
 
 /**
-Rows with a student. The group stands only in the first row of its students. A sheet without any group is an error:
-its marks could not be shown to anybody.
+Rows with a student. The group stands only in the first row of its students. A sheet that has lost all its groups is
+an error: its layout changed, and the marks read before are kept.
 */
 export function readEntries({ groupAt, nameAt, rows }: Head, sheetGroup: null | string): Entry[] {
   if (groupAt === -1 && sheetGroup === null) {
