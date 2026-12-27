@@ -19,7 +19,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
+      # Reruns also start with the latest sources. The publisher checks for later changes to main.
       - uses: actions/checkout@v7
+        with:
+          ref: main
 
       - name: Install uv
         uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0

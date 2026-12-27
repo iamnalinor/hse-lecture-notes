@@ -382,3 +382,50 @@ def test_push_and_pr_web_paths():
     web = workflow("web.yml")
     for path in web["on"]["push"]["paths"]:
         assert re.search(web["jobs"]["changes"]["steps"][1]["env"]["WEB_PATHS"], path.replace("**", "file"))
+
+
+@pytest.mark.parametrize("changed", [True, False])
+@pytest.mark.parametrize("stale", [True, False])
+def test_legal_sync_publishes_or_closes_only_from_current_main(repo, changed, stale):
+    legal = repo / "content/legal"
+    legal.mkdir(parents=True)
+    source = legal / "rules.md"
+    source.write_text("original")
+    git(repo, "add", ".")
+    git(repo, "commit", "-qm", "legal")
+    git(repo, "branch", "release")
+    git(repo, "remote", "add", "origin", str(repo))
+    if stale:
+        git(repo, "commit", "--allow-empty", "-qm", "new main")
+    git(repo, "switch", "release")
+    if changed:
+        source.write_text("new document")
+
+    gh = repo / "gh"
+    gh.write_text(
+        '#!/bin/bash\ncase "$1 $2" in "pr list") echo 7;; "pr close") touch closed;; *) exit 2;; esac\n'
+    )
+    gh.chmod(0o755)
+    description = repo / "pipeline/update_pr_description.py"
+    description.parent.mkdir()
+    description.write_text('from pathlib import Path\nPath("updated").touch()')
+    step = workflow("sync-legal.yml")["jobs"]["sync"]["steps"][-1]
+    command = step["run"].replace(".github/scripts/", f"{WORKFLOWS.parent}/scripts/")
+    run = subprocess.run(
+        ["bash", "-ec", command],
+        cwd=repo,
+        env={
+            **os.environ,
+            "PATH": f"{repo}:{os.environ['PATH']}",
+            "GITHUB_REPOSITORY": "test/repo",
+            "RUNNER_TEMP": str(repo),
+            "GITHUB_SHA": git(repo, "rev-parse", "HEAD"),
+        },
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert (run.returncode != 0) == stale, run.stdout + run.stderr
+    assert (repo / "closed").exists() == (not stale and not changed)
+    assert (repo / "updated").exists() == (not stale and changed)
+    assert bool(git(repo, "branch", "--list", "bot/sync_legal")) == (not stale and changed)

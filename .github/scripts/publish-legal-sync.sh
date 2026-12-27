@@ -21,9 +21,20 @@ if [[ -n "$previous" ]]; then
   fi
 fi
 
+source_revision=$(git rev-parse HEAD)
+require_current_main() {
+  local main
+  main=$(git ls-remote --exit-code origin refs/heads/main | cut -f1)
+  if [[ "$main" != "$source_revision" ]]; then
+    echo "::error::main changed during the sync. Rerun it with the latest sources."
+    exit 1
+  fi
+}
+
 git add -- content/legal
 if git diff --cached --quiet; then
   if [[ -n "$pr" ]]; then
+    require_current_main
     gh pr close "$pr" --comment "Последняя синхронизация не нашла отличий от main."
   fi
   exit 0
@@ -32,6 +43,7 @@ fi
 git config user.name "github-actions[bot]"
 git config user.email "$bot_email"
 git commit -q -m "Update HSE legal documents"
+require_current_main
 git push -q --force-with-lease="$ref:$previous" origin "HEAD:$ref"
 
 if [[ -z "$pr" ]]; then
