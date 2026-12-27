@@ -212,7 +212,7 @@ $$\int_0^1 (1 + x^2)\,dx = \frac43 \le \int_0^1 e^{x^2}\,dx \le \int_0^1 e^x\,dx
 :::
 
 ::: {.proposition #prop:lec21:strict title="строгая положительность"}
-Пусть $f$ непрерывна на $[a;\ b]$, $f(x) \ge 0$ на $[a;\ b]$ и $f(x_0) > 0$ в некоторой точке $x_0 \in [a;\ b]$. Тогда $\int_a^b f(x)\,dx > 0$.
+Пусть $a < b$, $f$ непрерывна на $[a;\ b]$, $f(x) \ge 0$ на $[a;\ b]$ и $f(x_0) > 0$ в некоторой точке $x_0 \in [a;\ b]$. Тогда $\int_a^b f(x)\,dx > 0$.
 :::
 
 ::: proof
@@ -665,7 +665,7 @@ $$\left(-\operatorname{arctg}\frac1x\right)' = -\frac{1}{1 + \frac{1}{x^2}} \cdo
 $$\int_{-1}^{\sqrt3} \frac{dx}{1 + x^2} = \operatorname{arctg}\sqrt3 - \operatorname{arctg}(-1) = \frac\pi3 + \frac\pi4 = \frac{7\pi}{12}.$$
 С функцией $F$ тоже можно получить верный ответ: разбить отрезок точкой $0$ и на каждой части брать односторонние пределы $F$ в нуле. Получится $\left(\frac\pi2 - \frac\pi4\right) + \left(-\frac\pi6 + \frac\pi2\right) = \frac{7\pi}{12}$.
 
-*Ответ:* первообразная разрывна в точке $0$ отрезка; верный ответ $\frac{7\pi}{12}$.
+*Ответ:* $F$ не определена в нуле, поэтому на всём отрезке не служит первообразной; верный ответ $\frac{7\pi}{12}$.
 :::
 
 ```{.tikz #fig:lec21:arctg-jump caption="Две функции с производной $\\frac{1}{1 + x^2}$ при $x \\ne 0$: $\\operatorname{arctg} x$ (синяя) непрерывна на $\\R$, а $-\\operatorname{arctg}\\frac1x$ (оранжевая) в нуле прыгает с $\\frac\\pi2$ на $-\\frac\\pi2$. Справа от нуля она равна $\\operatorname{arctg} x - \\frac\\pi2$, слева $\\operatorname{arctg} x + \\frac\\pi2$"}

@@ -407,7 +407,7 @@ $$\exists x\, A(x) \wedge \exists x\, B(x) \equiv \exists x\, A(x) \wedge \exist
 
 ## Порядок кванторов {#sec:lec02:order}
 
-Одинаковые кванторы можно переставлять: $\forall x\, \forall y\, A(x, y) \equiv \forall y\, \forall x\, A(x, y)$ и $\exists x\, \exists y\, A(x, y) \equiv \exists y\, \exists x\, A(x, y)$ — обе части утверждают одно и то же про все (про какую-то) пары. Разные кванторы переставлять нельзя.
+Соседние одинаковые кванторы можно переставлять: $\forall x\, \forall y\, A(x, y) \equiv \forall y\, \forall x\, A(x, y)$ и $\exists x\, \exists y\, A(x, y) \equiv \exists y\, \exists x\, A(x, y)$ — обе части утверждают одно и то же про все (про какую-то) пары. Разные кванторы переставлять нельзя.
 
 ::: {.example #ex:lec02:order}
 В $\N$ высказывание $\forall x\, \exists y\, (y > x)$ истинно: для каждого $x$ подходит $y = x + 1$ — свое для каждого $x$. Высказывание $\exists y\, \forall x\, (y > x)$ ложно: никакое $y$ не больше всех $x$, в том числе не больше самого себя.

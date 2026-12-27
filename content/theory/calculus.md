@@ -33,7 +33,7 @@ title: "Теория: математический анализ"
 :::
 
 ::: {.proposition ref="prop:lec01:order"}
-1. Одноименные кванторы перестановочны.
+1. Соседние одноименные кванторы с независимыми областями перестановочны.
 2. $\exists y\, \forall x\ P \Rightarrow \forall x\, \exists y\ P$.
 3. Обратное неверно.
 
@@ -228,7 +228,7 @@ $a_n \to a \Leftrightarrow$ для любого $\varepsilon > 0$ вне $U_\var
 :::
 
 ::: {.proposition ref="prop:lec03:finite-change" status="доказательство — на семинаре"}
-Изменение конечного числа членов и сдвиг номера $b_n = a_{n \pm p}$ не меняют сходимости и предела.
+Изменение конечного числа членов и сдвиг номера $b_n = a_{n \pm p}$ не меняют сходимости и предела. При сдвиге назад задай $b_1, \dots, b_p$ произвольно.
 
 *Идея:* $N_b = \max(N_a, n_0)$ или $\max(N_a + p, n_0)$.
 :::
@@ -278,7 +278,7 @@ $|x + y| \le |x| + |y|$; равносильная форма $|u - v| \le |u - w
 :::
 
 ::: {.proposition ref="prop:lec04:reciprocal"}
-1. $\frac{1}{\text{б.б.}}$ — б.м.
+1. $\frac{1}{\text{б.б.}}$ — б.м. (вместо обратных к нулевым членам возьми любые числа).
 2. $\frac{1}{\text{б.м.}}$ — б.б. (при $a_n \ne 0$).
 
 *Идея:* $\left|\frac{1}{a_n}\right| < \varepsilon \Leftrightarrow |a_n| > \frac1\varepsilon$; номер $N\left(\frac1\varepsilon\right)$.
@@ -495,7 +495,7 @@ $$\forall \varepsilon > 0\ \exists N = N(\varepsilon)\ \forall m, n > N\colon |a
 ::: {.lemma ref="lem:lec06:fundamental-bounded"}
 Фундаментальная последовательность ограничена.
 
-*Идея:* $\varepsilon = 1$, $m = N + 1$; границы $\min(a_1, \dots, a_N, a_{N+1} - 1)$ и $\max(a_1, \dots, a_N, a_{N+1} + 1)$.
+*Идея:* $\varepsilon = 1$, $m = N + 1$; границы $\min(a_1, \dots, a_N, a_{N+1}) - 1$ и $\max(a_1, \dots, a_N, a_{N+1}) + 1$.
 :::
 
 ::: {.theorem ref="thm:lec06:cauchy"}
@@ -528,7 +528,7 @@ $$\forall \varepsilon > 0\ \exists N = N(\varepsilon)\ \forall m, n > N\colon |a
 :::
 
 ::: {.proposition ref="prop:lec06:split"}
-Если номера разбиты на конечное число бесконечных частей и подпоследовательность $j$-й части стремится к $L_j$, то частичные пределы — ровно $L_1, \dots, L_p$.
+Если номера разбиты на конечное число бесконечных частей и подпоследовательность $j$-й части стремится к $L_j \in \R \cup \{-\infty, +\infty\}$, то частичные пределы — ровно $L_1, \dots, L_p$.
 
 *Идея:* у сходящейся подпоследовательности бесконечно много номеров в одной части; единственность предела.
 :::
@@ -693,7 +693,7 @@ $$\exists c > 0\ \exists \delta > 0\ \forall x \in \mathring{U}_\delta(x_0)\colo
 - $\lim_{x \to \infty} f(x) = A$: $\forall \varepsilon > 0\ \exists C > 0\ \forall x\colon |x| > C \Rightarrow |f(x) - A| < \varepsilon$;
 - $\lim_{x \to x_0} f(x) = \infty$: $\forall M > 0\ \exists \delta > 0\ \forall x \in \mathring{U}_\delta(x_0)\colon |f(x)| > M$.
 
-Определение Гейне, арифметика конечных пределов, неравенства и теорема о сложной функции переносятся; условия 1–2 теоремы о сложной функции нужны только при конечном $A$.
+Определение Гейне, арифметика конечных пределов и теорема о сложной функции переносятся; условия 1–2 теоремы о сложной функции нужны только при конечном $A$. Предельный переход в неравенствах и теорема о двух милиционерах сохраняются для пределов из $\R \cup \{-\infty, +\infty\}$.
 
 Предел при $x \to \infty$ есть $\Leftrightarrow$ равны пределы при $x \to +\infty$ и $x \to -\infty$.
 :::
@@ -796,8 +796,8 @@ $$\exists C > 0\ \exists \delta_0 > 0\ \forall x \in \mathring{U}_{\delta_0}(x_0
 ::: {.proposition ref="prop:lec09:equiv-props"}
 При $x \to a$:
 
-1. $\sim$ рефлексивно, симметрично, транзитивно.
-2. Если $f_1 \sim f_2$, то $f_1 g \sim f_2 g$ и $\frac{g}{f_1} \sim \frac{g}{f_2}$.
+1. $\sim$ на функциях, ненулевых около точки, рефлексивно, симметрично, транзитивно.
+2. Если $f_1 \sim f_2$ и $g \ne 0$ около точки, то $f_1 g \sim f_2 g$ и $\frac{g}{f_1} \sim \frac{g}{f_2}$.
 3. Если $f \sim f_1$ и $g \sim g_1$, то $fg \sim f_1 g_1$ и $\frac fg \sim \frac{f_1}{g_1}$.
 
 *Идея:* в отношении $\frac{f_1 g}{f_2 g}$ множитель $g$ сокращается; транзитивность — $\frac fh = \frac fg \cdot \frac gh$.
