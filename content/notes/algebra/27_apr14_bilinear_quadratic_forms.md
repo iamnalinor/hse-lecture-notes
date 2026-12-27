@@ -335,7 +335,7 @@ $$q(x) = (T X^{\mathfrak f})^T A_{\mathfrak e} (T X^{\mathfrak f}) = (X^{\mathfr
 $$A_{\mathfrak e} R = \begin{pmatrix} \frac12 & -\frac32 \\ \frac12 & \frac32 \end{pmatrix}, \qquad R^T A_{\mathfrak e} R = \begin{pmatrix} 1 & 1 \\ -1 & 1 \end{pmatrix} \begin{pmatrix} \frac12 & -\frac32 \\ \frac12 & \frac32 \end{pmatrix} = \begin{pmatrix} 1 & 0 \\ 0 & 3 \end{pmatrix}.$$
 Значит, $A_{\mathfrak f} = \begin{pmatrix} \frac12 & 0 \\ 0 & \frac32 \end{pmatrix}$ и $q = \frac{x'^2}{2} + \frac{3 y'^2}{2}$, как и в лекции 26. В новом базисе матрица диагональна, и форма стала суммой квадратов.
 
-Как найти такой базис для любой квадратичной формы, разберем на следующей лекции. Там же понадобится формула $A_{\mathfrak f} = T^T A_{\mathfrak e} T$: из неё будет следовать, что ранг матрицы формы от базиса не зависит.
+Как найти базис с диагональной матрицей для любой квадратичной формы, разберем на следующей лекции. Там же понадобится формула $A_{\mathfrak f} = T^T A_{\mathfrak e} T$: из неё будет следовать, что ранг матрицы формы от базиса не зависит.
 
 # Практика
 
