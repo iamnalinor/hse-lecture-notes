@@ -24,28 +24,46 @@ DIR = Path(__file__).resolve().parent
 class _Loader(yaml.SafeLoader):
     """Safe loader for data that goes to JSON: dates stay strings, repeated keys and NaN are errors."""
 
-    def construct_mapping(self, node: yaml.MappingNode, deep: bool = False) -> dict:
-        self._reject_repeated_keys(node)
-        return super().construct_mapping(node, deep=deep)
+    def __init__(self, stream: str) -> None:
+        super().__init__(stream)
+        self._flattening: set[yaml.MappingNode] = set()
+        self._flattened: set[yaml.MappingNode] = set()
 
-    def _reject_repeated_keys(self, node: yaml.MappingNode) -> None:
-        """One name per mapping, in each merge source too; a merged key may repeat only to be overridden."""
+    def flatten_mapping(self, node: yaml.MappingNode) -> None:
+        # PyYAML recursively flattens merge sources in place. Check each original mapping once,
+        # before inherited keys become indistinguishable from explicit overrides.
+        if node in self._flattened:
+            return
+        if node in self._flattening:
+            raise ConstructorError(None, None, "cyclic YAML merge", node.start_mark)
+        has_merge = self._reject_repeated_keys(node)
+        self._flattening.add(node)
+        super().flatten_mapping(node)
+        if has_merge:
+            # When this mapping is reused as a source PyYAML takes the first occurrence.
+            # Expose only the effective value, including any explicit override.
+            node.value = list({self.construct_object(k): (k, v) for k, v in node.value}.values())
+        self._flattening.remove(node)
+        self._flattened.add(node)
+
+    def _reject_repeated_keys(self, node: yaml.MappingNode) -> bool:
         seen = set()
-        for key, value in node.value:
+        merged = False
+        for key, _ in node.value:
             if key.tag == "tag:yaml.org,2002:merge":
-                sources = value.value if isinstance(value, yaml.SequenceNode) else [value]
-                for source in sources:
-                    if isinstance(source, yaml.MappingNode):
-                        self._reject_repeated_keys(source)
+                if merged:
+                    raise ConstructorError(None, None, "repeated <<: use a list of merge sources", key.start_mark)
+                merged = True
                 continue
             name = self.construct_object(key, deep=True)
             if not isinstance(name, Hashable):
-                break  # The base class reports it.
+                raise ConstructorError(None, None, "unhashable mapping key", key.start_mark)
             if name in seen:
                 raise ConstructorError(
                     "while constructing a mapping", node.start_mark, f"repeated key {name!r}", key.start_mark
                 )
             seen.add(name)
+        return merged
 
     def construct_finite_float(self, node: yaml.ScalarNode) -> float:
         value = self.construct_yaml_float(node)
