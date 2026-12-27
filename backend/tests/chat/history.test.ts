@@ -280,26 +280,29 @@ test("a long thread hashes only the exchanges that can fit in the window", async
     insert.run(`a${i}`, 2 * i + 2, "assistant", `a${i} `.padEnd(2000, "."), envelope);
   }
   const hash = spyOn(crypto, "sha256Hex");
-  const result = await prepareTurnContext(db, {
-    threadId: "t",
-    course: "",
-    docId: "",
-    questionText: "new",
-    quote: null,
-    createdAt: 1,
-    generatedTitle: null,
-    route,
-    limits: { maxHistoryChars: 20_000 },
-  });
-  const text = JSON.stringify(result.history.items);
-  expect(text).toContain("a89 ");
-  expect(text).not.toContain("q80 ");
-  expect(result.history.limitReached).toBe(true);
-  expect(result.history.trimmed).toBe(true);
-  expect(result.history.serializedChars).toBeLessThanOrEqual(20_000);
-  // About 4 exchanges fit; without the cut-off all 90 would be hashed, some of them twice.
-  expect(hash.mock.calls.length).toBeLessThan(15);
-  hash.mockRestore();
+  try {
+    const result = await prepareTurnContext(db, {
+      threadId: "t",
+      course: "",
+      docId: "",
+      questionText: "new",
+      quote: null,
+      createdAt: 1,
+      generatedTitle: null,
+      route,
+      limits: { maxHistoryChars: 20_000 },
+    });
+    const text = JSON.stringify(result.history.items);
+    expect(text).toContain("a89 ");
+    expect(text).not.toContain("q80 ");
+    expect(result.history.limitReached).toBe(true);
+    expect(result.history.trimmed).toBe(true);
+    expect(result.history.serializedChars).toBeLessThanOrEqual(20_000);
+    // About 4 exchanges fit; without the cut-off all 90 would be hashed, some of them twice.
+    expect(hash.mock.calls.length).toBeLessThan(15);
+  } finally {
+    hash.mockRestore();
+  }
 });
 
 test.each([0, 110])("history reads past one page with %i refused exchanges", async (refusals) => {
