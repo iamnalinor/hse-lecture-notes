@@ -96,8 +96,19 @@ const openExam = async (page: Page, hash: string): Promise<void> => {
   await page.goto(`/algebra/exam1${hash}`);
 };
 
+/** The official list of a kind. The generator draws its questions at random, so any of them may be on the page twice. */
+const officialList = (page: Page, kind: "definition" | "proof") =>
+  page.locator(`[id="sec:exam1:all-${kind}"]`);
+
+/** A question far below the first screen; it has a wide formula. */
+const middleRow = (page: Page, kind: "definition" | "proof") =>
+  officialList(page, kind)
+    .getByRole("listitem")
+    .filter({ hasText: `Вопрос ${kind} 50` });
+
 /** The last question is on the page at once, as plain text until it is near the screen. */
-const lastQuestion = (page: Page) => page.getByText(`Вопрос proof ${String(TOPICS * QUESTIONS)}`);
+const lastQuestion = (page: Page) =>
+  officialList(page, "proof").getByText(`Вопрос proof ${String(TOPICS * QUESTIONS)}`);
 
 test("a link to the second list stays on it while the first one grows", async ({ page }) => {
   await openExam(page, "#sec:exam1:all-proof");
@@ -111,7 +122,7 @@ for (const hash of ["#sec:exam1:theory", "#sec:exam1:all-definition"]) {
   }) => {
     await openExam(page, hash);
     await expect(lastQuestion(page)).toBeAttached({ timeout: 15_000 });
-    const question = page.getByRole("listitem").filter({ hasText: "Вопрос proof 50" });
+    const question = middleRow(page, "proof");
     // A wheel first: the reader takes over from the anchor.
     await page.mouse.wheel(0, 100);
     await question.evaluate((row) => {
@@ -151,7 +162,9 @@ test("the tabs keep a generated variant and stay in the address", async ({ page 
 
   await page.locator("label").filter({ hasText: "Теория" }).click();
   await expect(page).toHaveURL(/#sec:exam1:theory$/u);
-  await expect(page.getByText("Вопрос definition 1", { exact: true })).toBeVisible();
+  await expect(
+    officialList(page, "definition").getByText("Вопрос definition 1", { exact: true }),
+  ).toBeVisible();
   await expect(fading.first()).toHaveCSS("animation-name", "page-in");
   await expect(variant).toBeHidden();
   await expect(page.getByRole("heading", { name: "Об экзамене" })).toBeHidden();
@@ -169,7 +182,7 @@ test("a wide formula far below the screen gets a tab stop once it is near", asyn
   await openExam(page, "#sec:exam1:theory");
   await expect(lastQuestion(page)).toBeAttached({ timeout: 15_000 });
   await page.mouse.wheel(0, 100);
-  const row = page.getByRole("listitem").filter({ hasText: "Вопрос proof 50" });
+  const row = middleRow(page, "proof");
   await row.evaluate((element) => {
     element.scrollIntoView({ block: "start" });
   });
@@ -206,7 +219,7 @@ test("formulas far below the screen wait, and a new variant does not move the pa
 
   await page.locator("label").filter({ hasText: "Теория" }).click();
   await expect(lastQuestion(page)).toBeAttached();
-  const wide = page.getByRole("listitem").filter({ hasText: "Вопрос definition 50" });
+  const wide = middleRow(page, "definition");
   await expect(wide.locator(".katex")).toHaveCount(0);
   const title = await page.getByRole("heading", { level: 1 }).boundingBox();
   const tabs = await page.getByRole("radiogroup").boundingBox();
