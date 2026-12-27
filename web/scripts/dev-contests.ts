@@ -75,6 +75,14 @@ const startTicks = (pid: number): string | undefined => {
   }
 };
 
+export const requireProc = (current: typeof startTicks): void => {
+  if (current(process.pid) === undefined) {
+    throw new Error(
+      "The contests stand needs Linux with readable /proc to verify process identities",
+    );
+  }
+};
+
 /** What `pids.json` holds; a bare pid is what the previous version wrote. */
 const readStarted = (): (number | Started)[] =>
   existsSync(PIDS) ? (JSON.parse(readFileSync(PIDS, "utf8")) as (number | Started)[]) : [];
@@ -102,39 +110,49 @@ export const stopStarted = (
     readonly kill: (pid: number, signal: "SIGTERM") => void;
     readonly warn: (message: string) => void;
   },
-): void => {
+): (number | Started)[] => {
+  const remaining: (number | Started)[] = [];
   for (const entry of entries) {
     // kill(-1) addresses every process the caller can signal.
     const processInfo = typeof entry === "number" ? { pid: entry } : entry;
     const { pid } = processInfo;
     if (!isVerified(processInfo, current)) {
+      remaining.push(entry);
       warn(`Left PID ${String(pid)} alone: process identity could not be verified`);
       continue;
     }
     try {
       kill(-pid, "SIGTERM");
     } catch {
+      remaining.push(entry);
       warn(`Could not stop PID ${String(pid)}`);
     }
   }
+  return remaining;
 };
 
 const stopProcesses = (): void => {
-  stopStarted(readStarted(), {
+  const remaining = stopStarted(readStarted(), {
     current: startTicks,
     kill: (pid, signal) => {
       process.kill(pid, signal);
     },
     warn: console.warn,
   });
-  writeFileSync(PIDS, "[]");
+  writeFileSync(PIDS, JSON.stringify(remaining));
+  if (remaining.length > 0) {
+    throw new Error(`Incomplete stop. Check the remaining processes in ${PIDS}`);
+  }
 };
 
 const down = (): void => {
   mkdirSync(STATE, { recursive: true });
   stopProcesses();
-  sh("docker", ["rm", "-f", CONTAINER]);
-  console.log("stand stopped");
+  const removal = sh("docker", ["rm", "-f", CONTAINER]);
+  if (!removal.isOk && !removal.out.includes("No such container")) {
+    throw new Error(`Could not remove ${CONTAINER}: ${removal.out}`);
+  }
+  console.log("stand stop requested");
 };
 
 const containerHealth = (): string =>
@@ -285,6 +303,7 @@ Stand is up (logs: ${STATE}/*.log, stop: bun run dev:contests down)
 
 if (import.meta.main) {
   try {
+    requireProc(startTicks);
     if (Bun.argv[2] === "down") {
       down();
     } else {

@@ -43,6 +43,8 @@ bun add --exact /tmp/better-judge.tgz
 
 ### Раздел контестов с локальным eJudge
 
+Для стенда нужен Linux с доступом к `/proc`. По времени запуска скрипт проверяет, что останавливает свой процесс. Если проверка или остановка не удалась, скрипт оставляет записи в `web/.cache/contests-stand/pids.json`. Проверь их перед повторным запуском и удали записи уже завершившихся процессов.
+
 `bun run dev:contests` поднимает всё сразу: Docker-образ `better-judge-ejudge:3.14.0` (порт 18081), реле (`wrangler dev --local` из `backend/`, порт 8787) и dev-сервер сайта (порт 5173). Остановка: `bun run dev:contests down`. Логи и PID лежат в `web/.cache/contests-stand/`. Вход: `bj-alice` / `test-only-alice`. Turnstile использует тестовые ключи Cloudflare. Адрес eJudge берётся из `VITE_CONTESTS_EJUDGE_ORIGIN`: dev-сервер указывает на него и инстанс, и HSE-адаптер; сборка читает переменную только для адаптера, а инстанс остаётся `https://contest.solutions`, и сборка без переменной не содержит стенда вовсе (проверяет `tests/e2e/contests-build.node.spec.ts`).
 
 Кнопка `ejudge` между чатом и переключателем темы открывает список контестов. Выбери BJ Full, BJ Minimal или BJ Closed. Нажми ∞, чтобы вернуться к конспектам.
