@@ -121,7 +121,7 @@
   font-weight: 600;
 }
 .ai-hist-more {
-  color: var(--brand);
+  color: var(--def);
   font-weight: 600;
 }
 .ai-hist-retry,
