@@ -1973,6 +1973,12 @@ $\varepsilon$ — эпиморфизм с ядром $H$. Гомоморфизм
 **Простая группа** — группа $G \ne \{e\}$, в которой нет нормальных подгрупп, кроме $\{e\}$ и $G$.
 :::
 
+::: {.proposition ref="prop:lec21:zp-simple"}
+Если $p$ — простое число, то группа $(\Z_p, +)$ и любая группа порядка $p$ простые.
+
+*Идея:* по теореме Лагранжа в группе порядка $p$ нет подгрупп, кроме $\{e\}$ и всей группы, а значит, нет и нормальных.
+:::
+
 ::: {.proposition ref="prop:lec21:abelian-simple"}
 Абелева группа проста тогда и только тогда, когда она изоморфна $\Z_p$ для простого $p$.
 
@@ -2741,7 +2747,11 @@ $b(x, y) = X^T B_{\mathfrak e} Y$, где $X$, $Y$ — столбцы коорд
 # 29. Линейные отображения, матрица отображения, ядро и образ
 
 ::: {.definition ref="def:lec29:linear-map"}
-**Линейное отображение** $\varphi\colon V_1 \to V_2$ пространств над полем $F$ — отображение с $\varphi(x + y) = \varphi(x) + \varphi(y)$ и $\varphi(\alpha x) = \alpha \varphi(x)$; вместе эти условия равносильны $\varphi(\alpha x + \beta y) = \alpha \varphi(x) + \beta \varphi(y)$. Множество таких отображений — $\operatorname{Hom}(V_1, V_2)$. Линейное отображение $V \to V$ называется **линейным оператором**.
+**Линейное отображение** $\varphi\colon V_1 \to V_2$ пространств над полем $F$ — отображение с $\varphi(x + y) = \varphi(x) + \varphi(y)$ и $\varphi(\alpha x) = \alpha \varphi(x)$; вместе эти условия равносильны $\varphi(\alpha x + \beta y) = \alpha \varphi(x) + \beta \varphi(y)$. Множество таких отображений — $\operatorname{Hom}(V_1, V_2)$.
+:::
+
+::: {.definition ref="def:lec29:operator"}
+**Линейный оператор** (**линейное преобразование**) пространства $V$ — линейное отображение $\varphi\colon V \to V$.
 :::
 
 ::: {.proposition ref="prop:lec29:combinations"}
@@ -2758,13 +2768,23 @@ $$\varphi\left(\sum_{j=1}^k \lambda_j x_j\right) = \sum_{j=1}^k \lambda_j \varph
 :::
 
 ::: {.definition ref="def:lec29:map-matrix"}
-**Матрица линейного отображения** $\varphi\colon V_1 \to V_2$ в паре базисов $\mathfrak e = (e_1, \ldots, e_n)$, $\mathfrak f = (f_1, \ldots, f_m)$ — матрица $A_{\mathfrak e \mathfrak f} \in M_{m \times n}(F)$, $j$-й столбец которой — координаты $\varphi(e_j)$ в базисе $\mathfrak f$: $(\varphi(e_1), \ldots, \varphi(e_n)) = \mathfrak f A_{\mathfrak e \mathfrak f}$. Матрица оператора в базисе $\mathfrak e$ — $A_{\mathfrak e} = A_{\mathfrak e \mathfrak e}$.
+**Матрица линейного отображения** $\varphi\colon V_1 \to V_2$ в паре базисов $\mathfrak e = (e_1, \ldots, e_n)$, $\mathfrak f = (f_1, \ldots, f_m)$ — матрица $A_{\mathfrak e \mathfrak f} \in M_{m \times n}(F)$, $j$-й столбец которой — координаты $\varphi(e_j)$ в базисе $\mathfrak f$: $(\varphi(e_1), \ldots, \varphi(e_n)) = \mathfrak f A_{\mathfrak e \mathfrak f}$.
+:::
+
+::: {.definition ref="def:lec29:operator-matrix"}
+**Матрица линейного оператора** $\varphi\colon V \to V$ в базисе $\mathfrak e = (e_1, \ldots, e_n)$ — матрица $A_{\mathfrak e} = A_{\mathfrak e \mathfrak e} \in M_n(F)$: образы $\varphi(e_j)$ раскладываются по тому же базису $\mathfrak e$.
 :::
 
 ::: {.theorem ref="thm:lec29:coordinates"}
-$[\varphi(x)]^{\mathfrak f} = A_{\mathfrak e \mathfrak f} X^{\mathfrak e}$. При фиксированных базисах $\varphi \mapsto A_{\mathfrak e \mathfrak f}$ — биекция $\operatorname{Hom}(V_1, V_2) \to M_{m \times n}(F)$. Оператор, переводящий базис $a_1, \ldots, a_n$ в $b_1, \ldots, b_n$, имеет матрицу $A = B C^{-1}$, где столбцы $C$, $B$ — координаты $a_j$, $b_j$.
+$[\varphi(x)]^{\mathfrak f} = A_{\mathfrak e \mathfrak f} X^{\mathfrak e}$; для оператора $[\varphi(x)]^{\mathfrak e} = A_{\mathfrak e} X^{\mathfrak e}$. Оператор, переводящий базис $a_1, \ldots, a_n$ в $b_1, \ldots, b_n$, имеет матрицу $A = B C^{-1}$, где столбцы $C$, $B$ — координаты $a_j$, $b_j$.
 
 *Идея:* разложить $\varphi(x) = \sum_j x_j \varphi(e_j)$ по базису $\mathfrak f$; условие $\varphi(a_j) = b_j$ при всех $j$ — это $A C = B$.
+:::
+
+::: {.corollary ref="cor:lec29:bijection"}
+Пусть $\dim V_1 = n$, $\dim V_2 = m$ и базисы $\mathfrak e$, $\mathfrak f$ зафиксированы. Тогда $\varphi \mapsto A_{\mathfrak e \mathfrak f}$ — биекция $\operatorname{Hom}(V_1, V_2) \to M_{m \times n}(F)$. Для операторов пространства $V$ размерности $n$ в фиксированном базисе — биекция с $M_n(F)$.
+
+*Идея:* по матрице образ любого вектора восстанавливается формулой $[\varphi(x)]^{\mathfrak f} = A_{\mathfrak e \mathfrak f} X^{\mathfrak e}$, а любую матрицу дает линейное отображение, заданное образами базиса.
 :::
 
 ::: {.theorem ref="thm:lec29:operator-change"}
