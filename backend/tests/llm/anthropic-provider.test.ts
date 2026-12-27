@@ -92,9 +92,7 @@ describe("Anthropic request", () => {
       parameters: { type: "object" },
       strict: true,
     };
-    const body = toMessagesBody(
-      request({ tools: [tool], toolChoice: "none", effort: "minimal", promptCacheKey: "k" }),
-    );
+    const body = toMessagesBody(request({ tools: [tool], toolChoice: "none", effort: "minimal" }));
     expect(body.tools).toEqual([
       { name: "search", description: "d", input_schema: { type: "object" } },
     ]);
@@ -108,7 +106,6 @@ describe("Anthropic request", () => {
     expect(body.system).toEqual([
       { type: "text", text: "system", cache_control: { type: "ephemeral" } },
     ]);
-    expect(JSON.stringify(body)).not.toContain("prompt_cache");
     expect(
       toMessagesBody(request({ tools: [tool], parallelToolCalls: false })).tool_choice,
     ).toEqual({ type: "auto", disable_parallel_tool_use: true });
@@ -380,18 +377,50 @@ describe("Anthropic stream", () => {
 describe("Anthropic failures", () => {
   test.each([
     [429, "rate_limit_error", "anthropic_rate_limited"],
-    [429, "enforced_spend_limit_reached", "anthropic_insufficient_quota"],
+    [400, "Invalid field: Почему пишут credit balance is too low?", "anthropic_upstream_error"],
+    [400, "Invalid billing_error", "anthropic_upstream_error"],
+    [529, "Your credit balance is too low", "anthropic_upstream_error"],
     [402, "billing_error", "anthropic_insufficient_quota"],
     [400, "Your credit balance is too low", "anthropic_insufficient_quota"],
     [529, "overloaded_error", "anthropic_upstream_error"],
-  ])("HTTP %d %s is %s, with the key masked", async (status, body, code) => {
-    const provider = providerFor(() => new Response(`${body} fake-key`, { status }));
+  ])("HTTP %d %s is %s, without the error text", async (status, body, code) => {
+    const provider = providerFor(() =>
+      Response.json(
+        { error: { type: "some_error", message: `${body}: «Вопрос студента»` } },
+        { status },
+      ),
+    );
     const error = await rejection(provider.runRound(request()));
     expect(error).toBeInstanceOf(LlmUpstreamError);
     const upstream = error as LlmUpstreamError;
     expect(upstream.code).toBe(code);
     expect(upstream.message).toBe(`Anthropic API HTTP ${status}`);
-    expect(upstream.diagnostics?.body).toBe(`${body} ***`);
+    expect(upstream.diagnostics?.error).toEqual({ type: "some_error" });
+    expect(JSON.stringify(upstream.diagnostics)).not.toContain("Вопрос студента");
+  });
+
+  test.each([
+    { type: "billing_error" },
+    { type: "enforced_spend_limit_reached" },
+    { code: "enforced_spend_limit_reached" },
+  ])("recognizes structured billing errors %j", async (fields) => {
+    const provider = providerFor(() => Response.json({ error: fields }, { status: 429 }));
+    const failure = await rejection(provider.runRound(request()));
+    expect((failure as LlmUpstreamError).code).toBe("anthropic_insufficient_quota");
+  });
+
+  test("a question echoed outside the error does not make a refused request a quota error", async () => {
+    const provider = providerFor(() =>
+      Response.json(
+        {
+          error: { type: "invalid_request_error", message: "Invalid request" },
+          echo: "Почему пишут credit balance is too low?",
+        },
+        { status: 400 },
+      ),
+    );
+    const error = await rejection(provider.runRound(request()));
+    expect((error as LlmUpstreamError).code).toBe("anthropic_upstream_error");
   });
 
   test("masks the key in kept headers and matches their names exactly", async () => {

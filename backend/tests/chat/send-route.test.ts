@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 
 import type { Env } from "../../src/types";
 
-import { handleAllowance } from "../../src/allowance/route";
+import { handleAllowance } from "../../src/allowance/legacy";
 import { postMessage } from "../../src/chat/send-route";
 import { TrackedD1 } from "../../src/db";
 import { defined } from "../../src/defined";
@@ -45,7 +45,7 @@ test("only a newly admitted HTTP question allocates a ChatRunner", async () => {
   const send = async (changes: Record<string, unknown>) =>
     await postMessage(
       env,
-      db,
+      { db, defer: () => undefined },
       new Request("https://site.test/v1/messages", {
         method: "POST",
         body: JSON.stringify({ ...frame, ...changes }),

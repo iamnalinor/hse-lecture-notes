@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Names of the disciplines by the ids of the study plan: content/program/course-names.json",
+  "type": "object",
+  "minProperties": 1,
+  "propertyNames": { "pattern": "^[a-z][a-z0-9-]*$" },
+  "additionalProperties": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["name", "short"],
+    "properties": {
+      "name": { "description": "The official name, as in the study plan and the syllabus.", "$ref": "#/$defs/text" },
+      "short": { "description": "The name for the header, chips and the study plan chart.", "$ref": "#/$defs/text" }
+    }
+  },
+  "$defs": { "text": { "type": "string", "pattern": "\\S" } }
+}

@@ -9,7 +9,13 @@ from .common import (
     Node,
     Report,
     ast_of,
+    check_block_type,
+    check_div_classes,
+    check_fields,
     check_math,
+    check_raw,
+    check_stray_dollar,
+    check_texts,
     is_h1,
     stringify,
     walk,
@@ -72,6 +78,8 @@ def _check_theory_block(
         return
     if ref not in course_labels:
         rep.err(rel, f"ref={ref} not found in the course notes")
+    else:
+        check_block_type(rep, rel, ref, classes, course_labels)
     m = re.search(r":lec(\d+):", ref)
     if m and lecture is not None and int(m.group(1)) != lecture:
         rep.err(rel, f"ref={ref} from lecture {int(m.group(1))} is in section `{lecture}. …`")
@@ -95,12 +103,13 @@ def _check_theory_block(
 def lint_theory(path: Path, rel: str, labels: Labels, rep: Report) -> None:
     meta = read_front_matter(path)
     course = path.stem
+    check_fields(rep, rel, meta, ("course", "title"))
     if meta.get("course") != course:
         rep.err(rel, f"course={meta.get('course')!r}, but the file is theory/{course}.md")
     course_labels = labels.get(course, {})
     lecture = None
 
-    def check_inline(n: Node) -> None:
+    def check_node(n: Node) -> None:
         if n["t"] == "Cite":
             rep.err(
                 rel,
@@ -108,10 +117,15 @@ def lint_theory(path: Path, rel: str, labels: Labels, rep: Report) -> None:
             )
         elif n["t"] == "Math":
             check_math(rep, rel, n["c"][1])
+        elif n["t"] == "Str" and "$" in n["c"]:
+            check_stray_dollar(rep, rel, n["c"])
+        elif n["t"] == "Div" and check_div_classes(rep, rel, n["c"][0][1]):
+            _check_theory_block(rep, rel, n, course_labels, lecture)
+        check_raw(rep, rel, n)
 
-    for b in ast_of(path)["blocks"]:
+    blocks = ast_of(path)["blocks"]
+    check_texts(rep, rel, blocks)
+    for b in blocks:
         if is_h1(b):
             lecture = _check_theory_heading(rep, rel, b, lecture)
-        elif b["t"] == "Div":
-            _check_theory_block(rep, rel, b, course_labels, lecture)
-        walk(b, check_inline)
+        walk(b, check_node)

@@ -1,4 +1,4 @@
-import { type JSX, useMemo } from "react";
+import { type JSX, memo, useMemo } from "react";
 
 import { type ChatMessage, toPlainCopyText } from "#web/domain/chat/model.ts";
 import { paths } from "#web/domain/paths.ts";
@@ -164,7 +164,7 @@ const MessageError = ({
         <div>
           Не удалось получить ответ
           <div className="ai-error-detail">
-            {message.errorMessage ?? "Запрос не удалось завершить."}
+            {message.errorMessage ?? "Сервер не передал причину"}
           </div>
           {ids !== null && <div className="ai-error-ids">{ids}</div>}
         </div>
@@ -256,7 +256,7 @@ const AssistantMessageView = ({
   };
 
   return (
-    <div className="ai-msg ai-asst ai-enter">
+    <div className="ai-msg ai-enter">
       <ChatStepsBlock
         isBackgroundResponse={isBackgroundResponse === true}
         isCheckingBrowser={isCheckingBrowser === true}
@@ -265,7 +265,7 @@ const AssistantMessageView = ({
         onJumpToBlock={onJumpToBlock}
         steps={message.steps}
       />
-      <div className="ai-body ai-flow" data-answer-id={isFinished ? message.id : undefined}>
+      <div className="ai-flow" data-answer-id={isFinished ? message.id : undefined}>
         <AssistantContent
           canRetry={canRetry}
           isRetrying={isRetrying}
@@ -287,8 +287,11 @@ const AssistantMessageView = ({
   );
 };
 
-/** Exact `.ai-msg` user/assistant message view from prototype.html. */
-export const ChatMessageView = (props: Props): JSX.Element => {
+/**
+Exact `.ai-msg` user/assistant message view from prototype.html. Memoized: the chat state changes with every typed
+character and every streamed piece, and a long answer is costly to typeset again.
+*/
+export const ChatMessageView = memo((props: Props): JSX.Element => {
   const page = props.message.page;
   const path = useMemo(
     () => (page.docId === "" ? "" : paths.lecture(page.course, page.docId)),
@@ -306,4 +309,5 @@ export const ChatMessageView = (props: Props): JSX.Element => {
       )}
     </MessageMaterialPathContext>
   );
-};
+});
+ChatMessageView.displayName = "ChatMessageView";

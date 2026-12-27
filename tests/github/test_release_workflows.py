@@ -1,6 +1,8 @@
+import hashlib
 import os
 import re
 import subprocess
+from fnmatch import fnmatchcase
 from pathlib import Path
 
 import pytest
@@ -174,6 +176,7 @@ def repo(tmp_path: Path) -> Path:
         ("web/scripts/integrity/verify.ts", True),
         ("web/tests/scripts/integrity/verify-cli.test.ts", True),
         ("content/legal/title-format.json", True),
+        ("content/legal/popatkus.md", True),
         (".github/workflows/web.yml", True),
         (".github/actions/setup-playwright/action.yml", True),
         ("content/notes/algebra/14_dec09.md", False),
@@ -201,3 +204,233 @@ def test_web_change_detection_fails_when_git_diff_fails(repo: Path):
     code, output = detect_web_changes(repo, "0" * 40, git(repo, "rev-parse", "HEAD"))
     assert code != 0
     assert output == ""
+
+
+def test_skip_closed_preview():
+    steps = workflow("pr-preview.yml")["jobs"]["preview"]["steps"]
+    checkout = next(i for i, s in enumerate(steps) if s.get("uses", "").startswith("actions/checkout"))
+    assert all(s.get("if") == "env.DEPLOY == 'true'" for s in steps[checkout:])
+
+
+def test_required_inputs():
+    notes = workflow("notes.yml")["jobs"]
+    for s in notes["build"]["steps"]:
+        if s.get("uses", "").startswith("actions/upload-artifact"):
+            assert s["with"]["if-no-files-found"] == "error"
+    assert any(s.get("uses") == "./.github/actions/setup-web" for s in notes["lint"]["steps"])
+    for event in ("push", "pull_request"):
+        assert "content/prep/**/*-bank.yaml" in workflow("backend.yml")["on"][event]["paths"]
+
+
+def release_guard() -> dict:
+    return next(
+        s for s in workflow("backend.yml")["jobs"]["deploy"]["steps"] if "superseded" in s.get("name", "")
+    )
+
+
+def test_backend_replay(repo):
+    """The deploy step, run against a repository whose main moved on after the release was checked out."""
+    guard = release_guard()
+    (repo / "backend").mkdir()
+    worker = repo / "backend/api.ts"
+    worker.write_text("v1")
+    triggers = workflow("backend.yml")["on"]["push"]["paths"]
+    bundled = {}
+    for path in guard["env"]["BUNDLED"].split()[1:]:
+        file = repo / path / "x.ts" if f"{path}/**" in triggers else repo / path
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text("v1")
+        bundled[path] = file
+    git(repo, "add", ".")
+    git(repo, "commit", "-qm", "release")
+    release = git(repo, "rev-parse", "HEAD")
+    git(repo, "branch", "release")
+    git(repo, "remote", "add", "origin", str(repo))
+    cases = [
+        (repo / "README.md", 0),
+        (worker, 1),
+        *[(file, 1) for file in bundled.values()],
+        (repo / "web/x.ts", 0),
+    ]
+    for path, expected in cases:
+        git(repo, "switch", "main")
+        git(repo, "reset", "-q", "--hard", release)
+        path.write_text("v2")
+        git(repo, "add", ".")
+        git(repo, "commit", "-qm", "update")
+        git(repo, "switch", "release")
+        run = subprocess.run(
+            ["bash", "-ec", guard["run"]],
+            cwd=repo,
+            env={**os.environ, **guard["env"]},
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert run.returncode == expected, run.stdout + run.stderr
+    index = workflow("chat-index.yml")["jobs"]["chat-index"]
+    assert all("init-db" not in s.get("run", "") for s in index["steps"])
+
+
+IMPORT = re.compile(r'(?:from|import)\s*\(?\s*"(\.[^"]+)"')
+
+
+def web_modules_bundled_by(worker: Path, web: Path) -> set[str]:
+    """Files under `web` that the sources under `worker/src` import, directly or through each other."""
+    web = web.resolve()
+    seen: set[Path] = set()
+    stack = [p for p in worker.rglob("*.ts") if "node_modules" not in p.parts]
+    while stack:
+        path = stack.pop().resolve()
+        if path in seen:
+            continue
+        seen.add(path)
+        for name in IMPORT.findall(path.read_text(encoding="utf-8")):
+            target = (path.parent / name).resolve()
+            candidates = [target, target.with_suffix(".ts"), target.with_suffix(".tsx"), target / "index.ts"]
+            stack.append(next((c for c in candidates if c.is_file()), target))
+    return {p.relative_to(web.parent).as_posix() for p in seen if web in p.parents}
+
+
+@pytest.mark.parametrize("event", ["push", "pull_request"])
+def test_the_release_guard_sees_everything_the_worker_bundles(event: str):
+    """A module the Worker takes from web/ is compared by the guard and starts a newer run when it changes."""
+    config = workflow("backend.yml")
+    triggers = config["on"][event]["paths"]
+    bundled = release_guard()["env"]["BUNDLED"].split()
+    assert bundled[0] == "backend"
+    for path in bundled:
+        assert path in triggers or f"{path}/**" in triggers, path
+    for module in sorted(
+        web_modules_bundled_by(WORKFLOWS.parents[1] / "backend/src", WORKFLOWS.parents[1] / "web")
+    ):
+        assert any(module == path or module.startswith(f"{path}/") for path in bundled), module
+        assert any(fnmatchcase(module, pattern) for pattern in triggers), module
+
+
+@pytest.mark.parametrize("mode", ["delete", "move"])
+def test_change_leaving_web(repo, mode):
+    (repo / "web").mkdir()
+    git(repo, "mv", "README.md", "web/file")
+    git(repo, "commit", "-qm", "web")
+    base = git(repo, "rev-parse", "HEAD")
+    if mode == "delete":
+        git(repo, "rm", "web/file")
+    else:
+        git(repo, "mv", "web/file", "outside")
+    git(repo, "commit", "-qm", "change")
+    assert detect_web_changes(repo, base, "HEAD") == (0, "web=true\n")
+
+
+@pytest.mark.parametrize("mode", ["404", "bad", "old", "stale-courses", "ok"])
+def test_pages_waits_for_release(tmp_path, mode):
+    steps = workflow("pages.yml")["jobs"]["deploy"]["steps"]
+    smoke = next(s["run"] for s in steps if s.get("name") == "Smoke test")
+    check = smoke[smoke.index("fetch_json()") : smoke.index('curl --fail --silent "${URL}" |')]
+    for name, body in [
+        ("sleep", "exit 0"),
+        (
+            "curl",
+            """echo 200
+        case "$*" in
+        *courses.json*) [[ $MODE != 404 ]] || exit 22
+          if [[ $MODE == stale-courses ]]; then echo '{"config":{},"lectures":{"old":[]}}'; exit; fi
+          [[ $MODE == bad ]] && echo html || echo '{"config":{},"lectures":{}}';;
+        *build-info.json*) echo '{"sourceSha":"abc","run":42,"attempt":1}';;
+        *) exit 1;;
+    esac > "$5"
+""",
+        ),
+    ]:
+        path = tmp_path / name
+        path.write_text("#!/bin/bash\n" + body + "\n")
+        path.chmod(0o755)
+    env = {
+        **os.environ,
+        "PATH": f"{tmp_path}:{os.environ['PATH']}",
+        "MODE": mode,
+        "RUNNER_TEMP": str(tmp_path),
+        "COURSES_SHA": hashlib.sha256(b'{"config":{},"lectures":{}}\n').hexdigest(),
+        "GITHUB_SHA": "old" if mode == "old" else "abc",
+        "GITHUB_RUN_ID": "42",
+        "GITHUB_RUN_ATTEMPT": "1",
+    }
+    assert (
+        subprocess.run(["bash", "-eo", "pipefail", "-c", check], env=env, check=False).returncode == 0
+    ) == (mode == "ok")
+
+
+@pytest.mark.parametrize("applied", [True, False])
+def test_index_requires_all_migrations(tmp_path, applied):
+    steps = workflow("chat-index.yml")["jobs"]["chat-index"]["steps"]
+    command = next(s["run"] for s in steps if "d1_migrations" in s.get("run", ""))
+    (tmp_path / "migrations").mkdir()
+    (tmp_path / "migrations/0010_next.sql").touch()
+    for name, body in [
+        ("bun", "exit 0"),
+        (
+            "bunx",
+            """echo '[{"results":[{"name":"0010_next.sql"}]}]'"""
+            if applied
+            else """echo '[{"results":[]}]'""",
+        ),
+    ]:
+        path = tmp_path / name
+        path.write_text("#!/bin/bash\n" + body + "\n")
+        path.chmod(0o755)
+    env = {**os.environ, "PATH": f"{tmp_path}:{os.environ['PATH']}", "RUNNER_TEMP": str(tmp_path)}
+    result = subprocess.run(["bash", "-ec", command], cwd=tmp_path, env=env, check=False)
+    assert (result.returncode == 0) == applied
+
+
+def test_push_and_pr_web_paths():
+    web = workflow("web.yml")
+    for path in web["on"]["push"]["paths"]:
+        assert re.search(web["jobs"]["changes"]["steps"][1]["env"]["WEB_PATHS"], path.replace("**", "file"))
+
+
+@pytest.mark.parametrize("changed", [True, False])
+@pytest.mark.parametrize("stale", [True, False])
+def test_legal_sync_publishes_or_closes_only_from_current_main(repo, changed, stale):
+    legal = repo / "content/legal"
+    legal.mkdir(parents=True)
+    source = legal / "rules.md"
+    source.write_text("original")
+    git(repo, "add", ".")
+    git(repo, "commit", "-qm", "legal")
+    git(repo, "branch", "release")
+    git(repo, "remote", "add", "origin", str(repo))
+    if stale:
+        git(repo, "commit", "--allow-empty", "-qm", "new main")
+    git(repo, "switch", "release")
+    if changed:
+        source.write_text("new document")
+
+    gh = repo / "gh"
+    gh.write_text(
+        '#!/bin/bash\ncase "$1 $2" in "pr list") echo 7;; "pr close") touch closed;; *) exit 2;; esac\n'
+    )
+    gh.chmod(0o755)
+    description = repo / "pipeline/update_pr_description.py"
+    description.parent.mkdir()
+    description.write_text('from pathlib import Path\nPath("updated").touch()')
+    step = workflow("sync-legal.yml")["jobs"]["sync"]["steps"][-1]
+    command = step["run"].replace(".github/scripts/", f"{WORKFLOWS.parent}/scripts/")
+    run = subprocess.run(
+        ["bash", "-ec", command],
+        cwd=repo,
+        env={
+            **os.environ,
+            "PATH": f"{repo}:{os.environ['PATH']}",
+            "GITHUB_REPOSITORY": "test/repo",
+            "RUNNER_TEMP": str(repo),
+            "GITHUB_SHA": git(repo, "rev-parse", "HEAD"),
+        },
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert (run.returncode != 0) == stale, run.stdout + run.stderr
+    assert (repo / "closed").exists() == (not stale and not changed)
+    assert (repo / "updated").exists() == (not stale and changed)
+    assert bool(git(repo, "branch", "--list", "bot/sync_legal")) == (not stale and changed)

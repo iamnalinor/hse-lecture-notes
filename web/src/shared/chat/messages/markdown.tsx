@@ -1,4 +1,4 @@
-import { createContext, type JSX, type ReactNode, use } from "react";
+import { createContext, type JSX, type ReactNode, use, useMemo } from "react";
 
 import { splitGluedPunctuation, splitTex } from "#web/domain/text.ts";
 import { TexMath } from "#web/shared/reader/tex-math.tsx";
@@ -261,7 +261,7 @@ type AnswerProps = {
 /** Exact `.ai-answer` renderer from prototype.html + fenced/inline code blocks. */
 export const ChatMarkdown = ({ isStreaming, onJumpToBlock, text }: AnswerProps): JSX.Element => {
   const safe = isStreaming ? safeStreamCut(text) : text;
-  const blocks = parseChatBlocks(safe);
+  const blocks = useMemo(() => parseChatBlocks(safe), [safe]);
 
   return (
     <div className="ai-answer">

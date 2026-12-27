@@ -3,7 +3,7 @@ Collects and validates the site's starter chat questions from `content/chat-sugg
 
 Run directly with Bun:
   bun scripts/chat-suggestions.ts         # prints JSON to stdout (used by vite.config.ts)
-  bun scripts/chat-suggestions.ts --check # validates without printing JSON
+  bun scripts/chat-suggestions.ts --check # validates, and asks every lecture to have questions
 */
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
@@ -12,9 +12,8 @@ const ROOT = path.resolve(import.meta.dirname, "../..");
 const DEFAULT_CONTENT_DIR = path.join(ROOT, "content");
 const SOURCE_DIR = "chat-suggestions";
 const MIN_QUESTIONS = 3;
-const MAX_LENGTH = 110;
+const FITS_LENGTH = /^.{1,110}$/su;
 const HOME_KEY = "@home";
-const GRAPHEMES = new Intl.Segmenter("ru", { granularity: "grapheme" });
 
 type Entry = readonly [string, readonly string[]];
 
@@ -38,7 +37,7 @@ const checkList = (where: string, value: unknown): readonly string[] => {
   if (!Array.isArray(value) || !value.every((item): item is string => typeof item === "string")) {
     throw new Error(`${where}: expected a list of strings`);
   }
-  const questions = value.map((question) => question.trim());
+  const questions = value;
   if (questions.length < MIN_QUESTIONS) {
     throw new Error(
       `${where}: need at least ${String(MIN_QUESTIONS)} questions, found ${String(questions.length)}`,
@@ -48,9 +47,13 @@ const checkList = (where: string, value: unknown): readonly string[] => {
     throw new Error(`${where}: questions repeat`);
   }
   for (const question of questions) {
-    if (question === "" || [...GRAPHEMES.segment(question)].length > MAX_LENGTH) {
+    if (question.trim() !== question) {
+      throw new Error(`${where}: a question has a space at an end: ${JSON.stringify(question)}`);
+    }
+    // Code points, as `maxLength` of the schema counts them: the same limit for an editor and for the build.
+    if (!FITS_LENGTH.test(question)) {
       throw new Error(
-        `${where}: question is empty or longer than ${String(MAX_LENGTH)} characters: ${JSON.stringify(question.slice(0, 40))}`,
+        `${where}: question is empty or longer than 110 code points: ${JSON.stringify(question.slice(0, 40))}`,
       );
     }
   }
@@ -144,8 +147,26 @@ export const collectChatSuggestions = (
   return result;
 };
 
+/** Lectures without questions of their own. The site falls back to the course's, so only the check asks for all. */
+export const lecturesWithoutQuestions = (
+  data: Readonly<Record<string, readonly string[]>>,
+  root: string = DEFAULT_CONTENT_DIR,
+): readonly string[] =>
+  readdirSync(path.join(root, "notes"), { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile() && entry.name.endsWith(".md"))
+    .map((entry) => `${path.basename(entry.parentPath)}/${entry.name.slice(0, -".md".length)}`)
+    .filter((key) => !Object.hasOwn(data, key))
+    .toSorted((left, right) => left.localeCompare(right));
+
 if (import.meta.main) {
   const data = collectChatSuggestions();
+  const missing = process.argv.includes("--check") ? lecturesWithoutQuestions(data) : [];
+  if (missing.length > 0) {
+    console.error(
+      `chat-suggestions: add the lectures to \`docs\` of their course file: ${missing.join(", ")}`,
+    );
+    process.exit(1);
+  }
   if (process.argv.includes("--check")) {
     console.log(`chat-suggestions valid (${String(Object.keys(data).length)} pages)`);
   } else {

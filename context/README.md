@@ -20,7 +20,8 @@
 | Подготовка к КР, коллоквиуму, экзамену, квизу | `debt.md` (что не доделано) → `prompts/prep.md` → `markup.md` §11 → `courses/<course>.md` (контрольные, «Что следует из ПУД») → `content/pud/<course>.yaml` |
 | Отревьюить подготовку | `prompts/facts.md` → `prompts/prep-review.md` → `prompts/prep.md` |
 | Читлист к КР | `prompts/cheatsheet.md` → `courses/<course>.md` → `content/prep/<course>/krN.md` |
-| ПУД, «План учебной дисциплины» (`content/pud/<id>.yaml` → `/programs/<id>/`) | `prompts/pud.md` |
+| ПУД, «Программа учебной дисциплины» (`content/pud/<id>.yaml` → `/programs/<id>/`) | `prompts/pud.md` |
+| Правовые документы (`content/legal/`: тексты обновляет `pipeline/sync_legal.py`, вручную не правятся) | `site.md` → `style/writing-ru.md` |
 | Отревьюить любую другую страницу | `prompts/facts.md` → промпт этой страницы → `style/writing-ru.md` |
 | Работать над сайтом и ревьюить его | `web/README.md` → `site.md` → `style/design.md` |
 | Работать с разделом ejudge, интеграцией Better Judge и реле | [ejudge.md](ejudge.md) |
@@ -46,7 +47,7 @@
 | --- | --- |
 | `recommendations.md` | цель и скелет конспекта, Р1–Р34 с примерами, запреты, чеклист |
 | `conventions.md` | обозначения: общие и по курсам |
-| `markup.md` | синтаксис: front matter, разделы, блоки, метки, ссылки, формулы, TikZ, теория курса (§10), подготовка (§11), программа (§12) |
+| `markup.md` | синтаксис: front matter, разделы, блоки, метки, ссылки, формулы, TikZ, теория курса (§10), подготовка (§11) |
 | `workflow.md` | путь конспекта от строки в плане до коммита; расписание, модули и нумерация лекций (§10) |
 | `prompts/generate.md`, `prompts/review.md`, `prompts/normalize.md` | написать, отревьюить, привести прогноз к лекции |
 
@@ -69,6 +70,8 @@
 | `../pipeline/schemas/` | JSON Schema для YAML и JSON с данными, настройками приложения и тестовыми примерами. В `registry.py` указаны пути к данным и причины исключений. Связи между полями и файлами проверяют загрузчики |
 
 ## Инструменты (из корня репозитория)
+
+Для полного `pytest` нужны также Bun и зависимости сайта из [шага 3 в CLAUDE.md](../CLAUDE.md#environment). Для одной лекции см. [§5 инструкции](workflow.md#5-проверить-машиной).
 
 ```bash
 ./pipeline/setup.sh                       # TinyTeX + пакеты + uv sync

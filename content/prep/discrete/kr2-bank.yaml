@@ -39,7 +39,7 @@ questions:
   - id: res-three-squares
     kind: residues
     topic: residues
-    text: Докажите, что уравнение $x^2 + y^2 + z^2 = 2031$ не имеет решений в целых числах.
+    text: Докажи, что уравнение $x^2 + y^2 + z^2 = 2031$ не имеет решений в целых числах.
     refs: [prob:kr2:three-squares]
   - id: res-digits-square
     kind: residues
@@ -58,51 +58,51 @@ questions:
   - id: res-pell-5
     kind: residues
     topic: residues
-    text: Докажите, что уравнение $x^2 - 5y^2 = 2027$ не имеет решений в целых числах.
+    text: Докажи, что уравнение $x^2 - 5y^2 = 2027$ не имеет решений в целых числах.
     answer: >-
       По модулю $5$: $x^2 \equiv 2027 \equiv 2$, а квадраты по модулю $5$ дают только $0, 1, 4$
       (перебор $x \equiv 0, \pm 1, \pm 2$).
   - id: res-power2-7
     kind: residues
     topic: residues
-    text: Докажите, что $2^n + 1$ не делится на $7$ ни при каком $n \in \N$.
+    text: Докажи, что $2^n + 1$ не делится на $7$ ни при каком $n \in \N$.
     answer: >-
       $2^3 = 8 \equiv 1 \pmod 7$, поэтому остатки $2^n$ повторяются с периодом $3$: $1, 2, 4, 1, 2, 4, \dots$
       Тогда $2^n + 1 \equiv 2, 3, 5 \pmod 7$, нуля нет.
   - id: res-cubic-3
     kind: residues
     topic: residues
-    text: Докажите, что $n^3 + 2n$ делится на $3$ при любом целом $n$.
+    text: Докажи, что $n^3 + 2n$ делится на $3$ при любом целом $n$.
     answer: >-
       Перебор остатков: при $n \equiv 0, 1, 2 \pmod 3$ получаем $n^3 + 2n \equiv 0, 3, 12 \equiv 0 \pmod 3$.
   - id: res-two-squares
     kind: residues
     topic: residues
     text: >-
-      Докажите, что сумма двух квадратов целых чисел не может давать остаток $3$ при делении на $4$.
+      Докажи, что сумма двух квадратов целых чисел не может давать остаток $3$ при делении на $4$.
       Представимо ли число $2027$ в виде суммы двух квадратов?
     refs: [prob:lec07:two-squares]
   - id: res-sixth-powers
     kind: residues
     topic: residues
-    text: Докажите, что уравнение $x^6 + y^6 = 7z + 3$ не имеет решений в целых числах.
+    text: Докажи, что уравнение $x^6 + y^6 = 7z + 3$ не имеет решений в целых числах.
     refs: [prob:lec09:sixth-powers]
 
   # ------------------------------------------------------------------ 2. линейное уравнение
   - id: dio-integer
     kind: diophantine
     topic: diophantine
-    text: Найдите все решения уравнения $143x + 187y = -33$ в целых числах.
+    text: Найди все решения уравнения $143x + 187y = -33$ в целых числах.
     refs: [prob:kr2:dioph-integer]
   - id: dio-natural
     kind: diophantine
     topic: diophantine
-    text: Найдите все решения уравнения $17x + 23y = 1000$ в натуральных числах.
+    text: Найди все решения уравнения $17x + 23y = 1000$ в натуральных числах.
     refs: [prob:kr2:dioph-natural]
   - id: dio-77-119
     kind: diophantine
     topic: diophantine
-    text: Найдите все решения уравнения $77x - 119y = -63$ в целых числах.
+    text: Найди все решения уравнения $77x - 119y = -63$ в целых числах.
     refs: [prob:lec10:kr-diophantine]
   - id: dio-coins
     kind: diophantine
@@ -114,22 +114,22 @@ questions:
   - id: dio-52-91
     kind: diophantine
     topic: diophantine
-    text: Найдите все решения уравнения $52x - 91y = 39$ в целых числах.
+    text: Найди все решения уравнения $52x - 91y = 39$ в целых числах.
     answer: >-
       $\{(6 + 7t,\ 3 + 4t) \mid t \in \Z\}$. $\gcd(52, 91) = 13 \mid 39$, сокращенное уравнение
-      $4x - 7y = 3$ имеет решение $(-1, -1)$, шаг $(7, 4)$; при $t = 1$ получаем $(6, 3)$: $312 - 273 = 39$.
+      $4x - 7y = 3$ имеет решение $(-1, -1)$, сдвинем его на $s(7, 4)$ при $s = 1$ и получим $(6, 3)$: $312 - 273 = 39$.
   - id: dio-47-29
     kind: diophantine
     topic: diophantine
-    text: Найдите все решения уравнения $47x + 29y = 3$ в целых числах.
+    text: Найди все решения уравнения $47x + 29y = 3$ в целых числах.
     answer: >-
       $\{(5 - 29t,\ -8 + 47t) \mid t \in \Z\}$. Расширенный алгоритм Евклида (частные $1, 1, 1, 1, 1, 1, 3$)
-      дает $47 \cdot (-8) + 29 \cdot 13 = 1$, умножаем на $3$: $(-24, 39)$; сдвиг $t = -1$ дает $(5, -8)$:
+      дает $47 \cdot (-8) + 29 \cdot 13 = 1$, умножаем на $3$: $(-24, 39)$; сдвиг этого решения на $s(-29, 47)$ при $s = -1$ дает $(5, -8)$:
       $235 - 232 = 3$.
   - id: dio-no-solution
     kind: diophantine
     topic: diophantine
-    text: Найдите все решения уравнения $35x + 56y = 30$ в целых числах.
+    text: Найди все решения уравнения $35x + 56y = 30$ в целых числах.
     answer: >-
       Решений нет: $\gcd(35, 56) = 7$ делит левую часть при любых $x, y$, а $7 \nmid 30$.
   - id: dio-banknotes
@@ -144,7 +144,7 @@ questions:
   - id: gcd-fraction
     kind: gcd
     topic: gcd
-    text: Докажите, что дробь $\frac{15n + 4}{35n + 9}$ несократима при любом целом $n$.
+    text: Докажи, что дробь $\frac{15n + 4}{35n + 9}$ несократима при любом целом $n$.
     refs: [prob:kr2:fraction]
   - id: gcd-values-7
     kind: gcd
@@ -156,7 +156,7 @@ questions:
   - id: gcd-fraction-2
     kind: gcd
     topic: gcd
-    text: Докажите, что дробь $\frac{2n + 3}{5n + 7}$ несократима при любом целом $n$.
+    text: Докажи, что дробь $\frac{2n + 3}{5n + 7}$ несократима при любом целом $n$.
     answer: >-
       $\gcd(2n + 3, 5n + 7) = \gcd(2n + 3, n + 1) = \gcd(1, n + 1) = 1$: сначала вычитаем $2(2n + 3)$
       из $5n + 7$, затем $2(n + 1)$ из $2n + 3$.
@@ -171,19 +171,19 @@ questions:
     kind: gcd
     topic: gcd
     text: >-
-      Докажите, что при любом целом $n$ числа $2n + 1$ и $3n + 1$ взаимно просты. Можно ли сократить дробь
+      Докажи, что при любом целом $n$ числа $2n + 1$ и $3n + 1$ взаимно просты. Можно ли сократить дробь
       $\frac{3n + 1}{2n + 1}$ при каком-нибудь $n$?
     refs: [prob:lec08:shift]
   - id: cop-sum-product
     kind: gcd
     topic: coprime
-    text: Пусть $a$ и $b$ взаимно просты. Докажите, что $a + b$ и $ab$ взаимно просты.
+    text: Пусть $a$ и $b$ взаимно просты. Докажи, что $a + b$ и $ab$ взаимно просты.
     refs: [prob:kr2:sum-product]
   - id: cop-frobenius
     kind: gcd
     topic: coprime
     text: >-
-      Пусть $a, b > 0$ взаимно просты. Докажите, что уравнение $ax + by = ab - a - b$ не имеет решений
+      Пусть $a, b > 0$ взаимно просты. Докажи, что уравнение $ax + by = ab - a - b$ не имеет решений
       в натуральных числах.
     refs: [prob:kr2:frobenius]
   - id: cop-12-35
@@ -205,7 +205,7 @@ questions:
   - id: cop-product-divides
     kind: gcd
     topic: coprime
-    text: Пусть $a$ и $b$ взаимно просты, $a \mid c$ и $b \mid c$. Докажите, что $ab \mid c$.
+    text: Пусть $a$ и $b$ взаимно просты, $a \mid c$ и $b \mid c$. Докажи, что $ab \mid c$.
     answer: >-
       $c = ak$; тогда $b \mid ak$ и $\gcd(a, b) = 1$, поэтому $b \mid k$ (лемма [-@lem:lec08:coprime-divides]),
       $k = bl$ и $c = abl$.
@@ -214,32 +214,32 @@ questions:
   - id: pow-tower
     kind: powers
     topic: powers
-    text: Найдите остаток от деления $5^{3^{2026}}$ на $13$.
+    text: Найди остаток от деления $5^{3^{2026}}$ на $13$.
     refs: [prob:kr2:tower]
   - id: pow-n13
     kind: powers
     topic: powers
-    text: Докажите, что $n^{13} - n$ делится на $2730$ при любом целом $n$.
+    text: Докажи, что $n^{13} - n$ делится на $2730$ при любом целом $n$.
     refs: [prob:kr2:n13]
   - id: pow-n7
     kind: powers
     topic: powers
-    text: Докажите, что $n^7 - n$ делится на $42$ при любом целом $n$.
+    text: Докажи, что $n^7 - n$ делится на $42$ при любом целом $n$.
     refs: [prob:lec09:n7]
   - id: pow-tower-59
     kind: powers
     topic: powers
-    text: Найдите остаток от деления $123^{71^{428}}$ на $59$.
+    text: Найди остаток от деления $123^{71^{428}}$ на $59$.
     refs: [prob:lec09:tower]
   - id: pow-last-digits
     kind: powers
     topic: powers
-    text: Найдите две последние цифры числа $3^{2026}$.
+    text: Найди две последние цифры числа $3^{2026}$.
     refs: [prob:lec09:powers]
   - id: pow-sum-13
     kind: powers
     topic: powers
-    text: Докажите, что $2^{70} + 3^{70}$ делится на $13$.
+    text: Докажи, что $2^{70} + 3^{70}$ делится на $13$.
     answer: >-
       По малой теореме Ферма $2^{12} \equiv 1$, $70 = 12 \cdot 5 + 10$, и $2^{70} \equiv 2^{10} = 1024 \equiv 10
       \pmod{13}$. Для тройки короче: $3^3 = 27 \equiv 1$, $3^{70} = (3^3)^{23} \cdot 3 \equiv 3$. Сумма
@@ -247,14 +247,14 @@ questions:
   - id: pow-7-40
     kind: powers
     topic: powers
-    text: Найдите остаток от деления $7^{2027}$ на $40$.
+    text: Найди остаток от деления $7^{2027}$ на $40$.
     answer: >-
       $23$. $\gcd(7, 40) = 1$; уже $7^4 = 2401 \equiv 1 \pmod{40}$ (это делит и $\varphi(40) = 16$),
       $2027 = 4 \cdot 506 + 3$, поэтому $7^{2027} \equiv 7^3 = 343 \equiv 23$.
   - id: pow-65
     kind: powers
     topic: powers
-    text: Докажите, что $a^{25} \equiv a \pmod{65}$ при любом целом $a$.
+    text: Докажи, что $a^{25} \equiv a \pmod{65}$ при любом целом $a$.
     answer: >-
       $65 = 5 \cdot 13$, и $24$ делится на $5 - 1 = 4$ и на $13 - 1 = 12$. По модулю $p \in \{5, 13\}$: при
       $p \mid a$ обе части $\equiv 0$, иначе $a^{24} = (a^{p-1})^{24/(p-1)} \equiv 1$ по малой теореме Ферма.
@@ -264,13 +264,13 @@ questions:
   - id: sys-crt3
     kind: systems
     topic: systems
-    text: Решите систему $x \equiv 2 \pmod 5$, $x \equiv 3 \pmod 7$, $x \equiv 4 \pmod 9$.
+    text: Реши систему $x \equiv 2 \pmod 5$, $x \equiv 3 \pmod 7$, $x \equiv 4 \pmod 9$.
     refs: [prob:kr2:crt3]
   - id: sys-count
     kind: systems
     topic: systems
     text: >-
-      Сколько решений имеет система $x^2 + x \equiv 2 \pmod{12}$, $6x \equiv 3 \pmod{15}$? Найдите их.
+      Сколько решений имеет система $x^2 + x \equiv 2 \pmod{12}$, $6x \equiv 3 \pmod{15}$? Найди их.
     refs: [prob:kr2:count]
   - id: sys-count-notes
     kind: systems
@@ -281,37 +281,37 @@ questions:
   - id: sys-noncoprime-notes
     kind: systems
     topic: systems
-    text: Решите систему $x \equiv 3 \pmod{18}$, $x \equiv 7 \pmod{26}$.
+    text: Реши систему $x \equiv 3 \pmod{18}$, $x \equiv 7 \pmod{26}$.
     refs: [prob:lec12:noncoprime]
   - id: sys-squares15
     kind: systems
     topic: systems
-    text: Решите сравнение $x^2 \equiv 1 \pmod{15}$ с помощью китайской теоремы об остатках.
+    text: Реши сравнение $x^2 \equiv 1 \pmod{15}$ с помощью китайской теоремы об остатках.
     refs: [prob:lec12:squares15]
   - id: sys-linear-98
     kind: systems
     topic: systems
-    text: Сколько решений имеет сравнение $35x \equiv 21 \pmod{98}$? Найдите их.
+    text: Сколько решений имеет сравнение $35x \equiv 21 \pmod{98}$? Найди их.
     answer: >-
       $7$ решений: $9, 23, 37, 51, 65, 79, 93$. $\gcd(35, 98) = 7 \mid 21$; после сокращения
       $5x \equiv 3 \pmod{14}$, $5^{-1} = 3$ ($15 \equiv 1$), $x \equiv 9 \pmod{14}$.
   - id: sys-12-18
     kind: systems
     topic: systems
-    text: Решите систему $x \equiv 5 \pmod{12}$, $x \equiv 11 \pmod{18}$.
+    text: Реши систему $x \equiv 5 \pmod{12}$, $x \equiv 11 \pmod{18}$.
     answer: >-
       $x \equiv 29 \pmod{36}$. $\gcd(12, 18) = 6 \mid 11 - 5$, поэтому система совместна; $x = 5 + 12t$,
       $12t \equiv 6 \pmod{18}$, после сокращения на $6$: $2t \equiv 1 \pmod 3$, $t \equiv 2$.
   - id: sys-incompatible
     kind: systems
     topic: systems
-    text: Решите систему $x \equiv 5 \pmod{12}$, $x \equiv 10 \pmod{18}$.
+    text: Реши систему $x \equiv 5 \pmod{12}$, $x \equiv 10 \pmod{18}$.
     answer: >-
       Решений нет: из первого сравнения $x$ нечетно, из второго — четно (вообще, $\gcd(12, 18) = 6 \nmid 10 - 5$).
   - id: sys-crt-8-9-5
     kind: systems
     topic: systems
-    text: Решите систему $x \equiv 3 \pmod 8$, $x \equiv -2 \pmod 9$, $x \equiv 4 \pmod 5$.
+    text: Реши систему $x \equiv 3 \pmod 8$, $x \equiv -2 \pmod 9$, $x \equiv 4 \pmod 5$.
     answer: >-
       $x \equiv 259 \pmod{360}$. Подстановкой: $x = 3 + 8t$, $8t \equiv -5 \pmod 9$, $-t \equiv 4$, $t \equiv 5$,
       $x = 43 + 72s$; $43 + 72s \equiv 3 + 2s \equiv 4 \pmod 5$, $s \equiv 3$, $x = 259$.
@@ -321,35 +321,35 @@ questions:
     kind: sets
     topic: set-identities
     text: >-
-      Докажите или опровергните: a) $(A \cup B) \setminus C = (A \setminus C) \cup (B \setminus C)$;
+      Докажи или опровергни: a) $(A \cup B) \setminus C = (A \setminus C) \cup (B \setminus C)$;
       b) $A \cup (B \setminus C) = (A \cup B) \setminus C$.
     refs: [prob:kr2:identity]
   - id: set-diff-symmetric
     kind: sets
     topic: set-identities
-    text: Докажите, что $A \setminus B = B \setminus A$ тогда и только тогда, когда $A = B$.
+    text: Докажи, что $A \setminus B = B \setminus A$ тогда и только тогда, когда $A = B$.
     refs: [prob:kr2:diff-symmetric]
   - id: set-identities-notes
     kind: sets
     topic: set-identities
     text: >-
-      Докажите или опровергните: a) $(A \setminus B) \setminus C = A \setminus (B \cup C)$;
+      Докажи или опровергни: a) $(A \setminus B) \setminus C = A \setminus (B \cup C)$;
       b) $A \setminus (B \setminus C) = (A \setminus B) \setminus C$.
     refs: [prob:lec14:identities]
   - id: set-disjoint-diff
     kind: sets
     topic: set-identities
-    text: Докажите, что $A \setminus B = A$ тогда и только тогда, когда $A$ и $B$ не пересекаются.
+    text: Докажи, что $A \setminus B = A$ тогда и только тогда, когда $A$ и $B$ не пересекаются.
     refs: [prob:lec14:disjoint-diff]
   - id: set-product-union
     kind: sets
     topic: set-identities
-    text: Докажите, что $(A \cup B) \times C = (A \times C) \cup (B \times C)$.
+    text: Докажи, что $(A \cup B) \times C = (A \times C) \cup (B \times C)$.
     refs: [ex:lec15:product-union]
   - id: set-demorgan-diff
     kind: sets
     topic: set-identities
-    text: Докажите, что $A \setminus (B \cap C) = (A \setminus B) \cup (A \setminus C)$.
+    text: Докажи, что $A \setminus (B \cap C) = (A \setminus B) \cup (A \setminus C)$.
     answer: >-
       $A \setminus (B \cap C) = A \cap \overline{B \cap C} = A \cap (\bar B \cup \bar C) =
       (A \cap \bar B) \cup (A \cap \bar C)$: закон де Моргана, затем дистрибутивность.
@@ -363,7 +363,7 @@ questions:
   - id: set-absorb-criterion
     kind: sets
     topic: set-identities
-    text: Докажите, что $A \cup (B \cap C) = (A \cup B) \cap C$ тогда и только тогда, когда $A \subseteq C$.
+    text: Докажи, что $A \cup (B \cap C) = (A \cup B) \cap C$ тогда и только тогда, когда $A \subseteq C$.
     answer: >-
       По дистрибутивности левая часть равна $(A \cup B) \cap (A \cup C)$. Если $A \subseteq C$, то $A \cup C = C$
       (лемма [-@lem:lec14:subset-equiv]), и части совпадают. Обратно, $A \subseteq A \cup (B \cap C) =
@@ -395,12 +395,12 @@ questions:
   - id: set-powerset-mono
     kind: sets
     topic: set-elements
-    text: Докажите, что если $A \subseteq B$, то $\mathcal{P}(A) \subseteq \mathcal{P}(B)$. Верно ли обратное?
+    text: Докажи, что если $A \subseteq B$, то $\mathcal{P}(A) \subseteq \mathcal{P}(B)$. Верно ли обратное?
     refs: [prob:lec14:powerset-mono]
   - id: set-in-and-sub
     kind: sets
     topic: set-elements
-    text: Приведите пример множеств $A$ и $B$, для которых одновременно $A \in B$ и $A \subseteq B$.
+    text: Приведи пример множеств $A$ и $B$, для которых одновременно $A \in B$ и $A \subseteq B$.
     answer: >-
       $A = \varnothing$, $B = \{\varnothing\}$: $\varnothing \in \{\varnothing\}$ по перечислению, а
       $\varnothing \subseteq B$ для любого $B$.

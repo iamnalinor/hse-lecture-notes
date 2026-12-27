@@ -5,6 +5,7 @@ Kept separate from course `discover()` so legal documents bypass `build_index` a
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import shutil
@@ -173,30 +174,57 @@ def legal_catalog_data(src: Path) -> dict[str, Any]:
     return {"groups": groups, "documents": documents}
 
 
-def lint_legal(src: Path, rep: Any, wanted: set[Path] | None = None) -> None:
-    """Validate legal/ manifest, lockfile, and anchor and footnote hygiene of the synced documents."""
+def legal_asset_problems(legal_dir: Path, slug: str, markdown: str) -> list[str]:
+    """Compare the images of a synced document with what its Markdown shows.
+
+    The sync names an image after its SHA-1, so a damaged file is found without a separate list of hashes.
+    """
+    assets_dir = legal_dir / "assets" / slug
+    # Every local image by whatever name it is called: one that is not stored is reported, hash or not.
+    shown = set(re.findall(r"\bfig/([^\s()\"'<>]+)", markdown))
+    stored = {path.name for path in assets_dir.iterdir()} if assets_dir.is_dir() else set()
+    problems = [f"missing image assets/{slug}/{name}" for name in sorted(shown - stored)]
+    problems += [f"unused image assets/{slug}/{name}" for name in sorted(stored - shown)]
+    problems += [
+        f"damaged image assets/{slug}/{name}"
+        for name in sorted(shown & stored)
+        if hashlib.sha1((assets_dir / name).read_bytes()).hexdigest()[:12] != name.partition(".")[0]
+    ]
+    return problems
+
+
+def lint_legal(src: Path, rep: Any, wanted: set[Path] | None = None) -> set[Path]:
+    """Validate legal/ manifest, lockfile, and anchor and footnote hygiene of the synced documents.
+
+    The manifest and the lockfile are about every document, so either of them selects all. Returns the checked files.
+    """
     manifest_path = src / MANIFEST
     if not manifest_path.exists():
-        return
+        return set()
     legal_dir = (src / LEGAL_SCOPE).resolve()
     if wanted and not any(p.is_relative_to(legal_dir) for p in wanted):
-        return
+        return set()
+    shared = {manifest_path.resolve(), legal_dir / "lock.json"}
+    if wanted and wanted & shared:
+        wanted = None
+    checked = set(shared)
     try:
         data = load_yaml(manifest_path.read_text(encoding="utf-8"))
     except yaml.YAMLError as e:
         rep.err(MANIFEST, f"not readable as YAML: {e}")
-        return
+        return checked
     if errors := manifest_errors(data):
         for e in errors:
             rep.err(MANIFEST, e)
-        return
+        return checked
     assert isinstance(data, dict)
     lock_docs: dict[str, Any] = load_legal_lock(src).get("documents", {})
     for entry in data["documents"]:
         slug = entry["slug"]
         md_path = src / LEGAL_SCOPE / f"{slug}.md"
-        if wanted and md_path.resolve() not in wanted and manifest_path.resolve() not in wanted:
+        if wanted and md_path.resolve() not in wanted:
             continue
+        checked.add(md_path.resolve())
         rel = f"{LEGAL_SCOPE}/{slug}.md"
         if not md_path.exists():
             rep.err(rel, "missing synced Markdown file (run pipeline/sync_legal.py --update)")
@@ -204,6 +232,8 @@ def lint_legal(src: Path, rep: Any, wanted: set[Path] | None = None) -> None:
         if slug not in lock_docs:
             rep.err("legal/lock.json", f"missing lock entry for {slug!r}")
         text = md_path.read_text(encoding="utf-8")
+        for problem in legal_asset_problems(src / LEGAL_SCOPE, slug, text):
+            rep.err(rel, f"{problem} (run pipeline/sync_legal.py --update)")
         seen_ids: set[str] = set()
         for a, b in _ANCHOR_RE.findall(text):
             aid = a or b
@@ -217,3 +247,4 @@ def lint_legal(src: Path, rep: Any, wanted: set[Path] | None = None) -> None:
             rep.err(rel, f"undefined footnote reference [^{fn_id}]")
         for fn_id in sorted(defined_fns - referenced_fns):
             rep.err(rel, f"unreferenced footnote definition [^{fn_id}]")
+    return checked

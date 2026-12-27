@@ -84,7 +84,6 @@ beforeEach(() => {
   vi.resetAllMocks();
   forgetShownThreads();
   localStorage.clear();
-  vi.stubGlobal("matchMedia", () => ({ matches: false }));
   vi.mocked(fetchChatThread).mockResolvedValue(noHistory);
   vi.mocked(ensureChatAllowance).mockResolvedValue(allowance);
   vi.mocked(openChatMessageStream).mockReturnValue({ stop: vi.fn(), disconnect: vi.fn() });

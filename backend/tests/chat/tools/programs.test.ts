@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { buildSystemPrompt } from "../../../src/chat/page-context";
+import { buildPageContext } from "../../../src/chat/page-context";
 import { AgentToolRunner } from "../../../src/chat/tools/runner";
 import { TrackedD1 } from "../../../src/db";
 import { tokenizeAndStem } from "../../../src/stemmer";
@@ -22,7 +22,7 @@ function seedSyllabus(): TrackedD1 {
   shim.sqlite
     .query(
       `INSERT INTO course_documents (id, course, doc_kind, doc_id, order_index, title, date, outline_json, body_tex, content_hash, updated_at)
-       VALUES ('programs:program:calculus', 'programs', 'program', 'calculus', 1, 'Математический анализ: план учебной дисциплины', NULL, ?, '', 'h', 1)`,
+       VALUES ('programs:program:calculus', 'programs', 'program', 'calculus', 1, 'Математический анализ: программа учебной дисциплины', NULL, ?, '', 'h', 1)`,
     )
     .run(JSON.stringify(outline));
   for (const [index, [anchor, heading, text]] of SECTIONS.entries()) {
@@ -78,11 +78,11 @@ test("a question about grades from a lecture finds the syllabus and reads it unc
 
 test("on a syllabus page the model learns where the syllabus and the course materials are", async () => {
   const db = seedSyllabus();
-  const list = await buildSystemPrompt(db, "programs", "");
+  const list = await buildPageContext(db, "programs", "");
   expect(list.outline).toContain("ПУДЫ (programs)");
   expect(list.outline).toContain("calculus: Математический анализ");
 
-  const page = await buildSystemPrompt(db, "programs", "calculus");
+  const page = await buildPageContext(db, "programs", "calculus");
   expect(page.context).toContain("course='programs' и doc_id='calculus'");
   expect(page.context).not.toContain("later_in_course");
 });

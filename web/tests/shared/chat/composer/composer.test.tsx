@@ -182,3 +182,40 @@ it("Enter on a phone keyboard starts a new line: a question goes only with the s
   expect(state.send).not.toHaveBeenCalled();
   vi.unstubAllGlobals();
 });
+
+it("watches the width of the field once, however much the reader types", () => {
+  const observe = vi.fn();
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      readonly disconnect = vi.fn();
+      readonly observe = observe;
+    },
+  );
+  try {
+    const view = render(<ChatComposer />);
+    for (const draft of ["а", "аб", "абв"]) {
+      state.draft = draft;
+      view.rerender(<ChatComposer />);
+    }
+    expect(observe).toHaveBeenCalledOnce();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it("offers a suggestion again after another chat or a quote was open in between", () => {
+  const view = render(<ChatComposer />);
+  const input = screen.getByRole("textbox");
+  state.quote = { label: "Алгебра", tex: "x" };
+  view.rerender(<ChatComposer />);
+  expect(input).not.toHaveAttribute("placeholder", "Объясни подробнее");
+  state.quote = null;
+  view.rerender(<ChatComposer />);
+  expect(input).toHaveAttribute("placeholder", "Объясни подробнее");
+  state.activeThreadId = "other";
+  view.rerender(<ChatComposer />);
+  state.activeThreadId = "t";
+  view.rerender(<ChatComposer />);
+  expect(input).toHaveAttribute("placeholder", "Объясни подробнее");
+});

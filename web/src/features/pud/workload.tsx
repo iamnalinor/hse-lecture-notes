@@ -12,9 +12,13 @@ const colorOf = (name: string): string => COLORS[name] ?? "bg-faint/25";
 /** What the hours of the course are made of: one bar and the hours of each part under it. */
 export const Workload = ({ parts }: { readonly parts: readonly VolumePart[] }) => (
   <div>
-    <div aria-hidden="true" className="flex h-3 overflow-hidden rounded-full">
+    <div aria-hidden="true" className="flex h-3 gap-[3px] overflow-hidden rounded-full">
       {parts.map(({ hours, name }) => (
-        <span className={`basis-0 ${colorOf(name)}`} key={name} style={{ flexGrow: hours }} />
+        <span
+          className={`basis-0 rounded-[3px] ${colorOf(name)}`}
+          key={name}
+          style={{ flexGrow: hours }}
+        />
       ))}
     </div>
     <dl className="mt-3 flex flex-wrap gap-x-5 gap-y-1.5 text-subhead">

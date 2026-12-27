@@ -1,6 +1,10 @@
+import datetime as dt
+import functools
+import itertools
 import json
 import re
-from collections.abc import Callable
+import subprocess
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -8,7 +12,7 @@ from typing import Any
 import pypandoc
 from fontTools.ttLib import TTFont
 
-from notes_build.common import MARKDOWN
+from notes_build.common import MARKDOWN, TEMPLATES, tex_env
 
 Node = dict[str, Any]
 Meta = dict[str, Any]  # front matter
@@ -30,6 +34,7 @@ GONE_DIVS = {
     "answer": "the ::: answer block is gone: write the answer at the end of the solution as `*Ответ:* …`"
 }
 TAGS = {"корнер-кейс", "подводный камень", "частое заблуждение", "соглашение курса", "напоминание"}
+ISO_DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
 EQ_LABEL_RE = re.compile(r"\{#eq:[^}]*\}")
 
 PIPELINE_WORDS = re.compile(
@@ -58,21 +63,34 @@ TEXT_CMDS = re.compile(
 )
 MATH_SNIPPET_CHARS = 60
 
-FONT_DIR = Path.home() / ".TinyTeX" / "texmf-dist" / "fonts" / "opentype" / "public" / "cm-unicode"
+FACE_RE = re.compile(r"\\set(main|sans|mono)font\{(\w+)\}\[([^\]]*)\]")
 
 
-def text_glyphs() -> set[int] | None:
-    """Return glyphs shared by all required CMU Serif faces, or None if the font is absent."""
-    if not (FONT_DIR / "cmunrm.otf").exists():
+def find_fonts(names: list[str]) -> list[str] | None:
+    """Paths of the font files in the TeX installation, or None when some are not there."""
+    try:
+        res = subprocess.run(
+            ["kpsewhich", *names], capture_output=True, text=True, env=tex_env(), check=False
+        )
+    except FileNotFoundError:
         return None
-    common: set[int] | None = None
-    for name in ("cmunrm", "cmunti", "cmunbx"):
-        cmap = set(TTFont(FONT_DIR / f"{name}.otf").getBestCmap() or ())
-        common = cmap if common is None else common & cmap
-    return common
+    paths = res.stdout.splitlines()
+    return paths if len(paths) == len(names) else None
 
 
-GLYPHS = text_glyphs()
+@functools.cache
+def font_glyphs() -> dict[str, set[int]] | None:
+    """Characters of the fonts of the PDF, by family: only those that every face of the family has.
+
+    None when TeX does not find the fonts.
+    """
+    families = {}
+    for family, regular, options in FACE_RE.findall((TEMPLATES / "fonts.tex").read_text(encoding="utf-8")):
+        paths = find_fonts([f"{face}.otf" for face in (regular, *re.findall(r"\w+Font=(\w+)", options))])
+        if paths is None:
+            return None
+        families[family] = set.intersection(*(set(TTFont(path).getBestCmap() or ()) for path in paths))
+    return families
 
 
 @dataclass
@@ -85,6 +103,28 @@ class Report:
 
     def warn(self, path: str, msg: str) -> None:
         self.warnings.append(f"{path}: WARN: {msg}")
+
+
+def check_fields(rep: Report, rel: str, meta: Meta, allowed: Iterable[str]) -> None:
+    for k in meta:
+        if k not in allowed:
+            rep.err(rel, f"unknown front matter field {k}; allowed: {', '.join(allowed)}")
+
+
+def parse_day(rep: Report, rel: str, meta: Meta, key: str) -> dt.date | None:
+    """The day of the field, or None when it is empty or wrong (the latter is reported)."""
+    value = meta.get(key)
+    # The site compares dates lexicographically, so a day with a time does not fit.
+    if value in (None, "") or type(value) is dt.date:
+        return value or None
+    if isinstance(value, str) and ISO_DATE_RE.fullmatch(value):
+        try:
+            return dt.date.fromisoformat(value)
+        except ValueError:
+            rep.err(rel, f"{key}={value!r}: no such date")
+    else:
+        rep.err(rel, f"{key}={value!r} is not in YYYY-MM-DD format")
+    return None
 
 
 def stringify(inlines: Any, code: bool = True) -> str:
@@ -138,6 +178,31 @@ def ast_of(path: Path) -> Node:
     return json.loads(pypandoc.convert_file(str(path), "json", format=MARKDOWN, extra_args=["--quiet"]))
 
 
+def attribute_nodes(blocks: list[Node]) -> list[Node]:
+    """Parse block titles and figure captions as Markdown, as the filter does."""
+    texts = [
+        value
+        for n in iter_nodes(blocks)
+        if n["t"] in ("Div", "CodeBlock")
+        for key, value in n["c"][0][2]
+        if key in ("title", "caption") and value.strip()
+    ]
+    asts = (json.loads(pypandoc.convert_text(text, "json", format=MARKDOWN)) for text in texts)
+    return [n for ast in asts for n in iter_nodes(ast["blocks"])]
+
+
+def sibling_lists(node: Any) -> Iterator[list[Node]]:
+    """Every list of blocks in the tree."""
+    if isinstance(node, list):
+        if node and all(isinstance(x, dict) and "t" in x for x in node):
+            yield node
+        for x in node:
+            yield from sibling_lists(x)
+    elif isinstance(node, dict):
+        for v in node.values():
+            yield from sibling_lists(v)
+
+
 def is_h1(block: Node) -> bool:
     return block["t"] == "Header" and block["c"][0] == 1
 
@@ -178,7 +243,7 @@ def check_math(rep: Report, rel: str, tex: str) -> None:
     for rx, msg in FORBIDDEN_MATH:
         if rx.search(tex):
             rep.err(rel, f"{msg}: ${tex[:MATH_SNIPPET_CHARS]}$")
-    if re.search(r"\[-?@[a-z]+:lec", tex) or re.search(r"(?<![\\\w])@[a-z]+:lec\d", tex):
+    if re.search(r"(?<![\\\w])@[a-z]+:\w+:", tex):
         rep.err(
             rel,
             f"an @label reference inside a formula is not resolved: move it outside $…$: ${tex[:MATH_SNIPPET_CHARS]}$",
@@ -197,6 +262,46 @@ def check_cite(rep: Report, rel: str, cite: Node, course_labels: dict[str, Any])
     for c in cite["c"][0]:
         if c["citationId"] not in course_labels:
             rep.err(rel, f"reference @{c['citationId']} leads nowhere")
+
+
+def check_raw(rep: Report, rel: str, n: Node) -> None:
+    """Raw markup reaches only one of the outputs, the PDF or the site, and gets lost in the other."""
+    if n["t"] in ("RawInline", "RawBlock"):
+        fmt, text = n["c"]
+        rep.err(rel, f"raw {fmt} outside a formula: `{text.strip()[:MATH_SNIPPET_CHARS]}`")
+
+
+def check_tikz_code(rep: Report, rel: str, ident: str, code: str) -> None:
+    code = re.sub(r"(?<!\\)%.*", "", code)
+    marks = re.findall(r"\\(begin|end)\{tikzpicture\}", code)
+    if marks != ["begin", "end"]:
+        rep.err(
+            rel,
+            f"figure {ident or '(no label)'}: a tikz block must contain exactly one "
+            "\\begin{tikzpicture}…\\end{tikzpicture}",
+        )
+
+
+# A backslash before `"` or another backslash is the way to write them in an attribute.
+ATTRIBUTE_RE = re.compile(r'\b(title|caption)="((?:\\.|[^"\\])*)"')
+LOST_SLASH_RE = re.compile(r"\\\\|\\([!#-/:-@\[\]^-`{-~])")
+
+
+def check_attribute_slashes(rep: Report, rel: str, source: str) -> None:
+    """Pandoc drops a single backslash before punctuation in an attribute: `\\,` in a formula becomes a comma."""
+    for name, value in ATTRIBUTE_RE.findall(source):
+        for m in LOST_SLASH_RE.finditer(value):
+            if m[1]:
+                near = value[max(0, m.start() - 20) : m.end() + 10]
+                rep.err(rel, f"{name}: pandoc drops the backslash of `{m[0]}` in `{near}`: write `\\{m[0]}`")
+
+
+def check_block_type(rep: Report, rel: str, ref: str, classes: list[str], labels: dict[str, Any]) -> None:
+    """The page shows the class as the name of the block and takes the number from the notes."""
+    kinds = [c for c in classes if c in PREFIX]
+    actual = labels[ref]["type"]
+    if kinds and kinds[0] != actual:
+        rep.err(rel, f"ref={ref} is a block of type {actual} in the notes, not {kinds[0]}")
 
 
 def check_stray_dollar(rep: Report, rel: str, text: str, hint: str = "") -> None:
@@ -247,25 +352,36 @@ def check_texts(rep: Report, rel: str, blocks: list[Node]) -> None:
             )
         for mm in SOFT_WORDS.finditer(no_math):
             rep.warn(rel, f"`{mm.group(0)}`: at least a phrase of why is needed")
-        if GLYPHS is not None:
+        prose = without_math(text_of_block(b, code=False))
+        glyphs = font_glyphs()
+        if glyphs is not None:
+            code = "".join(n["c"][1] for n in iter_nodes(b) if n["t"] == "Code")
             missing = sorted(
-                {ch for ch in no_math if ord(ch) > 127 and ord(ch) not in GLYPHS and ch != "\u00a0"}
+                {
+                    ch
+                    for text, family in ((prose, "main"), (code, "mono"))
+                    for ch in text
+                    if ord(ch) > 127 and ord(ch) not in glyphs[family] and ch != "\u00a0"
+                }
             )
             if missing:
                 rep.err(
                     rel,
                     f"characters {''.join(missing)} are missing from the PDF font (boxes will appear): write them in a formula, for example $\\Rightarrow$",
                 )
-        prose = without_math(text_of_block(b, code=False))
         if "!" in prose:
             at = prose.find("!")
             rep.warn(rel, f"exclamation mark outside a formula: `{prose[max(0, at - 40) : at + 1]}`")
 
 
 def check_practice(rep: Report, rel: str, body: list[Node]) -> None:
-    flat = [n for n in iter_nodes(body) if n["t"] == "Div"]
-    for i, d in enumerate(flat):
-        if "problem" in d["c"][0][1]:
-            nxt = [x["c"][0][1] for x in flat[i + 1 : i + 2]]
-            if not nxt or "solution" not in nxt[0]:
-                rep.err(rel, f"problem {d['c'][0][0] or '(no label)'} must be followed by ::: solution")
+    """The site puts a solution into the card of its problem only when it is the very next block."""
+    for siblings in sibling_lists(body):
+        for b, following in itertools.pairwise([*siblings, None]):
+            if b is None or b["t"] != "Div" or "problem" not in b["c"][0][1]:
+                continue
+            name = b["c"][0][0] or "(no label)"
+            if following is None or following["t"] != "Div" or "solution" not in following["c"][0][1]:
+                rep.err(rel, f"problem {name} must be followed by ::: solution")
+            elif not following["c"][1]:
+                rep.err(rel, f"the solution of problem {name} is empty")

@@ -110,6 +110,8 @@ export type AdmitRunParams = {
   quote: null | QuotePayload;
   nowMs?: number;
   validateConnection?: (connection: string | undefined) => void;
+  /** Keeps background work alive past the response (`waitUntil`). */
+  defer?: (work: Promise<void>) => void;
 };
 
 export type AdmitRunResult =
@@ -127,7 +129,6 @@ export type AdmitRunResult =
       userMessageId: string;
       assistantMessageId: string;
       bucket: QuotaBucket;
-      requestTitle: boolean;
       route: ModelRoute;
       reserveMicros: number;
       degraded: DegradedInfo;

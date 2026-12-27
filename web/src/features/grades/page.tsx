@@ -95,9 +95,7 @@ const Freshness = ({ data, isFetching }: Pick<Answer, "data" | "isFetching">) =>
   const at = data === undefined ? undefined : updatedAt(data);
   return (
     <p className="flex min-h-5 items-center gap-2 text-footnote text-muted">
-      {at === undefined
-        ? isFetching && <span aria-hidden="true">Загружаем</span>
-        : `Обновлено ${UPDATED.format(at)}`}
+      {at !== undefined && `Обновлено ${UPDATED.format(at)}`}
       {isFetching && <Spinner />}
       <span className="sr-only" role="status">
         {isFetching && (data === undefined ? "Загружаем оценки" : "Обновляем оценки")}

@@ -2,9 +2,15 @@ import { useQuery } from "@tanstack/react-query";
 import { useDeferredValue, useMemo } from "react";
 
 import { labelIndexQuery, searchIndexQuery } from "#web/api/queries.ts";
+import { asError, failureDetail, isNetworkFailure } from "#web/domain/failure.ts";
 import { prepareIndex, search, type SearchHit } from "#web/domain/search.ts";
 
 import { LOADING, NOT_FOUND } from "./search-parts.tsx";
+
+const failureStatus = (error: Error): string => {
+  const hint = isNetworkFailure(error) ? ". Проверь подключение" : "";
+  return `Не удалось загрузить поиск${hint} (${failureDetail(error)})`;
+};
 
 /** The index (a few megabytes) is fetched once wanted: the field is touched, or the connection is free (`usePrefetchWhenFree`). */
 export const useHits = (
@@ -24,8 +30,9 @@ export const useHits = (
         : search(index.data, labels.data, deferredQuery),
     [index.data, labels.data, deferredQuery],
   );
-  if (index.isError || labels.isError) {
-    return { hits: [], status: "Не удалось загрузить поиск. Проверь подключение.", stale: false };
+  const error = index.error ?? labels.error;
+  if (error !== null) {
+    return { hits: [], status: failureStatus(asError(error)), stale: false };
   }
   const isLoading =
     deferredQuery.trim() === "" || index.data === undefined || labels.data === undefined;

@@ -112,9 +112,17 @@
     background-color 120ms ease-out,
     color 120ms ease-out;
 }
-.ai-hist-item:hover {
+.ai-hist-item:hover,
+.ai-hist-item.is-on {
   background: var(--wash);
   color: var(--ink);
+}
+.ai-hist-item.is-on {
+  font-weight: 600;
+}
+.ai-hist-more {
+  color: var(--def);
+  font-weight: 600;
 }
 .ai-hist-retry,
 .ai-hist-retry:hover {
@@ -129,11 +137,6 @@
   width: 16px;
   height: 16px;
   flex: none;
-}
-.ai-hist-item.is-on {
-  background: var(--wash);
-  color: var(--ink);
-  font-weight: 600;
 }
 
 @media (min-width: 721px) {
@@ -314,7 +317,7 @@
 .ai-quote[data-jumpable] {
   position: relative;
 }
-/* The source button covers the quote, with scrollable math above its pointer target. */
+/* The source button covers the quote, with scrollable math and Greek hints above its pointer target. */
 .ai-quote-jump::after {
   content: "";
   position: absolute;
@@ -332,7 +335,8 @@
 .ai-quote[data-jumpable] .ai-quote-txt {
   pointer-events: none;
 }
-.ai-quote[data-jumpable] .math-inline[tabindex] {
+.ai-quote[data-jumpable] .math-inline[tabindex],
+.ai-quote[data-jumpable] .katex-html span[title] {
   pointer-events: auto;
   position: relative;
   z-index: 1;
@@ -376,28 +380,26 @@
   font-size: 1em;
   font-weight: 650;
 }
-.ai-answer p {
+.ai-answer :is(p, blockquote, ol, ul) {
   margin: 0 0 12px;
 }
 .ai-answer :is(p, blockquote):last-child {
   margin-bottom: 0;
 }
 .ai-answer blockquote {
-  margin: 0 0 12px;
   padding-left: 12px;
   border-left: 3px solid #c6c6c9;
 }
 :root[data-theme="dark"] .ai-answer blockquote {
   border-left-color: #606066;
 }
-.ai-answer ol {
-  margin: 0 0 12px;
+.ai-answer :is(ol, ul) {
   padding-left: 1.4em;
+}
+.ai-answer ol {
   list-style: decimal;
 }
 .ai-answer ul {
-  margin: 0 0 12px;
-  padding-left: 1.4em;
   list-style: disc;
 }
 .ai-answer li {
@@ -509,16 +511,21 @@
 .ai-table :is(th, td)[data-align="right"] {
   text-align: right;
 }
-.ai-answer .ai-math {
-  margin: 4px 0 14px;
+.ai-answer .ai-math,
+.ai-ref-body .math-display {
   overflow-x: auto;
   overflow-y: hidden;
+}
+.ai-answer .ai-math {
+  margin: 4px 0 14px;
   padding: 2px 0;
 }
-.ai-answer .ai-math .katex-display {
+.ai-answer .ai-math .katex-display,
+.ai-ref-body .math-display .katex-display {
   margin: 0;
 }
-.ai-answer .katex {
+.ai-answer .katex,
+.ai-ref-body .katex {
   font-size: 1.05em;
 }
 .ai-answer .ref {
@@ -527,32 +534,14 @@
 .ai-tok {
   animation: ai-tok-in 260ms ease-out both;
 }
-.ai-tok .ref {
-  animation: ai-ref-in 260ms ease-out both;
-}
 .ai-math.ai-tok {
-  animation: ai-math-in 280ms ease-out both;
+  animation: ai-fade-in 280ms ease-out both;
 }
 @keyframes ai-tok-in {
   from {
     color: transparent;
   }
 }
-@keyframes ai-ref-in {
-  from {
-    color: transparent;
-    text-decoration-color: transparent;
-  }
-}
-@keyframes ai-math-in {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
 .ai-stopped {
   margin-top: 10px;
   font-size: 13px;
@@ -582,7 +571,6 @@
 }
 .ai-steps-toggle:disabled {
   cursor: default;
-  color: var(--muted);
 }
 .ai-steps-toggle svg {
   width: 14px;
@@ -801,10 +789,7 @@
     opacity 160ms ease-out,
     transform 200ms var(--ai-ease);
 }
-.ai-ico-swap > svg + svg {
-  opacity: 0;
-  transform: scale(0.6);
-}
+.ai-ico-swap > svg + svg,
 .ai-copy.is-done .ai-ico-swap > svg:first-child {
   opacity: 0;
   transform: scale(0.6);
@@ -885,15 +870,14 @@
 .ai-draft-quote {
   padding: 8px 8px 0;
 }
+.ai-draft-quote .ai-quote {
+  background: var(--wash);
+}
 .ai-draft-quote .ai-quote,
 .ai-plate-quote .ai-quote {
   position: relative;
-  background: var(--wash);
   border-color: transparent;
   padding-right: 36px;
-}
-.ai-plate-quote .ai-quote {
-  background: var(--card);
 }
 .ai-quote .ai-x {
   position: absolute;
@@ -915,7 +899,8 @@
 .ai-row textarea {
   flex: 1;
   min-height: 24px;
-  max-height: 168px;
+  /* `--ai-vv-height`: what the keyboard leaves of the screen (`use-keyboard-inset.ts`). */
+  max-height: min(168px, calc(var(--ai-vv-height, 100dvh) * 0.3));
   padding: 6px 0;
   margin: 0;
   resize: none;
@@ -1039,7 +1024,6 @@
   flex: none;
   margin-top: 1px;
 }
-.ai-caption a,
 .ai-caption button {
   color: var(--def);
   text-decoration: none;
@@ -1049,7 +1033,6 @@
   font: inherit;
   cursor: pointer;
 }
-.ai-caption a:hover,
 .ai-caption button:hover {
   text-decoration: underline;
 }
@@ -1088,6 +1071,8 @@
 .ai-ref-card {
   position: fixed;
   z-index: 70;
+  display: flex;
+  flex-direction: column;
   width: min(430px, calc(100vw - 24px));
   cursor: pointer;
   border-radius: 10px;
@@ -1095,20 +1080,9 @@
   background: var(--card);
   color: var(--ink);
   box-shadow: 0 18px 40px -12px rgb(0 0 0 / 0.25);
-  opacity: 0;
-  transform: scale(0.98);
-  pointer-events: none;
-  transition:
-    opacity 150ms ease,
-    transform 150ms ease;
 }
 :root[data-theme="dark"] .ai-ref-card {
   box-shadow: 0 18px 40px -12px rgb(0 0 0 / 0.6);
-}
-.ai-ref-card.is-on {
-  opacity: 1;
-  transform: none;
-  pointer-events: auto;
 }
 .ai-ref-head {
   display: flex;
@@ -1127,44 +1101,27 @@
 }
 .ai-ref-body {
   position: relative;
+  min-height: 0;
   max-height: 156px;
-  overflow: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 6px 16px 12px;
   font-size: 14px;
   line-height: 21px;
   color: var(--ink);
+  mask-image: linear-gradient(to top, transparent, #000 36px);
 }
-.ai-ref-body.is-clipped::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 36px;
-  pointer-events: none;
-  background: linear-gradient(to bottom, transparent, var(--card));
-}
-.ai-ref-body p {
+.ai-ref-body :is(p, ol, ul) {
   margin: 0 0 8px;
 }
 .ai-ref-body p:last-child {
   margin-bottom: 0;
 }
-.ai-ref-body ol,
-.ai-ref-body ul {
-  margin: 0 0 8px;
+.ai-ref-body :is(ol, ul) {
   padding-left: 1.3em;
 }
 .ai-ref-body .math-display {
   margin: 6px 0;
-  overflow-x: auto;
-  overflow-y: hidden;
-}
-.ai-ref-body .math-display .katex-display {
-  margin: 0;
-}
-.ai-ref-body .katex {
-  font-size: 1.05em;
 }
 .ai-ref-body a.ref {
   color: var(--def);
@@ -1185,24 +1142,12 @@
   color: var(--def);
 }
 
-.ai-sr {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-}
-
 :where(.ai-modal) :focus-visible {
   outline: 2px solid var(--def);
   outline-offset: 2px;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ai-modal,
-  .ai-modal-card,
-  .ai-ref-card,
   .ai-steps-body,
   .ai-steps-toggle svg,
   .ai-tip,
@@ -1216,8 +1161,7 @@
   .ai-step-res,
   .ai-send svg,
   .ai-status-icon::before,
-  .ai-tok,
-  .ai-tok .ref {
+  .ai-tok {
     animation: none !important;
   }
   .ai-steps.is-run .ai-steps-sum {

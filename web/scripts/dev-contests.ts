@@ -15,6 +15,14 @@ import path from "node:path";
 import { env, exit } from "node:process";
 import { fileURLToPath } from "node:url";
 
+import {
+  isGroupAlive,
+  requireProc,
+  type Started,
+  startTicks,
+  stopStarted,
+} from "./stand-processes.ts";
+
 const WEB = fileURLToPath(new URL("../", import.meta.url));
 const BACKEND = path.resolve(WEB, "../backend");
 const STATE = path.join(WEB, ".cache", "contests-stand");
@@ -60,25 +68,37 @@ const waitFor = async (what: string, isUp: () => boolean | Promise<boolean>): Pr
   throw new Error(`${what} did not come up in ${String(WAIT_SECONDS)} s`);
 };
 
-const readPids = (): number[] =>
-  existsSync(PIDS) ? (JSON.parse(readFileSync(PIDS, "utf8")) as number[]) : [];
+/** What `pids.json` holds; a bare pid is what the previous version wrote. */
+const readStarted = (): (number | Started)[] =>
+  existsSync(PIDS) ? (JSON.parse(readFileSync(PIDS, "utf8")) as (number | Started)[]) : [];
+
+const remember = (pid: number): void => {
+  writeFileSync(PIDS, JSON.stringify([...readStarted(), { pid, startTicks: startTicks(pid) }]));
+};
 
 const stopProcesses = (): void => {
-  for (const pid of readPids()) {
-    try {
-      process.kill(-pid, "SIGTERM");
-    } catch {
-      // already gone
-    }
+  const remaining = stopStarted(readStarted(), {
+    current: startTicks,
+    hasGroup: isGroupAlive,
+    kill: (pid, signal) => {
+      process.kill(pid, signal);
+    },
+    warn: console.warn,
+  });
+  writeFileSync(PIDS, JSON.stringify(remaining));
+  if (remaining.length > 0) {
+    throw new Error(`Incomplete stop. Check the remaining processes in ${PIDS}`);
   }
-  writeFileSync(PIDS, "[]");
 };
 
 const down = (): void => {
   mkdirSync(STATE, { recursive: true });
   stopProcesses();
-  sh("docker", ["rm", "-f", CONTAINER]);
-  console.log("stand stopped");
+  const removal = sh("docker", ["rm", "-f", CONTAINER]);
+  if (!removal.isOk && !removal.out.includes("No such container")) {
+    throw new Error(`Could not remove ${CONTAINER}: ${removal.out}`);
+  }
+  console.log("stand stop requested");
 };
 
 const containerHealth = (): string =>
@@ -172,7 +192,7 @@ const startRelay = async (): Promise<number> => {
     log: "relay",
     vars: {},
   });
-  writeFileSync(PIDS, JSON.stringify([...readPids(), pid]));
+  remember(pid);
   await waitFor("the relay", async () => {
     const health = await fetch(`${API}/v1/health`);
     return health.ok;
@@ -197,7 +217,7 @@ const startSite = async (): Promise<number> => {
       VITE_TURNSTILE_SITE_KEY: TURNSTILE_SITE_KEY,
     },
   });
-  writeFileSync(PIDS, JSON.stringify([...readPids(), pid]));
+  remember(pid);
   await waitFor("the site", async () => {
     const page = await fetch(`${SITE}/`);
     return page.ok;
@@ -227,13 +247,16 @@ Stand is up (logs: ${STATE}/*.log, stop: bun run dev:contests down)
   eJudge     http://${EJUDGE_TARGET}  (container ${CONTAINER})`);
 };
 
-try {
-  if (Bun.argv[2] === "down") {
-    down();
-  } else {
-    await up();
+if (import.meta.main) {
+  try {
+    requireProc(startTicks);
+    if (Bun.argv[2] === "down") {
+      down();
+    } else {
+      await up();
+    }
+  } catch (error) {
+    console.error(error);
+    exit(1);
   }
-} catch (error) {
-  console.error(error);
-  exit(1);
 }

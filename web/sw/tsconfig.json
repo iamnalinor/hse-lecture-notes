@@ -2,7 +2,18 @@
   "extends": "../tsconfig.base.json",
   "compilerOptions": {
     "lib": ["ES2024", "WebWorker"],
+    "paths": {
+      "#web/*": ["../src/*"]
+    },
     "types": []
   },
-  "include": ["service-worker.ts", "update-check.ts", "../src/domain/offline.ts"]
+  "include": [
+    "service-worker.ts",
+    "caches.ts",
+    "downloads.ts",
+    "known.ts",
+    "update-check.ts",
+    "../src/domain/offline.ts",
+    "../tests/sw"
+  ]
 }

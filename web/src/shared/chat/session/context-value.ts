@@ -78,6 +78,7 @@ export const buildContextValue = (a: BuildCtxArgs): ChatContextValue => ({
   isOpen: a.isOpen,
   isStreaming: a.thr.isStreaming,
   isThreadFailed: a.thr.isThreadFailed,
+  threadFailure: a.thr.threadFailure,
   isThreadLoading: a.thr.isThreadLoading,
   messages: a.messages,
   newChat: () => {
@@ -101,6 +102,7 @@ export const buildContextValue = (a: BuildCtxArgs): ChatContextValue => ({
   setDraft: a.setDraft,
   stop: a.stop,
   threads: a.thr.threads,
+  earlierError: a.thr.earlierError,
   earlierStatus: a.thr.earlierStatus,
   hasEarlier: a.thr.hasEarlier,
   loadEarlier: a.thr.loadEarlier,

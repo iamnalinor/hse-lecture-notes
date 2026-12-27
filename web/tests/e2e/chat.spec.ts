@@ -17,6 +17,32 @@ const openChat = async (page: Parameters<typeof mockChat>[0]) => {
   return input;
 };
 
+test("a question sent before the entry page loads receives its answer without a retry", async ({
+  page,
+}) => {
+  const mock = await mockChat(page, { isEmptyThread: true, shouldHoldMeta: true });
+  const data = Promise.withResolvers<undefined>();
+  await page.route("**/data/curriculum.json", async (route) => {
+    await data.promise;
+    await route.fallback();
+  });
+  await page.goto("/");
+  await page.getByTitle("Чат с ИИ").click();
+  const input = page.getByRole("textbox", { name: "Сообщение в чат" });
+  await input.fill(userQuestion);
+  await input.press("Enter");
+  await mock.received;
+  await expect(page.locator("[data-page]")).toHaveCount(0);
+  data.resolve(undefined);
+  await expect(page.locator("[data-page]")).toBeVisible();
+  mock.sendMeta();
+  const answer = "Ответ после загрузки страницы.";
+  mock.complete(undefined, answer);
+  await expect(page.getByText(answer)).toBeVisible();
+  await expect(page.getByText("Отправка не подтверждена")).toHaveCount(0);
+  expect(mock.sent).toHaveLength(1);
+});
+
 test("a visit opens a new chat, and the saved conversation stays in history", async ({ page }) => {
   await mockChat(page);
   const input = await openChat(page);
@@ -967,7 +993,8 @@ for (const width of [320, 390]) {
     await expect(page.getByRole("button", { name: "К чату" })).toHaveCount(0);
     const header = page.locator("[data-site-header]");
     await page.mouse.wheel(0, 600);
-    await expect.poll(async () => (await boxOf(header)).y).toBe(0);
+    // The header may be between two pages: no box yet is a reason to ask again, not to fail.
+    await expect.poll(async () => (await header.boundingBox())?.y).toBe(0);
     const back = page.getByRole("button", { name: /^Назад:/u });
     await expect(back).toBeVisible();
     await expect(back).toContainText("лекция 1");

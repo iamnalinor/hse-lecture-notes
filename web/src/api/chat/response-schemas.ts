@@ -45,18 +45,19 @@ export const step = z.object({
 export const messageStatus = z.enum(["done", "error", "incomplete", "running", "stopped"]);
 export const suggestion = z.unknown().transform(parseChatSuggestion).default(null);
 
-const visitor = z.union([
-  z.object({ tier: z.literal("guest"), user: z.null() }),
-  z.object({ tier: TierSchema, user: UserSchema }),
-]);
-const allowance = z
-  .object({
-    browserToken: z.string().min(1),
-    allowanceToken: z.string().min(1),
-    allowanceExpiresAt: z.number(),
-    maxQuestionChars: z.number().int().positive().exactOptional(),
-  })
-  .and(visitor);
+export const accountHints = z
+  .union([
+    z.object({ tier: z.literal("guest"), user: z.null() }),
+    z.object({ tier: TierSchema, user: UserSchema }),
+  ])
+  .and(z.object({ maxQuestionChars: z.number().int().positive() }));
+
+// Ignore the guest account returned by older Workers: this request never sends a session.
+const allowance = z.object({
+  browserToken: z.string().min(1),
+  allowanceToken: z.string().min(1),
+  allowanceExpiresAt: z.number(),
+});
 
 export const parseAllowanceResponse = (data: unknown) => {
   const parsed = allowance.safeParse(data);

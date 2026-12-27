@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useMemo } from "react";
 
 import type { DocMeta } from "#web/domain/schemas.ts";
 
@@ -22,7 +22,7 @@ type Props = {
 
 /** A lecture note: contents on the side, the header, the numbered text. */
 export const NoteLayout = ({ course, docId, footer, header, html, meta }: Props) => {
-  const minutes = readingMinutes(html);
+  const minutes = useMemo(() => readingMinutes(html), [html]);
   const caption = "Содержание";
   return (
     <div className={DOC_GRID}>

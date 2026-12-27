@@ -77,19 +77,19 @@ const Words = ({ slogan }: { readonly slogan: Slogan }) =>
     </Fragment>
   ));
 
-const useIsDocumentVisible = () => {
-  const [visible, setVisible] = useState(true);
-  useEffect(() => {
-    const onChange = () => {
-      setVisible(!document.hidden);
-    };
-    document.addEventListener("visibilitychange", onChange);
-    return () => {
-      document.removeEventListener("visibilitychange", onChange);
-    };
-  }, []);
-  return visible;
+const subscribeToVisibility = (onChange: () => void): (() => void) => {
+  document.addEventListener("visibilitychange", onChange);
+  return () => {
+    document.removeEventListener("visibilitychange", onChange);
+  };
 };
+
+const useIsDocumentVisible = (): boolean =>
+  useSyncExternalStore(
+    subscribeToVisibility,
+    () => !document.hidden,
+    () => true,
+  );
 
 /**
 The slogan on screen when the home page was left. The first load of the site shows the default one; coming back
@@ -124,6 +124,32 @@ const useIsAfterFirstPaint = (): boolean =>
     () => false,
   );
 
+type NextButtonProps = {
+  readonly onClick: () => void;
+  readonly setHeld: (isHeld: boolean) => void;
+};
+
+/**
+Covers the whole slogan. Reached with the keyboard, it holds the slogan still: the reader is about to press it.
+A click focuses the button too, but not the way the keyboard does, and the slogans go on turning.
+*/
+const NextButton = ({ onClick, setHeld }: NextButtonProps) => (
+  <button
+    aria-label="Следующий слоган"
+    className="absolute inset-0 cursor-pointer"
+    onBlur={() => {
+      setHeld(false);
+    }}
+    onClick={onClick}
+    onFocus={(event) => {
+      if (event.currentTarget.matches(":focus-visible")) {
+        setHeld(true);
+      }
+    }}
+    type="button"
+  />
+);
+
 /**
 The h1 of the home page: a slogan that changes every HOLD_MS, in random order, the first one on load. On the
 site's first load the first render holds the default slogan alone and the other layers mount after that; back on
@@ -134,7 +160,10 @@ layer is exposed to assistive technology.
 */
 export const RotatingSlogan = ({ effect = "words" }: { readonly effect?: Effect }) => {
   const [state, setState] = useState<State>(() => memory.state);
-  const [paused, setPaused] = useState(false);
+  /** The two reasons to stand still are tracked apart: either may end while the other stays. */
+  const [isHovered, setIsHovered] = useState(false);
+  const [isHeld, setIsHeld] = useState(false);
+  const isStill = isHovered || isHeld;
   const isVisible = useIsDocumentVisible();
   const { current, leaving } = state;
   const isAfterFirstPaint = useIsAfterFirstPaint();
@@ -148,14 +177,14 @@ export const RotatingSlogan = ({ effect = "words" }: { readonly effect?: Effect 
   }, [effect]);
 
   useEffect(() => {
-    if (paused || !isVisible || leaving !== null) {
+    if (isStill || !isVisible || leaving !== null) {
       return;
     }
     const id = setTimeout(advance, HOLD_MS);
     return () => {
       clearTimeout(id);
     };
-  }, [advance, current, leaving, paused, isVisible]);
+  }, [advance, current, isStill, leaving, isVisible]);
 
   useEffect(() => {
     if (leaving === null) {
@@ -171,16 +200,15 @@ export const RotatingSlogan = ({ effect = "words" }: { readonly effect?: Effect 
 
   return (
     <div
-      className="mb-4 cursor-pointer select-none"
+      className="relative mb-4 select-none"
       data-effect={effect}
-      onClick={advance}
       onPointerEnter={(e) => {
         if (e.pointerType === "mouse") {
-          setPaused(true);
+          setIsHovered(true);
         }
       }}
       onPointerLeave={() => {
-        setPaused(false);
+        setIsHovered(false);
       }}
     >
       <h1 className="slogan-h1 grid items-start">
@@ -203,6 +231,7 @@ export const RotatingSlogan = ({ effect = "words" }: { readonly effect?: Effect 
           ),
         )}
       </h1>
+      <NextButton onClick={advance} setHeld={setIsHeld} />
     </div>
   );
 };

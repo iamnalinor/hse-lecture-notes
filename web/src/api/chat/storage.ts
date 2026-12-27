@@ -4,7 +4,8 @@ import type { ChatDegraded } from "#web/domain/chat/model.ts";
 
 import { TierSchema, UserSchema } from "./response-schemas.ts";
 
-const KEY_AUTH = "hse_chat_auth";
+export const KEY_AUTH = "hse_chat_auth";
+export const SESSION_EXPIRED_EVENT = "hse-chat-session-expired";
 const KEY_BROWSER = "hse_chat_browser_token";
 const KEY_SESSION = "hse_chat_session_token";
 const KEY_ALLOWANCE = "hse_chat_allowance_token";
@@ -190,8 +191,27 @@ export const replaceChatAuth = async (
     const auth = typeof next === "function" ? next(readStoredAuth()) : next;
     writeStoredAuth(auth);
     if (sessionToken !== null && auth.sessionToken === null) {
-      globalThis.window.dispatchEvent(new Event("hse-chat-session-expired"));
+      globalThis.window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
     }
+  });
+};
+
+/** An expired account does not invalidate this browser's admission to chat and the relay. */
+export const expireSession = async (expected: string, beforeExpiry?: () => void): Promise<void> => {
+  await withChatLock("auth-update", () => {
+    const current = readStoredAuth();
+    if (current.sessionToken !== expected) {
+      return;
+    }
+    beforeExpiry?.();
+    writeStoredAuth({
+      ...current,
+      sessionToken: null,
+      user: null,
+      tier: "guest",
+      maxQuestionChars: undefined,
+    });
+    globalThis.window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
   });
 };
 
@@ -272,10 +292,10 @@ export const subscribeAuthStorage = (onChange: () => void): (() => void) => {
   };
   globalThis.window.addEventListener("storage", listener);
   globalThis.window.addEventListener(LOGIN_EVENT, onChange);
-  globalThis.window.addEventListener("hse-chat-session-expired", onChange);
+  globalThis.window.addEventListener(SESSION_EXPIRED_EVENT, onChange);
   return () => {
     globalThis.window.removeEventListener("storage", listener);
     globalThis.window.removeEventListener(LOGIN_EVENT, onChange);
-    globalThis.window.removeEventListener("hse-chat-session-expired", onChange);
+    globalThis.window.removeEventListener(SESSION_EXPIRED_EVENT, onChange);
   };
 };

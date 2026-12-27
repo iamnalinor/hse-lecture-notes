@@ -1,10 +1,8 @@
-import { resolveQuestionLimit } from "#web/domain/chat/model.ts";
-
 import { awaitWithSignal } from "./abort.ts";
 import {
   type AllowanceRateLimit,
+  type BrowserAccess,
   canReusePendingAllowance,
-  type ChatAccess,
   createDefaultRateLimit,
   createOriginRateLimit,
   maybeScheduleBackgroundAllowance,
@@ -22,8 +20,8 @@ import {
 } from "./widgets.ts";
 
 export {
+  type BrowserAccess,
   BrowserVerificationError,
-  type ChatAccess,
   describeAllowanceError,
 } from "./allowance-rate-limit.ts";
 
@@ -31,7 +29,7 @@ type AllowanceScope = {
   readonly apiOrigin?: string;
   readonly rateLimit: AllowanceRateLimit;
   readonly state: {
-    cachedAccess: ChatAccess | null;
+    cachedAccess: BrowserAccess | null;
     lastProactiveToken?: string;
     relayRetryAt?: number;
     pending: null | PendingAllowance;
@@ -61,7 +59,7 @@ const allowanceScope = (apiOrigin?: string): AllowanceScope => {
   return scope;
 };
 
-const readScopedCachedAccess = (scope: AllowanceScope): ChatAccess | null => {
+const readScopedCachedAccess = (scope: AllowanceScope): BrowserAccess | null => {
   if (scope.apiOrigin === undefined) {
     return readCachedAccess();
   }
@@ -103,15 +101,19 @@ const postAllowance = async (context: AccessContext) => {
     {
       body: JSON.stringify({
         browserToken: browserToken ?? undefined,
+        browserOnly: true,
         fingerprint,
-        sessionToken: context.sessionToken ?? undefined,
         turnstileToken: token,
       }),
       headers: { "Content-Type": "application/json" },
       method: "POST",
       signal: context.signal,
     },
-    { credentials: "include", ...(apiOrigin !== undefined && { apiOrigin }) },
+    {
+      shouldSendSession: false,
+      credentials: "include",
+      ...(apiOrigin !== undefined && { apiOrigin }),
+    },
   );
   context.signal.throwIfAborted();
   assertAccessSession(context);
@@ -136,7 +138,7 @@ const requestScopedAllowance = async (context: AccessContext) => {
   return access;
 };
 
-const refreshAllowance = async (context: AccessContext): Promise<ChatAccess> =>
+const refreshAllowance = async (context: AccessContext): Promise<BrowserAccess> =>
   await withChatLock(
     context.scope.apiOrigin === undefined
       ? "browser-token-init"
@@ -158,28 +160,20 @@ const refreshAllowance = async (context: AccessContext): Promise<ChatAccess> =>
         state.cachedAccess = data;
         return data;
       }
-      const maxQuestionChars = resolveQuestionLimit(
-        data.maxQuestionChars,
-        readStoredAuth().maxQuestionChars,
-      );
-      await replaceChatAuth(context.sessionToken, {
-        sessionToken: data.user === null ? null : context.sessionToken,
-        browserToken: data.browserToken,
-        tier: data.tier,
-        user: data.user,
-        allowanceToken: data.allowanceToken,
-        maxQuestionChars,
-        allowanceExpiresAt: data.allowanceExpiresAt,
-      });
+      await replaceChatAuth(context.sessionToken, (current) => ({
+        ...current,
+        ...data,
+        maxQuestionChars: undefined,
+      }));
       assertSameSession(context.sessionToken);
-      return { ...data, maxQuestionChars };
+      return data;
     },
     context.signal,
   );
 
 type PendingAllowance = {
   readonly controller: AbortController;
-  readonly promise: Promise<ChatAccess>;
+  readonly promise: Promise<BrowserAccess>;
   readonly sessionToken: null | string;
   readonly refreshFor: string | undefined;
   readonly isProactive: boolean;
@@ -211,7 +205,7 @@ const startAllowance = (context: Omit<AccessContext, "signal">): PendingAllowanc
 const finishAllowance = async (
   context: AccessContext,
   cleanup: () => void,
-): Promise<ChatAccess> => {
+): Promise<BrowserAccess> => {
   try {
     return await awaitWithSignal(refreshAllowance(context), context.signal);
   } finally {
@@ -259,7 +253,7 @@ const releaseAllowance = (scope: AllowanceScope, shared: PendingAllowance): void
 };
 
 /** Coalesces callers in this tab, then checks the cache again under the cross-tab lock. */
-export const ensureChatAllowance = async (
+export const ensureBrowserAllowance = async (
   hooks: TurnstileHooks,
   options: {
     readonly apiOrigin?: string;
@@ -267,7 +261,7 @@ export const ensureChatAllowance = async (
     readonly onChecking?: () => void;
     readonly refreshFor?: string;
   } = {},
-): Promise<ChatAccess> => {
+): Promise<BrowserAccess> => {
   options.signal?.throwIfAborted();
   const scope = allowanceScope(options.apiOrigin);
   const cached = readScopedCachedAccess(scope);

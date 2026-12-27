@@ -342,7 +342,7 @@ $$(a, c) \in Q \circ P \iff \exists b\, (aPb \wedge bQc).$$ {#eq:lec16:compositi
 :::
 
 ::: {.remark #rem:lec16:exists-out}
-В доказательствах тождеств для композиции постоянно нужны два закона логики. Первый: одинаковые кванторы можно переставлять, $\exists b\, \exists c\, \varphi \equiv \exists c\, \exists b\, \varphi$ (раздел [-@sec:lec02:order]).
+В доказательствах тождеств для композиции постоянно нужны два закона логики. Первый: соседние одинаковые кванторы можно переставлять, $\exists b\, \exists c\, \varphi \equiv \exists c\, \exists b\, \varphi$ (раздел [-@sec:lec02:order]).
 
 Второй: если переменная $b$ не входит свободно в $\psi$, то
 $$\exists b\, \varphi \wedge \psi \equiv \exists b\, (\varphi \wedge \psi).$$

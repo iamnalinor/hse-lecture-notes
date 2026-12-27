@@ -1,11 +1,9 @@
 import io
 import json
-import sqlite3
 import subprocess
 import sys
 import time
 import urllib.error
-import urllib.request
 from email.message import Message
 from pathlib import Path
 from typing import Any
@@ -14,6 +12,8 @@ import pytest
 
 import export_search_index as esi
 from search_index import cloudflare, corpus, stemmer
+
+from .fake_cloudflare import FakeBackend
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -33,13 +33,21 @@ def test_python_ts_stemmer_parity() -> None:
         "непрерывность",
         "определением",
     ]
-    py_stems = [stemmer.stem_russian_word(w) for w in words]
+    texts = [
+        "Ёмкость и ёлка",
+        "по-прежнему, НОД(a, b)",
+        "из-за n-й степени",
+        "O(n log n) для C++17",
+        "2026/27 ёж-Ёж",
+    ]
+    py_stems = [[stemmer.stem_russian_word(w) for w in words], [stemmer.tokenize_and_stem(t) for t in texts]]
 
     # Invoke backend/src/stemmer.ts via bun to guarantee 100% parity
     js_code = (
-        "import { stemRussianWord } from './backend/src/stemmer.ts';\n"
+        "import { stemRussianWord, tokenizeAndStem } from './backend/src/stemmer.ts';\n"
         f"const words = {words!r};\n"
-        "console.log(JSON.stringify(words.map(stemRussianWord)));\n"
+        f"const texts = {texts!r};\n"
+        "console.log(JSON.stringify([words.map(stemRussianWord), texts.map((t) => tokenizeAndStem(t))]));\n"
     )
     proc = subprocess.run(
         ["bun", "-e", js_code],
@@ -90,8 +98,8 @@ title: Простые числа
     assert ("thm:lec07:fta", "lem:lec07:euclid") in refs
 
 
-def test_collect_corpus_respects_vectorize_free_budget() -> None:
-    docs, blocks, refs = corpus.collect_corpus(ROOT / "content")
+def test_collect_corpus_respects_vectorize_free_budget(real_corpus: corpus.Corpus) -> None:
+    docs, blocks, refs = real_corpus
     assert len(docs) > 20
     assert len(blocks) > 500
     assert len(refs) > 50
@@ -187,55 +195,13 @@ def test_blocks_covered_elsewhere_stay_full_text_only(tmp_path: Path) -> None:
     assert all(b.vectorize_eligible == b.vectorize_candidate for b in blocks)
 
 
-class FakeBackend:
-    """In-memory D1 (SQLite with the real migrations) and Vectorize for sync tests."""
-
-    def __init__(self, fail_first_fts_insert: bool = False) -> None:
-        self.db = sqlite3.connect(":memory:")
-        self.db.row_factory = sqlite3.Row
-        for name in sorted((ROOT / "backend/migrations").glob("*.sql")):
-            self.db.executescript(name.read_text())
-        self.fail_fts = fail_first_fts_insert
-        self.vectors: set[str] = set()
-        self.sql: list[str] = []
-
-    def d1_query(self, sql: str, params: list[Any] | None = None) -> list[dict[str, Any]]:
-        self.sql.append(" ".join(sql.split()))
-        if self.fail_fts and "INSERT INTO course_blocks_fts" in sql:
-            self.fail_fts = False
-            raise RuntimeError("FTS unavailable")
-        return [dict(r) for r in self.db.execute(sql, params or [])]
-
-    def embed_texts(self, texts: list[str]) -> list[list[float]]:
-        return [[0.1] for _ in texts]
-
-    def vector_ids(self) -> set[str]:
-        return set(self.vectors)
-
-    def wait_for_mutation(self, pending: dict[str, Any]) -> None:
-        assert pending["mutation_id"] == "change"
-
-    def vectorize_upsert(self, vectors: list[dict[str, Any]]) -> str:
-        assert all(
-            set(v["metadata"]) == {"course", "doc_kind", "block_kind", "content_hash"} for v in vectors
-        )
-        self.vectors.update(v["id"] for v in vectors)
-        return "change"
-
-    def vectorize_delete(self, ids: list[str]) -> str:
-        self.vectors.difference_update(ids)
-        return "change"
-
-
-def test_sync_recovers_fts_and_vector_deletions(tmp_path: Path) -> None:
+def test_sync_recovers_unconfirmed_vectors_and_deletions(tmp_path: Path) -> None:
     course = tmp_path / "notes/algebra"
     course.mkdir(parents=True)
     path = course / "lecture.md"
     path.write_text("::: {.lemma #lem:x}\nСвойство.\n:::\n")
     docs, blocks, refs = corpus.collect_corpus(tmp_path)
-    cf = FakeBackend(fail_first_fts_insert=True)
-    with pytest.raises(RuntimeError, match="FTS unavailable"):
-        cloudflare.sync_to_cloudflare(cf, docs, blocks, refs)
+    cf = FakeBackend()
     confirm = cf.wait_for_mutation
 
     def timeout(pending: dict[str, Any]) -> None:
@@ -358,9 +324,19 @@ def test_vectorize_confirmation_checks_actual_hashes_and_deletions(monkeypatch):
 
     monkeypatch.setattr(cf, "_req", request)
     monkeypatch.setattr(time, "sleep", lambda _: None)
-    good = [{"id": "b", "metadata": {"content_hash": "2"}}, {"id": "a", "metadata": {"content_hash": "1"}}]
+    good = [
+        {"id": key, "metadata": {"content_hash": digest, "vector_format": cloudflare.VECTOR_FORMAT}}
+        for key, digest in [("b", "2"), ("a", "1")]
+    ]
     rows.extend([good[:1], [{"id": "a"}, good[0]], good])
-    cf.wait_for_mutation({"action": "upsert", "mutation_id": "upsert", "blocks": [["a", "1"], ["b", "2"]]})
+    cf.wait_for_mutation(
+        {
+            "action": "upsert",
+            "mutation_id": "upsert",
+            "vector_format": cloudflare.VECTOR_FORMAT,
+            "blocks": [["a", "1"], ["b", "2"]],
+        }
+    )
     assert not rows
     rows.extend([good[:1], []])
     cf.wait_for_mutation(
@@ -377,7 +353,7 @@ def test_ambiguous_post_failure_is_not_replayed(monkeypatch):
         writes.append(req.data)
         raise urllib.error.HTTPError(req.full_url, 503, "ambiguous", Message(), io.BytesIO(b""))
 
-    monkeypatch.setattr(urllib.request, "urlopen", ambiguous_response)
+    monkeypatch.setattr(cloudflare._OPENER, "open", ambiguous_response)
     with pytest.raises(RuntimeError, match="HTTP 503"):
         client.d1_query("INSERT INTO course_blocks_fts (id) VALUES (?)", ["applied"])
     assert len(writes) == 1
@@ -428,20 +404,31 @@ def test_vectorize_confirmation_reads_at_most_twenty_ids_per_request(monkeypatch
     """Vectorize get_by_ids rejects more than 20 ids (error 40007, 2026-11-25)."""
     cf = cloudflare.CloudflareClient("account", "token", "db", "index")
     blocks = [[f"b{i}", str(i)] for i in range(25)]
-    sizes = []
+    requested = []
 
     def request(method, path, body: Any = None):
         if path.endswith("/info"):
             return {"result": {"processedUpToMutation": "unrelated"}}
         assert path.endswith("/get_by_ids")
-        sizes.append(len(body["ids"]))
+        requested.append(body["ids"])
         assert len(body["ids"]) <= 20
-        return {"result": [{"id": i, "metadata": {"content_hash": dict(blocks)[i]}} for i in body["ids"]]}
+        return {
+            "result": [
+                {
+                    "id": i,
+                    "metadata": {"content_hash": dict(blocks)[i], "vector_format": cloudflare.VECTOR_FORMAT},
+                }
+                for i in body["ids"]
+            ]
+        }
 
     monkeypatch.setattr(cf, "_req", request)
     monkeypatch.setattr(time, "sleep", lambda _: None)
-    cf.wait_for_mutation({"action": "upsert", "mutation_id": "m", "blocks": blocks})
-    assert sizes == [20, 5]
+    cf.wait_for_mutation(
+        {"action": "upsert", "mutation_id": "m", "vector_format": cloudflare.VECTOR_FORMAT, "blocks": blocks}
+    )
+    assert len(requested) == 2
+    assert sorted(i for ids in requested for i in ids) == sorted(dict(blocks))
 
 
 def test_vectorize_confirmation_backs_off_to_spare_the_api_rate_limit(monkeypatch):
@@ -474,16 +461,16 @@ def test_rate_limited_post_is_retried_after_waiting(monkeypatch):
             raise urllib.error.HTTPError(
                 req.full_url, 429, "slow down", Message(), io.BytesIO(b'{"errors":[{"code":971}]}')
             )
-        return io.BytesIO(b'{"success": true, "result": [{"results": [{"n": 1}]}]}')
+        return io.BytesIO(b'{"success": true, "result": [{"success": true, "results": [{"n": 1}]}]}')
 
-    monkeypatch.setattr(urllib.request, "urlopen", rate_limited_then_ok)
+    monkeypatch.setattr(cloudflare._OPENER, "open", rate_limited_then_ok)
     monkeypatch.setattr(time, "sleep", sleeps.append)
     assert client.d1_query("SELECT 1 AS n") == [{"n": 1}]
     assert len(calls) == 3 and all(s >= 15 for s in sleeps)
 
 
-def test_syllabi_are_found_by_words_and_take_no_vectors() -> None:
-    docs, blocks, _ = corpus.collect_corpus(ROOT / "content")
+def test_syllabi_are_found_by_words_and_take_no_vectors(real_corpus: corpus.Corpus) -> None:
+    docs, blocks, _ = real_corpus
     calculus = next(d for d in docs if d.course == "programs" and d.doc_id == "calculus")
     assert calculus.doc_kind == "program"
     syllabi = [b for b in blocks if b.course == "programs"]

@@ -11,14 +11,16 @@ Usage:
   bun run scripts/admin.ts set-grade-sources <path-to-sources.json> [--remote]
   bun run scripts/admin.ts status [--remote]
 */
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 
 import type { ServicePolicy } from "../src/types";
 
 import initialPolicy from "../policy.json";
 import { isNonEmpty } from "../src/text";
 import { gradeSourcesSql, parseGradeSources } from "./admin-grades";
-import { validatePolicy, validatePolicyPatch, withoutRetiredFields } from "./admin-policy";
+import { applyPolicyPatch, validatePolicy, validatePolicyPatch } from "./admin-policy";
 import { assignmentSql, parseTelegramIds, rosterSql } from "./admin-tiers";
 
 const DB_NAME = "hse-lecture-notes";
@@ -27,59 +29,51 @@ function sqlString(value: string): string {
   return `'${value.replaceAll("'", "''")}'`;
 }
 
-function runD1(args: string[], isRemote: boolean): void {
-  const target = isRemote ? "--remote" : "--local";
+/** Runs `wrangler d1`. Arguments are visible to every process of the machine, so private values never go there. */
+function wranglerD1(args: string[], isRemote: boolean, stdout: "inherit" | "pipe"): string {
   // eslint-disable-next-line sonarjs/no-os-command-from-path -- the admin runs the repository's own wrangler
-  const proc = spawnSync("bunx", ["wrangler", "d1", ...args, target], {
+  const proc = spawnSync("bunx", ["wrangler", "d1", ...args, isRemote ? "--remote" : "--local"], {
     cwd: new URL("..", import.meta.url).pathname,
-    stdio: "inherit",
+    encoding: "utf8",
+    stdio: ["inherit", stdout, "inherit"],
   });
   if (proc.error !== undefined) {
     throw proc.error;
   }
   if (proc.status !== 0) {
-    process.exit(proc.status ?? 1);
+    throw new Error(`Wrangler exited with code ${proc.status}`);
+  }
+  return stdout === "pipe" ? proc.stdout : "";
+}
+
+/** Executes SQL with private values from a file only its owner can read. Wrangler shows no rows of a file. */
+function writeD1(sql: string, isRemote: boolean): void {
+  const directory = mkdtempSync(path.join(tmpdir(), "hse-admin-"));
+  try {
+    const file = path.join(directory, "statement.sql");
+    writeFileSync(file, sql, { mode: 0o600 });
+    wranglerD1(["execute", DB_NAME, "--yes", "--file", file], isRemote, "inherit");
+  } finally {
+    rmSync(directory, { force: true, recursive: true });
   }
 }
 
-function runD1Sql(sql: string, isRemote: boolean): void {
-  runD1(["execute", DB_NAME, "--command", sql], isRemote);
+function readPolicy(isRemote: boolean): null | string {
+  const sql = "SELECT value_json FROM service_config WHERE key = 'policy'";
+  const output = wranglerD1(["execute", DB_NAME, "--json", "--command", sql], isRemote, "pipe");
+  const [first] = JSON.parse(output) as [{ results: { value_json: string }[] }];
+  return first.results[0]?.value_json ?? null;
 }
 
 function initializeDatabase(isRemote: boolean): void {
-  runD1(["migrations", "apply", DB_NAME], isRemote);
-  runD1Sql(
+  validatePolicy(initialPolicy);
+  wranglerD1(["migrations", "apply", DB_NAME], isRemote, "inherit");
+  writeD1(
     `INSERT INTO service_config (key, value_json, updated_at)
 VALUES ('policy', ${sqlString(JSON.stringify(initialPolicy satisfies ServicePolicy))}, ${Date.now()})
-ON CONFLICT(key) DO NOTHING`,
+ON CONFLICT(key) DO NOTHING;`,
     isRemote,
   );
-}
-
-function queryD1(sql: string, isRemote: boolean): Record<string, null | string>[] {
-  const result = spawnSync(
-    // eslint-disable-next-line sonarjs/no-os-command-from-path -- the admin runs the repository's own wrangler
-    "bunx",
-    [
-      "wrangler",
-      "d1",
-      "execute",
-      DB_NAME,
-      isRemote ? "--remote" : "--local",
-      "--json",
-      "--command",
-      sql,
-    ],
-    { cwd: new URL("..", import.meta.url).pathname, encoding: "utf8" },
-  );
-  if (result.error !== undefined) {
-    throw result.error;
-  }
-  if (result.status !== 0) {
-    throw new Error(isNonEmpty(result.stderr) ? result.stderr : "Wrangler D1 query failed");
-  }
-  const [first] = JSON.parse(result.stdout) as [{ results: Record<string, null | string>[] }];
-  return first.results;
 }
 
 function getFlag(args: string[], name: string): string | undefined {
@@ -124,26 +118,19 @@ function main(): void {
     }
     const raw = JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown>;
     validatePolicyPatch(raw);
-    const patch = sqlString(JSON.stringify(raw));
-    const candidate = queryD1(
-      `SELECT value_json AS previous,
-      json_patch(COALESCE(value_json, ${sqlString(JSON.stringify(initialPolicy))}), ${patch}) AS merged
-      FROM (SELECT (SELECT value_json FROM service_config WHERE key = 'policy') AS value_json)`,
+    const previous = readPolicy(isRemote);
+    const current: unknown = previous === null ? initialPolicy : JSON.parse(previous);
+    const merged = applyPolicyPatch(current, raw);
+    const next = JSON.stringify(merged);
+    writeD1(
+      previous === null
+        ? `INSERT INTO service_config(key, value_json, updated_at) VALUES ('policy', ${sqlString(next)}, ${now})
+          ON CONFLICT DO NOTHING;`
+        : `UPDATE service_config SET value_json = ${sqlString(next)}, updated_at = ${now}
+          WHERE key = 'policy' AND value_json = ${sqlString(previous)};`,
       isRemote,
-    )[0];
-    if (!isNonEmpty(candidate?.merged)) {
-      throw new Error("Unable to read current policy");
-    }
-    const merged = withoutRetiredFields(JSON.parse(candidate.merged) as ServicePolicy);
-    validatePolicy(merged);
-    const value = sqlString(JSON.stringify(merged));
-    const sql =
-      candidate.previous === null || candidate.previous === undefined
-        ? `INSERT INTO service_config(key, value_json, updated_at) VALUES ('policy', ${value}, ${now})
-          ON CONFLICT DO NOTHING RETURNING key`
-        : `UPDATE service_config SET value_json = ${value}, updated_at = ${now}
-          WHERE key = 'policy' AND value_json = ${sqlString(candidate.previous)} RETURNING key`;
-    if (queryD1(sql, isRemote).length === 0) {
+    );
+    if (readPolicy(isRemote) !== next) {
       throw new Error("Policy changed concurrently. Run set-policy again.");
     }
     console.log("Policy updated successfully.");
@@ -157,7 +144,7 @@ function main(): void {
       process.exit(1);
     }
     const ids = parseTelegramIds(readFileSync(file, "utf8"));
-    runD1Sql(rosterSql(ids, now), isRemote);
+    writeD1(rosterSql(ids, now), isRemote);
     console.log(`Synced ${ids.length} student roster entries; manual tiers preserved.`);
     return;
   }
@@ -168,7 +155,7 @@ function main(): void {
         "Usage: set-tier <telegram-id> <default|student|extended> [--note <note>] [--remote]",
       );
     }
-    runD1Sql(assignmentSql(args[1], args[2], now, getFlag(args, "--note")), isRemote);
+    writeD1(assignmentSql(args[1], args[2], now, getFlag(args, "--note")), isRemote);
     console.log("Account tier updated.");
     return;
   }
@@ -180,7 +167,7 @@ function main(): void {
       process.exit(1);
     }
     const sources = parseGradeSources(readFileSync(file, "utf8"));
-    runD1Sql(gradeSourcesSql(sources), isRemote);
+    writeD1(gradeSourcesSql(sources), isRemote);
     console.log(`Saved ${sources.length} grade sources.`);
     return;
   }
@@ -190,7 +177,7 @@ function main(): void {
 SELECT global_reserved_micros, guest_reserved_micros FROM budget_reserves WHERE id = 1;
 SELECT key, updated_at FROM service_config;
 SELECT id, checked_at, succeeded_at, error FROM grade_sources;`;
-    runD1Sql(sql, isRemote);
+    wranglerD1(["execute", DB_NAME, "--command", sql], isRemote, "inherit");
     return;
   }
 

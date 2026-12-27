@@ -1,0 +1,10 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["slug", "anchor"],
+  "properties": {
+    "slug": {"type": "string", "pattern": "^[a-z_]+$"},
+    "anchor": {"type": "string", "pattern": "^p_[0-9]+$"}
+  }
+}

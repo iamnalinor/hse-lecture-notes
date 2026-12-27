@@ -1,8 +1,10 @@
+import hashlib
 import json
 from pathlib import Path
 
 import pytest
 
+from notes_build.legal import legal_asset_problems
 from tests.support import build, lint
 
 MANIFEST = """\
@@ -24,13 +26,52 @@ def put_legal(demo: Path, manifest: str = MANIFEST) -> None:
     legal.mkdir()
     (legal / "manifest.yaml").write_text(manifest, encoding="utf-8")
     (legal / "rules.md").write_text("---\ntitle: Правила\n---\n\nТекст.\n", encoding="utf-8")
-    (legal / "lock.json").write_text(json.dumps({"documents": {"rules": {}}}), encoding="utf-8")
+    record = {
+        "url": "https://www.hse.ru/docs/1.html",
+        "official_title": "Правила",
+        "download_url": "https://www.hse.ru/data/rules.docx",
+        "docx_sha256": "a" * 64,
+        "generator_sha256": "b" * 64,
+        "markdown_sha256": hashlib.sha256((legal / "rules.md").read_bytes()).hexdigest(),
+        "included_appendices_sha256": {"1": "c" * 64},
+        "adopted_date": "2026-09-01",
+        "effective_date": "2026-09-01",
+        "last_amendment_date": None,
+        "status": "active",
+        "scope_note": "",
+        "amendments": [],
+        "external_appendices": [],
+    }
+    (legal / "lock.json").write_text(json.dumps({"documents": {"rules": record}}), encoding="utf-8")
+
+
+def test_an_image_is_checked_by_whatever_name_it_is_called(tmp_path: Path):
+    assets = tmp_path / "assets" / "doc"
+    assets.mkdir(parents=True)
+    data = b"the image"
+    stored = f"{hashlib.sha1(data).hexdigest()[:12]}.png"
+    (assets / stored).write_bytes(data)
+    assert legal_asset_problems(tmp_path, "doc", f"![a](fig/{stored})") == []
+    (assets / stored).unlink()
+    assert legal_asset_problems(tmp_path, "doc", "![a](fig/missing.png)") == [
+        "missing image assets/doc/missing.png"
+    ]
 
 
 def test_lint_accepts_valid_manifest(demo: Path):
     put_legal(demo)
     res = lint(demo)
+    assert res.returncode == 0, res.stdout
     assert "legal/" not in res.stdout, res.stdout
+
+
+def test_lint_of_the_lock_file_compares_it_with_the_documents(demo: Path):
+    put_legal(demo)
+    lock = demo / "legal" / "lock.json"
+    lock.write_text('{"documents": {}}', encoding="utf-8")
+    res = lint(demo, str(lock))
+    assert res.returncode == 1
+    assert "missing lock entry for 'rules'" in res.stdout, res.stdout
 
 
 @pytest.mark.parametrize(

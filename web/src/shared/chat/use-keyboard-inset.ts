@@ -1,5 +1,7 @@
 import { useEffect } from "react";
 
+import { useIsMatching } from "#web/shared/ui/use-is-matching.ts";
+
 const PHONE_QUERY = "(max-width: 720px)";
 const TOP_VAR = "--ai-vv-top";
 const HEIGHT_VAR = "--ai-vv-height";
@@ -12,9 +14,10 @@ composer at its bottom rises with the keyboard. The message list keeps its dista
 so the latest message stays where it was.
 */
 export const useKeyboardInset = (isOpen: boolean): void => {
+  const isPhone = useIsMatching(PHONE_QUERY);
   useEffect(() => {
     const viewport = globalThis.visualViewport;
-    if (!isOpen || viewport === null || !globalThis.window.matchMedia(PHONE_QUERY).matches) {
+    if (!isOpen || !isPhone || viewport === null) {
       return;
     }
     const root = document.documentElement;
@@ -39,5 +42,5 @@ export const useKeyboardInset = (isOpen: boolean): void => {
       root.style.removeProperty(TOP_VAR);
       root.style.removeProperty(HEIGHT_VAR);
     };
-  }, [isOpen]);
+  }, [isOpen, isPhone]);
 };

@@ -1,5 +1,5 @@
 import type { ChatStreamCallbacks } from "#web/api/chat/stream.ts";
-import type { ChatStep } from "#web/domain/chat/model.ts";
+import type { ChatDegraded, ChatStep } from "#web/domain/chat/model.ts";
 
 import type { SendArgs, StreamStateSetters } from "./types.ts";
 
@@ -136,16 +136,24 @@ const markUnconfirmed = ({ setters, args, clientRequestId }: CallbackDeps): void
   );
 };
 
+/** The warning about spent quota is decided when a run is admitted, and both its frames carry that answer. */
+const isSameDegraded = (a: ChatDegraded | undefined, b: ChatDegraded): boolean =>
+  a?.active === b.active && (a.restoresAt ?? null) === (b.restoresAt ?? null);
+
 const finishTurn = (
   setters: StreamStateSetters,
   payload: Parameters<ChatStreamCallbacks["onDone"]>[0],
+  admitted: ChatDegraded | undefined,
 ): void => {
   setters.setIsStreaming(payload.replayed === true);
   if (payload.replayed === true) {
     setters.setPollRunId(payload.runId);
     return;
   }
-  setters.setDegraded(payload.degraded);
+  // A repeat of the admission's answer may be older than what another tab has learned meanwhile.
+  if (!isSameDegraded(admitted, payload.degraded)) {
+    setters.setDegraded(payload.degraded);
+  }
   if (payload.block !== null) {
     setters.setBlock(payload.block);
   }
@@ -161,9 +169,18 @@ const finishTurn = (
   );
 };
 
+const admittedThread = (payload: Parameters<ChatStreamCallbacks["onMeta"]>[0]) => ({
+  id: payload.threadId,
+  contextLimited: payload.contextLimited === true,
+  title: payload.threadTitle,
+  generatedTitle: payload.generatedTitle ?? null,
+  updatedAt: Date.now(),
+});
+
 const createStreamCallbacks = (deps: CallbackDeps): ChatStreamCallbacks => {
   const { args, clearActive, setters } = deps;
   let runId: null | string = null;
+  let admitted: ChatDegraded | undefined;
 
   const onStopError = (errorMessage: null | string): void => {
     setters.setMessages((prev) => patchLastAssistant(prev, (m) => ({ ...m, errorMessage })));
@@ -191,7 +208,7 @@ const createStreamCallbacks = (deps: CallbackDeps): ChatStreamCallbacks => {
     },
     onDone: (payload) => {
       clearActive();
-      finishTurn(setters, payload);
+      finishTurn(setters, payload, admitted);
     },
     onError: (payload) => {
       clearActive();
@@ -214,6 +231,7 @@ const createStreamCallbacks = (deps: CallbackDeps): ChatStreamCallbacks => {
       setters.dropQuestion(deps.clientRequestId);
       setters.setActiveThreadId(payload.threadId);
       if (payload.replayed !== true) {
+        admitted = payload.degraded;
         setters.setDegraded(payload.degraded);
       }
       const retryId = args.retryMessage?.id;
@@ -228,13 +246,7 @@ const createStreamCallbacks = (deps: CallbackDeps): ChatStreamCallbacks => {
         }),
       );
       setters.setThreads((prev) => [
-        {
-          id: payload.threadId,
-          contextLimited: payload.contextLimited === true,
-          title: payload.threadTitle,
-          generatedTitle: payload.generatedTitle ?? null,
-          updatedAt: Date.now(),
-        },
+        admittedThread(payload),
         ...prev.filter((t) => t.id !== payload.threadId),
       ]);
     },

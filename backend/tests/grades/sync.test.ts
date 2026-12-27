@@ -261,7 +261,9 @@ test("homework is as fresh as the page it was read from", async () => {
   expect(await answer()).toHaveProperty("courses.1.updatedAt", made);
   // A newer page is not in the marks yet.
   snapshot(start + HOUR);
-  expect(await answer()).toHaveProperty("courses.1.updatedAt", start);
+  expect(await answer()).toHaveProperty("courses.1.updatedAt", made);
+  await sync(2, () => csv("Примеров Афанасий,9,,"));
+  expect(await answer()).toHaveProperty("courses.1.updatedAt", start + HOUR);
 });
 
 test("marks of other people are never given", async () => {
@@ -414,6 +416,13 @@ test("homework of a form is found by the short name, unless two people of the gr
   await sync(1 / 12, answer);
   expect(await seminars("Примеров Афанасий Борисович")).toMatchObject({ high: 10, low: 6 });
   expect(await seminars("Примеров Афанасий")).toMatchObject({ high: 10, low: 6 });
+  // The course is as fresh as the oldest sheet its marks come from.
+  shim.sqlite.run("UPDATE grade_sources SET succeeded_at = ? WHERE id = 's0'", [start + HOUR]);
+  shim.sqlite.run("UPDATE grade_sources SET succeeded_at = ? WHERE id = 's1'", [start - HOUR]);
+  expect((await ask("Примеров Афанасий", "261")).body).toHaveProperty(
+    "courses.0.updatedAt",
+    start - HOUR,
+  );
   expect(await seminars("Тестова Вера")).toMatchObject({ high: 6, low: 6 });
   // The answer may be of either of them, so nobody gets it.
   expect(await seminars("Общая Анна А")).toMatchObject({ high: 8, low: 8 });
@@ -430,6 +439,12 @@ test("a changed source loses its marks at once, an unchanged one keeps them", as
   shim.sqlite.run(gradeSourcesSql(sources));
   const marked = () => shim.sqlite.query("SELECT source_id FROM grade_marks").values();
   expect(marked()).toEqual([["intro-se-261"]]);
+  const checked = shim.sqlite.query("SELECT id, checked_at FROM grade_sources ORDER BY id");
+  expect(checked.values()).toEqual([
+    ["aiya-homework", start],
+    ["intro-se-261", start],
+    ["intro-se-262", 0],
+  ]);
   shim.sqlite.run(gradeSourcesSql(parseGradeSources("[]")));
   expect(marked()).toEqual([]);
 });
@@ -510,3 +525,39 @@ test("the list of sources is checked before it becomes SQL", () => {
   expect(parse({ group: undefined, kind: "algebra_homework_11" })).toThrow("#1");
   expect(() => parseGradeSources(JSON.stringify([source("261"), source("261")]))).toThrow("repeat");
 });
+
+test("a group column with no recognized group preserves the last good marks", async () => {
+  const { ask, shim, sync } = fixture([]);
+  load(shim, [{ gid: 0, id: "s0", kind: "discrete_totals", spreadsheetId }]);
+  await sync(0, discreteSheets);
+  const before = await ask("Примеров Афанасий", "261");
+  expect(before.status).toBe(200);
+  await sync(1, () =>
+    sheet([
+      'Группа,Студент,КР1,КР2,ДЗ2,"Студент\nСДАЕТ экзамен",ИК2',
+      ",Примеров Афанасий,1,1,1,0,",
+    ]),
+  );
+  expect((await ask("Примеров Афанасий", "261")).body).toEqual(before.body);
+  expect(
+    shim.sqlite.query("SELECT succeeded_at,error FROM grade_sources WHERE id='s0'").get(),
+  ).toEqual({ succeeded_at: start, error: "no recognized groups" });
+});
+
+test.each(["2611", "262"])(
+  "a pinned-group sheet rejects rows with another group (%s) and keeps the last good marks",
+  async (wrongGroup) => {
+    const { ask, shim, sync } = fixture(["261"]);
+    await sync(0, () => sheet([`Группа,${headings}`, `261,Примеров Афанасий,9,,`]));
+    const before = await ask("Примеров Афанасий", "261");
+    expect(before.status).toBe(200);
+    await sync(1, () => sheet([`Группа,${headings}`, `${wrongGroup},Примеров Афанасий,4,,`]));
+    expect((await ask("Примеров Афанасий", "261")).body).toEqual(before.body);
+    expect((await ask("Примеров Афанасий", "262")).status).toBe(404);
+    expect(
+      shim.sqlite
+        .query("SELECT succeeded_at,error FROM grade_sources WHERE id='intro-se-261'")
+        .get(),
+    ).toEqual({ succeeded_at: start, error: "unexpected group in sheet for 261" });
+  },
+);

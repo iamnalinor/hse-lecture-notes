@@ -217,8 +217,9 @@ function assessBudgets(
 ): BudgetAssessment {
   const globalProjected = budget.globalActual7d + budget.globalReserved + reserveMicros;
   const isWeeklyWarnTriggered =
+    policy.budgets.weeklyGlobalUsdMicros > 0 &&
     globalProjected >=
-    Math.floor(policy.budgets.weeklyGlobalUsdMicros * policy.budgets.weeklyWarnRatio);
+      Math.floor(policy.budgets.weeklyGlobalUsdMicros * policy.budgets.weeklyWarnRatio);
 
   const guestProjected = budget.guestActual24h + budget.guestReserved + reserveMicros;
   const isGlobalBlocked = globalProjected > policy.budgets.weeklyGlobalUsdMicros;
@@ -278,7 +279,7 @@ export async function evaluateQuotasAndBudgets(
   options: EvaluationOptions = {},
 ): Promise<QuotaEvaluation> {
   const shouldCheckConcurrency = options.checkConcurrency ?? true;
-  const shouldCheckRateLimit = options.checkRateLimit ?? true;
+  const shouldCheckRateLimit = policy.rateLimitPerMinute > 0 && (options.checkRateLimit ?? true);
   const isGuest = isGuestAxes(identity);
 
   if (isGuest && policy.requireLoginWithoutFingerprint && !isNonEmpty(identity.fingerprint)) {

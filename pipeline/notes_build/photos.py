@@ -6,6 +6,7 @@ only reported: hse.ru being down must not stop a deploy.
 """
 
 import http.client
+import io
 import shutil
 import sys
 import time
@@ -14,18 +15,26 @@ from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from .common import CACHE
+from PIL import Image
+
+from .common import CACHE, write_atomic
 
 DIR = CACHE / "pud-photos"
 TIMEOUT_SEC = 10
 MAX_AGE_SEC = 30 * 24 * 3600
-FORMATS = {b"\xff\xd8\xff": "jpg", b"\x89PNG": "png"}
+MAX_BYTES = 10 * 1024 * 1024
 
 
 def fetch(url: str) -> bytes:
     request = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
     with urllib.request.urlopen(request, timeout=TIMEOUT_SEC) as response:
-        return response.read()
+        data = response.read(MAX_BYTES + 1)
+        if len(data) > MAX_BYTES:
+            raise OSError(f"larger than {MAX_BYTES} bytes")
+        # A read with a limit returns what has come when the connection breaks, without an error.
+        if response.length:
+            raise http.client.IncompleteRead(data, response.length)
+        return data
 
 
 def _cached(url: str) -> Path | None:
@@ -35,17 +44,16 @@ def _cached(url: str) -> Path | None:
         return known
     try:
         data = fetch(url)
-    except (OSError, http.client.HTTPException) as e:
+        with Image.open(io.BytesIO(data), formats=("JPEG", "PNG")) as image:
+            image.load()
+            suffix = "jpg" if image.format == "JPEG" else "png"
+    except (OSError, http.client.HTTPException, Image.DecompressionBombError, ValueError, SyntaxError) as e:
         print(f"photo not fetched: {url}: {e}", file=sys.stderr)
         return known
-    suffix = next((ext for magic, ext in FORMATS.items() if data.startswith(magic)), None)
-    if suffix is None:
-        print(f"photo not fetched: {url}: not a JPEG or PNG image", file=sys.stderr)
-        return known
-    if known is not None:
-        known.unlink()
     path = DIR / f"{photo_id}.{suffix}"
-    path.write_bytes(data)
+    write_atomic(path, data)
+    if known is not None and known != path:
+        known.unlink()
     return path
 
 

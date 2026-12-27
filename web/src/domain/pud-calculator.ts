@@ -14,6 +14,8 @@ export type Marks = Readonly<Partial<Record<string, number>>>;
 /** A field of the calculator: a work, or a part of a work that is averaged from parts. */
 export type MarkField = {
   readonly key: string;
+  readonly inputMax: number;
+  readonly isRounded: boolean;
   /** Out of 10, or the points the work brings when the syllabus counts in points. */
   readonly max: number;
   readonly weight: number;
@@ -22,18 +24,39 @@ export type MarkField = {
 export const markKey = (work: string, part?: string): string =>
   part === undefined ? work : `${work}/${part}`;
 
+const roundHalfUp = (value: number): number => Math.floor(value + 0.5 + EPS);
+
 /** Drops the noise of binary fractions and nothing more. */
 const cleaned = (value: number): number => Math.round(value * 1e12) / 1e12;
 
 export const markFields = (stage: PudStage, row: GradeRow): readonly MarkField[] => {
-  const maxOf = (weight: number): number => (stage.in_points ? cleaned(weight * TOP) : TOP);
+  const field = (key: string, weight: number): MarkField => {
+    const max = stage.in_points ? cleaned(weight * TOP) : TOP;
+    return {
+      key,
+      weight,
+      max,
+      inputMax: Math.min(row.inputMax ?? max, max),
+      isRounded: row.isRounded,
+    };
+  };
   return row.parts.length === 0
-    ? [{ key: markKey(row.name), max: maxOf(row.weight), weight: row.weight }]
-    : row.parts.map((part) => ({
-        key: markKey(row.name, part.name),
-        max: maxOf(part.weight),
-        weight: part.weight,
-      }));
+    ? [field(markKey(row.name), row.weight)]
+    : row.parts.map((part) => field(markKey(row.name, part.name), part.weight));
+};
+
+/** Rounds a raw mark when the syllabus rounds the work itself. */
+export const settledMark = (isRounded: boolean, mark: number): number =>
+  isRounded ? roundHalfUp(mark) : mark;
+
+export const fieldMark = (field: MarkField, marks: Marks): number | undefined => {
+  const mark = marks[field.key];
+  if (mark === undefined) {
+    return undefined;
+  }
+  const taken = Math.max(0, Math.min(field.inputMax, mark));
+  // A mark kept from before or taken from a sheet may be a fraction: the calculator shows what counts.
+  return settledMark(field.isRounded, taken);
 };
 
 /** `7,5` → 7.5, `7,` → 7; `undefined` for an empty field. */
@@ -66,9 +89,10 @@ const typedDigits = (text: string, max: number): Digits | undefined => {
 
 /**
 What a field shows for a typed or pasted text: a point becomes a comma, and digits that do not fit before the comma go
-after it (`99` → `9,9`, `825` → `8,25`). Up to hundredths. `undefined` for a text that is not a mark up to the maximum.
+after it (`99` → `9,9`, `825` → `8,25`). Up to hundredths. `undefined` for a text that is not a mark up to the maximum,
+and for a fraction where only whole marks are given.
 */
-export const typeMark = (text: string, max: number): string | undefined => {
+export const typeMark = (text: string, max: number, isWhole = false): string | undefined => {
   const typed = text.trim();
   if (typed === "") {
     return "";
@@ -79,11 +103,12 @@ export const typeMark = (text: string, max: number): string | undefined => {
   }
   const [whole, decimals] = digits;
   const hasComma = decimals !== "" || /[.,]/u.test(typed);
+  if (isWhole && hasComma) {
+    return undefined;
+  }
   const shown = hasComma ? `${whole},${decimals.slice(0, 2)}` : whole;
   return (parseMark(shown) ?? 0) <= max + EPS ? shown : undefined;
 };
-
-const roundHalfUp = (value: number): number => Math.floor(value + 0.5 + EPS);
 
 const ROUND: Readonly<Record<PudStage["rounding_mode"], (value: number) => number>> = {
   arithmetic: roundHalfUp,
@@ -91,7 +116,7 @@ const ROUND: Readonly<Record<PudStage["rounding_mode"], (value: number) => numbe
   floor_below_4: (value) => (value < 4 - EPS ? Math.floor(value + EPS) : roundHalfUp(value)),
 };
 
-/** What a mark adds to the grade. */
+/** What an already-settled mark adds to the grade. */
 export const pointsOf = (
   { max, weight }: Pick<MarkField, "max" | "weight">,
   mark: number,
@@ -113,7 +138,7 @@ export const sumPoints = (stage: PudStage, rows: readonly GradeRow[], marks: Mar
   cleaned(
     rows
       .flatMap((row) => markFields(stage, row))
-      .reduce((sum, field) => sum + pointsOf(field, marks[field.key] ?? 0), 0),
+      .reduce((sum, field) => sum + pointsOf(field, fieldMark(field, marks) ?? 0), 0),
   );
 
 /** The sum as the teacher's sheet has it. Works with a bonus may add up to more than the top. */
@@ -180,12 +205,14 @@ export const calculateGrade = (
   }
   const counted = rows.map((row) => countRow(stage, row, marks));
   const value = totalPoints(stage, rows, marks);
-  const failedGrade = counted.find(
-    (work) =>
-      work.row.isGradeWhenFailed && isUnderThreshold(work) && !isMissed(stage, work.row, marks),
-  );
-  if (failedGrade !== undefined) {
-    const mark = markOf(failedGrade);
+  const failedGrades = counted
+    .filter(
+      (work) =>
+        work.row.isGradeWhenFailed && isUnderThreshold(work) && !isMissed(stage, work.row, marks),
+    )
+    .map((work) => markOf(work));
+  if (failedGrades.length > 0) {
+    const mark = Math.min(...failedGrades);
     return { isFailed: true, rounded: ROUND[stage.rounding_mode](mark), value: mark };
   }
   const hasMissed = rows.some((row) => isMissed(stage, row, marks));

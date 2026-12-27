@@ -2,7 +2,8 @@ from pathlib import Path
 
 import pytest
 
-from tests.support import HAS_TEX, lint
+from notes_lint.common import font_glyphs
+from tests.support import lint
 
 
 def test_lint_demo_clean(demo: Path):
@@ -20,9 +21,10 @@ def test_lint_demo_clean(demo: Path):
         ("$A = (a_{ij})$", "$A \\text{ см. [-@def:lec01:matrix]}$", "inside a formula"),
         ("Первая лекция курса", "По рекомендации Р4 первая лекция курса", "service word"),
         ("#def:lec01:matrix", "#def:lec02:matrix", "lecture number lec02"),
-        ("#ex:lec01:matrix", "#thm:lec01:matrixex", "is ex:"),
+        ("#ex:lec01:matrix", "#thm:lec01:matrixex", "the prefix here is ex:"),
         ("# Итоги", "# Самопроверка\n\n1. Задача.\n\n# Итоги", "section `# Самопроверка` is gone"),
         ("# Итоги", "# Глоссарий\n\nТермин\n:   определение.\n\n# Итоги", "section `# Глоссарий` is gone"),
+        ("date: 2026-09-03", "date: 2026-02-30", "01_sep03_matrices.md: front matter is not valid YAML"),
         ("date: 2026-09-03", "date: 2026-09-04", "mmmDD in the name"),
         ("# Итоги", "# Выводы", "no section `# Итоги`"),
         ("# Теория", "# Теория за \\$5", "literal $ in heading"),
@@ -48,6 +50,24 @@ def test_lint_catches(demo: Path, old: str, new: str, expected: str):
     assert expected in res.stdout, res.stdout
 
 
+@pytest.mark.parametrize(
+    "name", ["notes/algebra/09_typo.md", "notes/algebra", "prep/algebra/colloq2-bank.yaml"]
+)
+def test_lint_says_when_a_requested_file_is_not_checked(demo: Path, name: str):
+    res = lint(demo, str(demo / name))
+    assert res.returncode == 1
+    assert f"{name}: ERROR: not checked" in res.stdout, res.stdout
+
+
+def test_lint_keeps_the_index_of_the_build(demo: Path):
+    index = demo / "build" / "index.json"
+    index.parent.mkdir()
+    index.write_text("{}", encoding="utf-8")
+    assert lint(demo).returncode == 0
+    assert index.read_text(encoding="utf-8") == "{}"
+    assert [p.name for p in index.parent.iterdir()] == ["index.json"]
+
+
 @pytest.mark.parametrize("value", ["[lecture]", "[lecture, seminars]"])
 def test_lint_accepts_synced_lists(demo: Path, value: str):
     p = demo / "notes" / "algebra" / "01_sep03_matrices.md"
@@ -65,7 +85,7 @@ def test_lint_accepts_synced_lists(demo: Path, value: str):
         ("# 1. Матрицы", "# Лекция 1 — Матрицы", "theory heading"),
         ("# 2. Метод Гаусса", "# 3. Метод Гаусса", "from lecture 2"),
         ("# 1. Матрицы", "# 1. " + "Очень " * 12 + "длинно", "is longer than"),
-        ('status="на лекции не доказывалось"', 'status="доказано в лекции 1"', "status="),
+        ('ref="thm:lec01:assoc"', 'ref="thm:lec01:assoc" status="доказано в лекции 1"', "status="),
         ("**Матрица** — таблица", "Таблица", "starts with the term"),
         ('ref="def:lec01:matrix"', 'ref="def:lec01:matrix" status="без доказательства"', "has no status="),
         ("A(BC)$.\n\n*Идея:*", "A(BC)$. *Идея:*", "starts its own paragraph"),
@@ -84,7 +104,7 @@ def test_lint_theory_catches(demo: Path, old: str, new: str, expected: str):
     assert expected in res.stdout, res.stdout
 
 
-@pytest.mark.skipif(not HAS_TEX, reason="нужен шрифт CMU из TeX Live")
+@pytest.mark.skipif(font_glyphs() is None, reason="needs the CMU fonts of TeX Live")
 def test_lint_missing_glyph(demo: Path):
     p = demo / "notes" / "algebra" / "01_sep03_matrices.md"
     p.write_text(

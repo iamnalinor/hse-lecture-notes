@@ -2,10 +2,8 @@
 
 from __future__ import annotations
 
-import io
 import json
 import re
-import zipfile
 from pathlib import Path
 
 import pytest
@@ -17,46 +15,12 @@ from legal_sync.fidelity import verify_word_fidelity
 from legal_sync.hse_page import encode_url, fetch_bytes, parse_hse_page
 from legal_sync.ooxml_numbering import format_counter
 from legal_sync.table_layout import TableCell, cell_content, scoring_table
-from notes_build.legal import legal_catalog_data
+from notes_build.legal import legal_asset_problems, legal_catalog_data
 from notes_build.site_data import search_index
 from search_index.corpus import parse_legal_document
 from search_index.site import legal_search_entries
 from sync_legal import _render_pandoc_html, sha256_bytes
-
-W_DECL = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"'
-
-
-def _make_docx(
-    body_xml: str,
-    *,
-    numbering_xml: str | None = None,
-    styles_xml: str | None = None,
-    footnotes_xml: str | None = None,
-    rels_xml: str | None = None,
-) -> bytes:
-    buf = io.BytesIO()
-    # ZipInfo pins the entry time: with the current time, equal documents would differ between calls.
-    with zipfile.ZipFile(buf, "w") as z:
-        z.writestr(
-            zipfile.ZipInfo("word/document.xml"),
-            f"<w:document {W_DECL}><w:body>{body_xml}</w:body></w:document>",
-        )
-        if numbering_xml:
-            z.writestr(
-                zipfile.ZipInfo("word/numbering.xml"), f"<w:numbering {W_DECL}>{numbering_xml}</w:numbering>"
-            )
-        if styles_xml:
-            z.writestr(zipfile.ZipInfo("word/styles.xml"), f"<w:styles {W_DECL}>{styles_xml}</w:styles>")
-        if footnotes_xml:
-            z.writestr(
-                zipfile.ZipInfo("word/footnotes.xml"), f"<w:footnotes {W_DECL}>{footnotes_xml}</w:footnotes>"
-            )
-        if rels_xml:
-            z.writestr(
-                zipfile.ZipInfo("word/_rels/document.xml.rels"),
-                f'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">{rels_xml}</Relationships>',
-            )
-    return buf.getvalue()
+from tests.legal_sync.docx import make_docx
 
 
 def test_ooxml_multilevel_numbering_and_style_inheritance() -> None:
@@ -81,7 +45,7 @@ def test_ooxml_multilevel_numbering_and_style_inheritance() -> None:
     <w:p><w:pPr><w:pStyle w:val="ClauseStyle"/></w:pPr><w:r><w:t>Второй пункт.</w:t></w:r></w:p>
     <w:p><w:pPr><w:numPr><w:ilvl w:val="1"/><w:numId w:val="11"/></w:numPr></w:pPr><w:r><w:t>Новый список.</w:t></w:r></w:p>
     """
-    raw = _make_docx(body, numbering_xml=numbering, styles_xml=styles)
+    raw = make_docx(body, numbering_xml=numbering, styles_xml=styles)
     first = convert_docx_bytes(raw)
     second = convert_docx_bytes(raw)
     assert first.markdown == second.markdown  # deterministic
@@ -125,7 +89,7 @@ def test_footnotes_in_table_custom_mark_and_dead_links() -> None:
       </w:tr>
     </w:tbl>
     """
-    raw = _make_docx(body, footnotes_xml=footnotes, rels_xml=rels)
+    raw = make_docx(body, footnotes_xml=footnotes, rels_xml=rels)
     conv = convert_docx_bytes(raw)
     assert "about:blank" not in conv.markdown
     assert "[сайт ВШЭ](https://www.hse.ru/)" in conv.markdown
@@ -139,7 +103,7 @@ def test_escape_pandoc_text() -> None:
     assert escape_pandoc_text("a $b$ @c *d* _e_") == r"a \$b\$ \@c \*d\* \_e\_"
 
 
-def test_parse_hse_page_active_and_expired() -> None:
+def test_parse_hse_page_metadata_and_expired_status() -> None:
     active_html = """
     <html><body>
       <h1>Положение о тесте</h1>
@@ -155,7 +119,7 @@ def test_parse_hse_page_active_and_expired() -> None:
     </body></html>
     """
     info = parse_hse_page("https://www.hse.ru/docs/123.html", active_html)
-    assert info.status == "active"
+    assert info.status is None
     assert info.effective_date == "2025-09-01"
     assert info.last_amendment_date == "2026-04-28"
     assert info.download_url == "https://www.hse.ru/data/xf/1/Порядок.docx"
@@ -179,10 +143,10 @@ def test_committed_legal_docs_match_lock_and_have_unique_anchors() -> None:
     manifest = sync_legal.load_manifest()
     lock = json.loads(sync_legal.LOCK_PATH.read_text(encoding="utf-8"))
     docs = manifest["documents"]
-    assert len(docs) == 12
+    slugs = {entry["slug"] for entry in docs}
+    assert slugs == set(lock["documents"]) == {path.stem for path in sync_legal.LEGAL_DIR.glob("*.md")}
     for entry in docs:
         slug = entry["slug"]
-        assert slug in lock["documents"]
         raw = (sync_legal.LEGAL_DIR / f"{slug}.md").read_bytes()
         assert sha256_bytes(raw) == lock["documents"][slug]["markdown_sha256"]
         md = raw.decode("utf-8")
@@ -191,8 +155,8 @@ def test_committed_legal_docs_match_lock_and_have_unique_anchors() -> None:
             lock["documents"][slug]["official_title"] or entry["short_title"]
         )
         assert "about:blank" not in md
-        ids = re.findall(r"\{#([a-zA-Z0-9_]+)\b|::: \{\.clause #([a-zA-Z0-9_]+)\b", md)
-        flat_ids = [a or b for a, b in ids]
+        assert legal_asset_problems(sync_legal.LEGAL_DIR, slug, md) == []
+        flat_ids = re.findall(r"\{(?:\.[\w-]+ )*#([a-zA-Z0-9_]+)\b", md)
         assert len(flat_ids) == len(set(flat_ids)), f"Duplicate anchor IDs in content/legal/{slug}.md"
 
 
@@ -232,7 +196,7 @@ def test_word_letter_and_decimal_padding_formats() -> None:
 
 
 def test_word_fidelity_keeps_explicit_numbering_hard_breaks_and_unicode() -> None:
-    raw = _make_docx(
+    raw = make_docx(
         """
         <w:customXml><w:p><w:r><w:rPr><w:b/></w:rPr><w:t>3.1.</w:t></w:r>
         <w:r><w:t> Текст γ и м².</w:t><w:br/><w:t>Вторая строка.</w:t></w:r></w:p></w:customXml>
@@ -273,7 +237,7 @@ def test_scoring_rows_align_scores_without_printing_an_ordinal_twice() -> None:
 
 
 def test_scholarship_appendix_keeps_clause_boundaries_and_table_captions(tmp_path: Path) -> None:
-    raw = _make_docx(
+    raw = make_docx(
         """
         <w:p><w:r><w:t>3. Подтверждающими документами,</w:t></w:r></w:p>
         <w:p><w:r><w:t>являются:</w:t></w:r></w:p>
@@ -316,7 +280,7 @@ def test_scholarship_appendix_keeps_clause_boundaries_and_table_captions(tmp_pat
 
 
 def test_office_math_keeps_display_and_inline_expressions() -> None:
-    raw = _make_docx(
+    raw = make_docx(
         """
         <w:p><w:r><w:t>1. Формула:</w:t></w:r></w:p>
         <w:p xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math">
@@ -340,7 +304,7 @@ def test_office_math_keeps_display_and_inline_expressions() -> None:
 
 
 def test_tracked_move_and_inline_appendix_prefix() -> None:
-    raw = _make_docx(
+    raw = make_docx(
         """
         <w:p><w:r><w:t>УТВЕРЖДЕНО</w:t></w:r></w:p>
         <w:p><w:r><w:t>Используемые обозначения и сокращения</w:t></w:r></w:p>
@@ -381,7 +345,7 @@ def test_search_catalog_includes_legal_clause_anchors(tmp_path: Path) -> None:
 
 
 def test_appendix_stamp_tables_duplicate_title_and_template_form() -> None:
-    raw = _make_docx(
+    raw = make_docx(
         """
         <w:tbl><w:tr><w:tc>
           <w:p><w:r><w:t>Приложение 1</w:t></w:r></w:p>
@@ -424,7 +388,7 @@ def test_incomplete_sync_report_does_not_claim_there_are_no_changes() -> None:
 
 
 def test_appendix_title_stays_after_source_preamble() -> None:
-    raw = _make_docx(
+    raw = make_docx(
         """
         <w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>Приложение</w:t></w:r></w:p>
         <w:p><w:r><w:t>к Регламенту перехода</w:t></w:r></w:p>
@@ -500,7 +464,7 @@ def test_new_converter_with_the_same_result_changes_nothing(tmp_path: Path, monk
 
     def fetch(url: str) -> bytes:
         if url.endswith(".docx"):
-            return _make_docx(f"<w:p><w:r><w:t>{word['text']}</w:t></w:r></w:p>")
+            return make_docx(f"<w:p><w:r><w:t>{word['text']}</w:t></w:r></w:p>")
         return f"<html><body>{page}</body></html>".encode()
 
     monkeypatch.setattr(sync_legal, "fetch_bytes", fetch)

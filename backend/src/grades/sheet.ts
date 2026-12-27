@@ -128,8 +128,14 @@ export type Entry = {
   readonly row: readonly string[];
 };
 
-/** Rows with a student. The group stands only in the first row of its students. */
+/**
+Rows with a student. The group stands only in the first row of its students. A sheet that has lost all its groups is
+an error: its layout changed, and the marks read before are kept.
+*/
 export function readEntries({ groupAt, nameAt, rows }: Head, sheetGroup: null | string): Entry[] {
+  if (groupAt === -1 && sheetGroup === null) {
+    throw new SheetLayoutError("no column with groups");
+  }
   const entries: Entry[] = [];
   let group = sheetGroup;
   for (const row of rows) {
@@ -141,7 +147,20 @@ export function readEntries({ groupAt, nameAt, rows }: Head, sheetGroup: null | 
       entries.push({ group, name, row });
     }
   }
+  checkGroups(entries, sheetGroup);
   return entries;
+}
+
+function checkGroups(entries: Entry[], sheetGroup: null | string): void {
+  if (entries.length === 0) {
+    throw new SheetLayoutError("no students");
+  }
+  if (sheetGroup !== null && entries.some((entry) => entry.group !== sheetGroup)) {
+    throw new SheetLayoutError(`unexpected group in sheet for ${sheetGroup}`);
+  }
+  if (sheetGroup === null && entries.every((entry) => entry.group === null)) {
+    throw new SheetLayoutError("no recognized groups");
+  }
 }
 
 function readMarks(
@@ -168,9 +187,6 @@ export function readSheet(
   const head = readHead(cells);
   const columns = layout.elements.map((element) => findColumns(head.headings, element));
   const entries = readEntries(head, sheetGroup);
-  if (entries.length === 0) {
-    throw new SheetLayoutError("no students");
-  }
   const marked = markedColumns(entries.map(({ row }) => row));
   return entries.map(({ group, name, row }) => ({
     group,

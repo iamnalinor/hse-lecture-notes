@@ -21,8 +21,11 @@ const keyOf = ({ course, docId }: ChatDocContext): string => {
   return docId === "" ? course : `${course}/${docId}`;
 };
 
+/** A page without questions of its own asks those of its course or section. */
 export const getChatSuggestionPool = (docContext: ChatDocContext): readonly string[] =>
-  SUGGESTIONS_MAP[keyOf(docContext)] ?? FALLBACK_CHAT_SUGGESTIONS;
+  SUGGESTIONS_MAP[keyOf(docContext)] ??
+  SUGGESTIONS_MAP[docContext.course] ??
+  FALLBACK_CHAT_SUGGESTIONS;
 
 export const pickRandomSuggestions = (
   pool: readonly string[],

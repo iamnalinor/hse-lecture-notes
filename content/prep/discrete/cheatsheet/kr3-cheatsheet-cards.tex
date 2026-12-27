@@ -257,7 +257,7 @@
     \item \textbf{Счетно} (задано \emph{конечным} набором из $\N$): $\N\lesssim X$ $+$ инъекция $X\to\N$ — \textbf{код ОТА} $(a_0,\dots,a_d)\mapsto p_0^{a_0+1}\cdots p_d^{a_d+1} \Ra$ КШБ.
     \item \textbf{Континуум} (\emph{обе} границы!): $\bn{2}^\N\lesssim X$ (независимые биты на $\N$) \textbf{и} $X\subseteq\N^\N\sim\R$ (или $\R^\N$) $\Ra$ КШБ.
   \end{enumerate}
-  \sub{Удалить счетное $B\subseteq A$:} счетное $C\subseteq A$ подели на 2 счетные половины $B, D$, склей $\id_{A\setminus C}\cup(D\to C)$.
+  \sub{Удалить счетное $B\subseteq A$:} $A\setminus B$ беск. $\Ra$ выбери счетное $D\subseteq A\setminus B$. Для $C=B\cup D$ склей $\id_{A\setminus C}\cup(D\to C)$.
   \sub{Разбить $\R$ на части $\sim\R$:} прямые $\{t\}\times\R$ под биекцией $\R^2\to\R$.
   \trap $A\sim B, C\sim D \not\Ra A\setminus C\sim B\setminus D$ ($\N\setminus\N$ vs $\N\setminus 2\N$).
 \end{card}
@@ -279,7 +279,7 @@
   \par\vspace{0.15pt}
   {$A_n^m=|\Inj(\bn{m},\bn{n})|$, $C_n^m=|\Pow_m(\bn{n})|$. Без повт. при $m>n$: 0; сочет. с повт.: $n\ge1$. $0!=0^0=1$.}
   \sub{Бином / тождества:} $C_n^k=C_n^{n-k}$; $C_{n+1}^{k+1}=C_n^{k+1}{+}C_n^k$; $(a+b)^n=\sum_{k=0}^n C_n^k a^k b^{n-k}$; $\sum C_n^k=2^n$; $\sum(-1)^k C_n^k=0$ ($n\ge 1$); $\sum k C_n^k=n 2^{n-1}$.
-  \sub{Анаграммы ($\sum a_i=n$):} $P(n; a_1,\dots,a_k)=\frac{n!}{a_1!\cdots a_k!}$ (нум. части; $r$ равных ненум.: $/r!$).
+  \sub{Анаграммы ($\sum a_i=n$):} $P=\frac{n!}{a_1!\cdots a_k!}$ (нум.; $r$ равных непустых ненум.: $/r!$).
   \sub{Шары и перег.:} $x_1{+}\dots{+}x_k = n$ в $\N$ ($k\ge1$) $\Ra$ \textbf{$C_{n+k-1}^{k-1}$}.\hfill
   \begin{tikzpicture}[baseline=-1.9pt, scale=0.70]
     \foreach \x in {0, 0.28, 0.92, 1.20, 1.48, 1.98} {\fill[badgebg] (\x,0) circle (1.85pt);}
@@ -323,7 +323,7 @@
 \begin{card}[Хассе · Дилуорс · Мирский]{\wThreeA}{p1r5}{6А}{Порядки и ч.у.м.}
   \subfirst{Свойства $R{\subseteq}A^2$:} рефл. $\id_A{\subseteq}R$; иррефл. $\id_A{\cap}R{=}\varnothing$; симм. $R{=}R^{-1}$; антисимм. $R{\cap}R^{-1}{\subseteq}\id_A$; транз. $R{\circ}R{\subseteq}R$.
   \sub{Порядки:} \textbf{строгий} ($<$): иррефл.$+$транз.; \textbf{нестрогий} ($\le$): рефл.$+$антисимм.$+$транз. Биекция $P\leftrightarrow P\cup\id_A$. Линейный: $\forall x,y\,(x\le y\vee y\le x)$.
-  \sub{Элементы / грани:} $\max B$ ($\neg\exists y\in B\,x<y$) $\ne$ \textbf{наиб.} ($\forall y\in B\,y\le x$, единств.). $\sup B$ — наим. в $B^\triangle$, $\inf B$ — наиб. в $B^\triangledown$; решетка: $\exists\sup,\inf$ пар.
+  $x\in B$: макс. ($\neg\exists y\in B\,x<y$), наиб. ($\forall y\in B\,y\le x$, единств.). $\sup B$ — наим. в $B^\triangle$, $\inf B$ — наиб. в $B^\triangledown$; решетка: $\exists\sup,\inf$ пар.
   \par\vspace{0.3pt}
   \noindent\begin{minipage}[c]{0.60\linewidth}\RaggedRight
     \subfirst{Цепь / антицепь:} попарно сравн. / несравн.; \textbf{длина = число эл.!}\\
@@ -371,11 +371,11 @@
   \sub{Связность и деревья} ($k$ комп.): $m\ge n-k$ ($k\ge n-m$); связный $\Ra m\ge n-1$. Ребро на цикле: $k$ то же; \textbf{мост}: $k+1$.
   \textbf{Дерево} $\LRa$ связн.$+$ацикл. $\LRa$ миним. связн. $\LRa$ связн., $m=n-1$ $\LRa$ единств. простой путь. При $n\ge 2$: $\ge 2$ листьев; лес: $m=n-k$; связн. $\Ra$ есть остов.
   \sub{Изоморфизм:} биекция, сохр. смежн. $\LRa\overline{G}\cong\overline{H}$. \textbf{Инварианты:} $n, m$, степени, комп., $K_3$/циклы. Меченых $C_n$ ($n{\ge}3$): $(n{-}1)!/2$.
-  \sub{Есть ли граф с такими степенями?} $\sum d$ четна, $d\le n-1$. Вершина ст. $n-1$ смежна со всеми: убери ее, остальным $d-1$, проверь снова.
+  \sub{Есть ли граф с такими степенями?} $\sum d$ четна, $d\le n-1$. Вершина ст. $n-1$ смежна со всеми: убери её, остальным $d-1$, проверь снова.
   \par\vspace{0.25pt}
   \noindent\begin{minipage}[c]{0.72\linewidth}\RaggedRight
     \subfirst{Сколько ребер убрать} из связного: до остова, $m-(n-1)$. Наименьшее число комп. при данных $n, m$: $\max(1,\,n-m)$.
-    \sub{Изоморфны?} Сравни инварианты $G,H$ и $\overline{G},\overline{H}$. Отличие $\Ra$ нет. Для «да» предъяви биекцию и проверь все ребра.
+    \sub{Изоморфны?} Сравни инварианты $G,H$ и $\overline{G},\overline{H}$. Отличие $\Ra$ нет. Для «да» предъяви биекцию и проверь все рёбра.
   \end{minipage}\hfill
   \begin{minipage}[c]{0.26\linewidth}\centering
     \begin{tikzpicture}[scale=0.5, every node/.style={circle,fill=badgebg,inner sep=0.95pt}]
@@ -443,7 +443,7 @@
     \item $a = bq + r$, $0 \le r < |b|$; кратных $d$ в $1\dots N$: $\lfloor N/d \rfloor$.
     \item \textbf{ОТА:} разложение $n\ge 1$ единственно; $\deg(p, ab)=\deg(p,a)+\deg(p,b)$; квадрат $\LRa \forall p\, 2\mid\deg(p,n)$; $a\mid b \LRa \forall p\,\deg(p,a)\le\deg(p,b)$.
     \item Простых $\infty$ ($p_0=2, p_1=3,\dots$) $\Ra$ кодирование кортежей!
-    \item $a\mid n \wedge b\mid n \LRa \lcm(a,b)\mid n$; $\gcd(a,b)=1 \Ra \lcm(a,b)=ab$.
+    \item $a\mid n \wedge b\mid n \LRa \lcm(a,b)\mid n$; $\gcd(a,b)=1 \Ra \lcm(a,b)=|ab|$.
     \item Сравнения ($m>1$): $a \equiv b \pmod m \LRa m \mid a - b$.
   \end{itemize}
   \sub{Стандартные графы:} $K_n$ ($C_n^2$ ребер), $O_n$ ($0$), $P_n$ ($n$ верш., $n-1$), $C_n$ ($n\ge 3$), $K_{a,b}$ ($ab$), звезда $K_{1,n-1}$, $G\sqcup H$ (дизъюнктное объед.).
@@ -480,10 +480,10 @@
   \sub{Связный граф ($m \ge n - 1$):} индукция по $m$. Удали $xy$: если на цикле, $G-xy$ связен ($m-1 \ge n-1$); если мост, 2 компоненты $n_1, n_2$: $(m_1+m_2+1) \ge (n_1-1)+(n_2-1)+1 = n-1$.
   \sub{Компоненты ($m\ge n-k$):} в компоненте $m_i\ge n_i-1$, сложи по всем $k$. Пример: $n=20$, $m=15\Ra k\ge 5$; равенство дает лес.
   \sub{Сколько ребер убрать:} связный, $n=10$, $m=20$. Пока есть цикл, убирай его ребро; останется дерево с $9$ ребрами. Меньше $9$ нельзя $\Ra 20-9=11$.
-  \sub{Две нечетные вершины — в одной компоненте:} компонента — тоже граф, в ней сумма степеней четна $\Ra$ нечетных вершин четное число, одна остаться не может.
+  \sub{Ровно две нечетные вершины в графе:} они в одной компоненте, так как в каждой число нечетных вершин четно.
   \sub{$G$ несвязен $\Ra\overline{G}$ связен:} $x,y$ из разных компонент $G$ смежны в $\overline{G}$; для $x,y$ из одной возьми $z$ из другой: путь $x,z,y$.
   \sub{Самодополнительный граф:} $m=C_n^2-m\Ra C_n^2$ четно. $n=6$: $C_6^2=15$ — нет. $n=4$: $P_4$ с ребрами $01,12,23$, дополнение — путь $1,3,0,2$.
-  \sub{Призма $\cong\overline{C_6}$:} в $\overline{C_6}$ треугольники $024$, $135$ и ребра $03,14,25$. Биекция: $0,2,4\mapsto a_1,a_2,a_3$; $3,5,1\mapsto b_1,b_2,b_3$.
+  \sub{Призма $\cong\overline{C_6}$:} в $\overline{C_6}$ треугольники $024$, $135$ и рёбра $03,14,25$. Биекция: $0,2,4\mapsto a_1,a_2,a_3$; $3,5,1\mapsto b_1,b_2,b_3$.
 \end{card}
 
 \vspace{\rowsep}

@@ -4,8 +4,9 @@ import type { ToolArgs, ToolExecutionContext, ToolResult } from "./types";
 import { type BlockRefRow, findBlockIdByAnchor, readBlockWithRefs } from "../../course-repo";
 import { isNonEmpty } from "../../text";
 import { textArg } from "./args";
-import { ownTitle, readableLabel } from "./block-label";
+import { readableLabel as defaultLabel, isPlaceholderTitle, ownTitle } from "./block-label";
 import { classifyChronology } from "./chronology";
+import { fitText } from "./output-budget";
 
 export const READ_BLOCK_TOOL: LlmTool = {
   type: "function",
@@ -17,7 +18,8 @@ export const READ_BLOCK_TOOL: LlmTool = {
     properties: {
       id: {
         type: "string",
-        description: "ID блока или ссылка из refs банка задач в формате /курс/документ#метка.",
+        description:
+          "ID блока: id вида block:…, если он указан у блока, иначе ref — ссылка вида /курс/документ#метка (в том числе из refs банка задач). У блоков без своей метки ref общий на раздел, различает их только id.",
       },
       include_proof: {
         type: "boolean",
@@ -37,6 +39,7 @@ function refEntry(r: BlockRefRow) {
       ? `/${r.course}/${r.doc_id}#${r.anchor_id}`
       : r.id;
   return {
+    ...idIfShared(r),
     ref,
     block_kind: kind,
     ...(r.title !== null && ownTitle({ block_kind: kind, doc_id: r.doc_id ?? "", title: r.title })),
@@ -60,24 +63,6 @@ async function resolveBlockId(ctx: ToolExecutionContext, id: string): Promise<st
     ctx.currentDocId,
   );
   return resolved ?? id;
-}
-
-/** Room left for the runner's own wrapping, so a result is never cut in the middle. */
-const OUTPUT_MARGIN = 200;
-
-function fitText(makeJson: (value: string) => string, text: string, budget: number): string {
-  let lo = 0;
-  let hi = text.length;
-  while (lo < hi) {
-    const mid = Math.ceil((lo + hi) / 2);
-    const candidate = `${text.slice(0, mid).trimEnd()}…`;
-    if (makeJson(candidate).length <= budget) {
-      lo = mid;
-    } else {
-      hi = mid - 1;
-    }
-  }
-  return makeJson(lo > 0 ? `${text.slice(0, lo).trimEnd()}…` : "");
 }
 
 function fitBlockPayload(
@@ -113,9 +98,6 @@ function fitBlockPayload(
       truncated: true,
     };
     const minimal = JSON.stringify(identity);
-    if (minimal.length > budget) {
-      return budget >= 2 ? "{}" : "0";
-    }
     return fitText(
       (s) => {
         const output = JSON.stringify({ ...identity, statement_tex: s });
@@ -170,17 +152,36 @@ export async function runReadBlock(ctx: ToolExecutionContext, args: ToolArgs): P
     incoming_total: incomingTotal,
   };
   const proof = shouldIncludeProof && isNonEmpty(block.proof_tex) ? block.proof_tex : undefined;
-  const budget =
-    ctx.maxToolOutputChars > OUTPUT_MARGIN
-      ? ctx.maxToolOutputChars - OUTPUT_MARGIN
-      : ctx.maxToolOutputChars;
   const hint =
     block.block_kind === "legal_section" && isNonEmpty(block.section_id)
       ? `Раздел не поместился целиком. Читай пункты раздела через read_document с course="${block.course}", doc_id="${block.doc_id}", section_id="${block.section_id}" или конкретный пункт через read_block.`
       : "Блок не поместился в лимит ответа и был сокращен.";
 
   return {
-    output: fitBlockPayload(base, block.statement_tex, proof, budget, hint),
+    output: fitBlockPayload(base, block.statement_tex, proof, ctx.maxToolOutputChars, hint),
     step: { kind: "read", target: readableLabel(block), state: "done" },
   };
+}
+
+/**
+The unique id, for a block whose `ref` may lead to another one: a block without a label of its own has the
+anchor of its section, and so do the prose of the section and its further parts.
+*/
+export const idIfShared = (b: {
+  readonly anchor_id: null | string;
+  readonly id: string;
+  readonly section_id: null | string;
+}): { id?: string } =>
+  !isNonEmpty(b.anchor_id) || b.anchor_id === b.section_id ? { id: b.id } : {};
+
+export function readableLabel(block: Parameters<typeof defaultLabel>[0]): string {
+  if (isPlaceholderTitle(block)) {
+    if (block.block_kind === "equation") {
+      return "Формула";
+    }
+    if (block.block_kind === "figure") {
+      return "Рисунок";
+    }
+  }
+  return defaultLabel(block);
 }

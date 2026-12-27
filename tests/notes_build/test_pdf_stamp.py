@@ -4,12 +4,13 @@ import sys
 from collections.abc import Iterator
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 
 import pytest
 
 import build
 from notes_build import common
-from notes_build.common import BuildPaths, Cheatsheet
+from notes_build.common import BuildError, BuildPaths, Cheatsheet
 
 OVERFULL_LOG = "Overfull \\hbox (5.71217pt too wide) in paragraph at lines 97--98\n"
 WARNING = "notes/algebra/14_dec09.md: overfull box 5.71217pt (line 97 in 14_dec09.tex)"
@@ -120,6 +121,48 @@ def test_stamp_without_warnings_forces_a_rebuild(tmp_path: Path, fake_tex: list[
 
     assert build.build_pdf(paths, doc)  # ty: ignore[invalid-argument-type]
     assert len(fake_tex) == 2
+
+
+@pytest.mark.parametrize("damaged", [b"", b"%PDF of another build"])
+def test_a_damaged_pdf_is_built_again(tmp_path: Path, fake_tex: list[Path], damaged: bytes) -> None:
+    paths = BuildPaths.from_dirs(tmp_path)
+    doc = make_doc(tmp_path)
+    build.build_pdf(paths, doc)  # ty: ignore[invalid-argument-type]
+    pdf = paths.pdf / "algebra" / "14_dec09.pdf"
+    good = pdf.read_bytes()
+    pdf.write_bytes(damaged)
+
+    assert build.build_pdf(paths, doc) == [WARNING]  # ty: ignore[invalid-argument-type]
+    assert len(fake_tex) == 2
+    assert pdf.read_bytes() == good
+
+
+def test_a_page_that_is_too_high_is_reported_without_a_line() -> None:
+    log = "Overfull \\vbox (12.0pt too high) has occurred while \\output is active []\n\n[3]\nline 7\n"
+    assert build.overfull_warnings("a.md", log, "a.tex") == ["a.md: overfull box 12.0pt (page in a.tex)"]
+    assert build.overfull_warnings("a.md", OVERFULL_LOG) == ["a.md: overfull box 5.71217pt (line 97)"]
+
+
+def test_a_cheatsheet_with_unresolved_references_is_reported(
+    tmp_path: Path, fake_tex: list[Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake = build.run_latexmk
+
+    def run_latexmk(*args: Any) -> tuple[subprocess.CompletedProcess[str], Path, str]:
+        res, log, text = fake(*args)
+        return res, log, text.replace(OVERFULL_LOG, "LaTeX Warning: There were undefined references.\n")
+
+    monkeypatch.setattr(build, "run_latexmk", run_latexmk)
+    warnings = build.build_cheatsheet(BuildPaths.from_dirs(tmp_path), make_sheet(tmp_path))
+    assert len(warnings) == 1 and "unresolved references" in warnings[0]
+
+
+def test_latexmk_without_a_new_log_is_an_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    done = subprocess.CompletedProcess(["latexmk"], 0, "", "")
+    monkeypatch.setattr(subprocess, "run", lambda *_args, **_kwargs: done)
+    (tmp_path / "a.log").write_text("an old log")
+    with pytest.raises(BuildError, match="left no log"):
+        build.run_latexmk(tmp_path / "a.tex", tmp_path, tmp_path, {})
 
 
 @pytest.mark.parametrize("changed", ["templates", "filter", "setup", "build_code"])

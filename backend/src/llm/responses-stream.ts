@@ -30,9 +30,9 @@ export async function parseResponsesSseStream(
 
   const parsed = parseOutput(acc.finalOutput ?? acc.doneItems, isStrict);
   acc.violations.push(...parsed.violations);
-  if (parsed.text.length > maxResponseChars) {
-    acc.truncated = true;
-  }
+  // Send the part of the terminal tail that still fits before marking the response truncated.
+  acc.reconcile(parsed.text);
+  acc.truncated ||= parsed.text.length > maxResponseChars;
   acc.observedOutputChars = Math.max(
     acc.observedOutputChars,
     Math.min(parsed.text.length, maxResponseChars),

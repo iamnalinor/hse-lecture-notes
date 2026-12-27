@@ -1,4 +1,4 @@
-import { redactCredentialFields } from "../domain/credential-redaction.ts";
+import { redactCredentialFields } from "#web/domain/credential-redaction.ts";
 
 export const alertCopyFailure = (resource: string, reason: string): void => {
   globalThis.alert(`Не удалось скопировать\n${resource} · ${reason}`);

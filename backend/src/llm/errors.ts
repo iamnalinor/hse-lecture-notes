@@ -1,6 +1,10 @@
-/** What the provider said about a failed request; for server logs only, never shown to users. */
+/**
+What the provider said about a failed request; for server logs only, never shown to users. The error text is left out:
+it may quote the student's question.
+*/
 export type UpstreamDiagnostics = {
-  readonly body?: string;
+  /** Machine-readable fields of the error: `type`, `code`, `param`. */
+  readonly error?: Record<string, string>;
   readonly headers?: Record<string, string>;
 };
 

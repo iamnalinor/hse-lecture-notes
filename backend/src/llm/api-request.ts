@@ -3,14 +3,16 @@ import type { FetchLike, LlmRoundRequest } from "../types";
 import { settled } from "../promises";
 import { isNonEmpty } from "../text";
 import { LlmConfigError, LlmUpstreamError, type UpstreamDiagnostics } from "./errors";
+import { object, type Raw } from "./json";
 
 /*
 The rules every API-key provider shares: the key goes only to an HTTPS endpoint from our own
-configuration, redirects are not followed, the key is masked in diagnostics and a possibly
+configuration, redirects are not followed, the key and the error text stay out of diagnostics and a possibly
 billable request is never retried.
 */
 
-const MAX_DIAGNOSTIC_BODY_CHARS = 1000;
+const MAX_ERROR_BODY_CHARS = 16_000;
+const IDENTIFIER = /^[\w.[\]-]{1,100}$/u;
 // Rate-limit and request-id headers say which limit was hit and let the provider trace the request.
 const DIAGNOSTIC_HEADER =
   /^(?:retry-after$|x-ratelimit-|anthropic-ratelimit-|x-request-id$|request-id$)/u;
@@ -69,17 +71,43 @@ async function readPrefix(body: null | ReadableStream<Uint8Array>, limit: number
   return text;
 }
 
-/** Keeps the start of an error response and its limit headers, with the API key masked. */
-async function readDiagnostics(response: Response, apiKey: string): Promise<UpstreamDiagnostics> {
-  const headers = Object.fromEntries(
+const safeHeaders = (response: Response, apiKey: string): Record<string, string> =>
+  Object.fromEntries(
     [...response.headers]
       .filter(([name]) => DIAGNOSTIC_HEADER.test(name))
       .map(([name, value]) => [name, value.replaceAll(apiKey, "***")]),
   );
-  // Read past the limit by the key's length so a key cut at the boundary is still masked.
-  const raw = await readPrefix(response.body, MAX_DIAGNOSTIC_BODY_CHARS + apiKey.length);
-  const body = raw.replaceAll(apiKey, "***").slice(0, MAX_DIAGNOSTIC_BODY_CHARS);
-  return { headers, ...(isNonEmpty(body) && { body }) };
+
+/** The fields a provider is classified by: the identifiers of its `error` object and its own message. */
+export type UpstreamErrorFields = { code: string; message: string; type: string };
+
+/** The `error` object of an API error body; null when the body is not one. */
+function errorObject(body: string): null | Raw {
+  try {
+    return object(object(JSON.parse(body))?.error);
+  } catch {
+    return null;
+  }
+}
+
+const textField = (error: null | Raw, name: "code" | "message" | "type"): string => {
+  const value = error?.[name];
+  return typeof value === "string" ? value : "";
+};
+
+/** Identifiers of an error body such as `{"error":{"type":"…","code":"…","message":"…"}}`, never its prose. */
+function errorFields(error: null | Raw, apiKey: string): Record<string, string> {
+  if (error === null) {
+    return {};
+  }
+  return Object.fromEntries(
+    ["type", "code", "param"].flatMap((name): [string, string][] => {
+      const value = error[name];
+      return typeof value === "string" && IDENTIFIER.test(value) && !value.includes(apiKey)
+        ? [[name, value]]
+        : [];
+    }),
+  );
 }
 
 export type ApiCall = {
@@ -89,16 +117,26 @@ export type ApiCall = {
   apiKey: string;
   headers: Record<string, string>;
   body: unknown;
-  /** The error code of a refused request. */
-  failureCode: (status: number, body: string) => string;
+  /** The error code of a refused request, read from the fields of the provider's error and never from other prose. */
+  failureCode: (status: number, fields: UpstreamErrorFields) => string;
   emptyBodyCode: string;
   /** The caller's cancellation. */
   signal: LlmRoundRequest["signal"];
 };
 
 async function refused(call: ApiCall, response: Response): Promise<LlmUpstreamError> {
-  const diagnostics = await readDiagnostics(response, call.apiKey);
-  const code = call.failureCode(response.status, diagnostics.body ?? "");
+  const body = await readPrefix(response.body, MAX_ERROR_BODY_CHARS);
+  const parsed = errorObject(body);
+  const code = call.failureCode(response.status, {
+    code: textField(parsed, "code"),
+    message: textField(parsed, "message"),
+    type: textField(parsed, "type"),
+  });
+  const error = errorFields(parsed, call.apiKey);
+  const diagnostics: UpstreamDiagnostics = {
+    headers: safeHeaders(response, call.apiKey),
+    ...(Object.keys(error).length > 0 && { error }),
+  };
   const message = `${call.label} API HTTP ${response.status}`;
   return new LlmUpstreamError(response.status, code, { message, diagnostics });
 }

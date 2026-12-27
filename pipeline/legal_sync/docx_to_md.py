@@ -44,6 +44,7 @@ _LEADING_OL_RE = re.compile(r"^(\d+)([.)]\s)")
 
 _EXPLICIT_CLAUSE_RE = re.compile(r"^(\d+(?:\.\d+)*)\.(?:\s+|$|(?=[а-яёА-ЯЁa-zA-Z]))(.*)$")
 _DOTLESS_CLAUSE_RE = re.compile(r"^(\d+)\s+[А-ЯЁA-Z]")
+_DOTLESS_SUBCLAUSE_RE = re.compile(r"^(\d+(?:\.\d+)+)\.\d+(?=\s+[А-ЯЁа-яё])")
 _EXPLICIT_SUBITEM_RE = re.compile(r"^([а-яёa-z0-9]{1,3}\))\s+(.*)$")
 _EXPLICIT_DASH_RE = re.compile(r"^[-–—•]\s+(.*)$")
 _TABLE_LABEL_RE = re.compile(r"^Таблица\s+\d+\.?$", re.IGNORECASE)
@@ -51,19 +52,35 @@ _ROMAN_HEADING_RE = re.compile(r"^[IVXLCDM]+\.$")
 _NUMERIC_HEADING_RE = re.compile(r"^\d+\.$")
 _SECTION_PREFIX_RE = re.compile(r"^(?:Раздел|Глава|Приложение)\s+[IVXLCDM\d]+", re.IGNORECASE)
 _GLOSSARY_HEADING_RE = re.compile(
-    r"^(?:Используемые\s+(?:понятия|обозначения)|Понятия и сокращения|Термины(?:,\s*определения|\s+и\s+определения)|"
+    r"^(?:Используемые\s+(?:понятия|обозначения)|Понятия и сокращения|Термины(?:,\s*(?:определения|сокращения)|\s+и\s+определения)|"
     r"Список используемых понятий|Основные понятия)",
     re.IGNORECASE,
 )
-_GLOSSARY_TERM_RE = re.compile(r"^((?:[^–—(]|\([^)]*\)){2,110}?)\s+[–—-]\s+(.+)$")
+# A term starts like a sentence. A lower-case line with a dash continues the previous definition.
+_GLOSSARY_TERM_RE = re.compile(r"^(?=[«\"(]?[А-ЯЁA-Z0-9])((?:[^–—(]|\([^)]*\)){2,110}?)\s+[–—-]\s+(.+)$")
 _RASTER_SIGNATURES = {"png": b"\x89PNG\r\n\x1a\n", "jpg": b"\xff\xd8\xff", "jpeg": b"\xff\xd8\xff"}
+# Only recognisable requisites may be left out of the page: the fidelity check excuses these lines.
+_STAMP_DATE = (
+    r"(?:от\s+)?[«\"]?\d{1,2}(?:\.\d{2}\.\d{4}|[»\"]?\s+[а-я]+\s+\d{4})(?:\s*(?:г\.|года))?"
+    r"(?:\s*№\s*[\w./-]+)?"
+)
+_STAMP_ISSUER = (
+    r"(?:(?:приказом|решением|протоколом)(?:\s+уч[её]ного\s+совета)?|уч[её]ным\s+советом|ректором)"
+    rf"(?:\s+НИУ\s+ВШЭ)?(?:\s+{_STAMP_DATE})?"
+)
+_APPROVAL = r"УТВЕРЖДЕН[ОЫА]?"
+_APPENDIX = r"Приложение(?:\s+\d+)?"
 _STAMP_LINE_RE = re.compile(
-    r"^(?:Приложение(?:\s+\d+)?|к\s+(?:приказу|Положению|Порядку|Регламенту|Правилам)|"
-    r"от\s+\d|№\s*\d|УТВЕРЖДЕН[ОЫА]?|ученым\s+советом|ректор[а-я]*|\(протокол|"
-    r"протокол\s+от|Москва,?\s*\d{4}|НИУ\s+ВШЭ|Национального\s+исследовательского|"
-    r"Оглавление|Содержание)$",
+    rf"(?:{_APPENDIX}|(?:{_APPENDIX}\s+)?к\s+(?:приказу|Положению|Порядку|Регламенту|Правилам)"
+    r"(?:\s+НИУ\s+ВШЭ)?|"
+    rf"(?:приказа?\s+)?{_STAMP_DATE}|№\s*[\w./-]+|"
+    rf"{_APPROVAL}(?:\s+{_STAMP_ISSUER})?|(?:введен[оыа]?\s+в\s+действие\s+)?{_STAMP_ISSUER}|"
+    rf"НИУ\s+ВШЭ|ректор|\(?протокол\s+(?:{_STAMP_DATE}|№\s*[\w./-]+)\)?|Москва,?\s*\d{{4}}(?:\s*г\.?)?|"
+    r"(?:университета\s+)?[«\"]Высшая\s+школа\s+экономики[»\"]|Оглавление|Содержание)",
     re.IGNORECASE,
 )
+_OBJECT_TAGS = {f"{W}drawing", f"{W}pict", f"{W}object", f"{M}oMath"}
+
 
 _TRANSLIT = {
     "а": "a",
@@ -214,6 +231,8 @@ def _iter_body_blocks(body: ET.Element) -> list[ET.Element]:
     for child in body:
         if child.tag in (f"{W}p", f"{W}tbl"):
             blocks.append(child)
+        elif child.tag == "{http://schemas.openxmlformats.org/markup-compatibility/2006}AlternateContent":
+            raise ValueError("Unsupported block-level mc:AlternateContent in DOCX")
         elif child.tag == f"{W}sdt":
             if _is_toc_sdt(child):
                 continue
@@ -252,6 +271,14 @@ def _plain_text(el: ET.Element) -> str:
         elif node.tag == f"{W}noBreakHyphen":
             parts.append("-")
     return _clean_ws("".join(parts))
+
+
+def _words(text: str) -> list[str]:
+    return re.findall(r"[^\W_]+", text.casefold().replace("ё", "е"))
+
+
+def _has_content(footnote: ET.Element) -> bool:
+    return bool(_plain_text(footnote)) or any(node.tag in _OBJECT_TAGS for node in footnote.iter())
 
 
 def _is_all_bold(p: ET.Element) -> bool:
@@ -315,6 +342,7 @@ class _DocxConverter:
         fn_prefix: str = "fn",
         heading_base_level: int = 2,
         skip_title: str = "",
+        document_title: str = "",
     ) -> None:
         self._id_prefix = id_prefix
         self._clause_prefix = id_prefix
@@ -322,11 +350,13 @@ class _DocxConverter:
         self._heading_base_level = heading_base_level
         title = re.sub(r"^Приложение\s+\d+\.\s+", "", skip_title, flags=re.IGNORECASE)
         self._skip_title = re.sub(r"\s+", " ", title).strip().casefold()
+        self._title_words = _words(document_title or title)
         self._merged_title_suffix = ""
         self._appendix_title_in_body = False
         self._has_roman_headings = False
         self._used_ids: set[str] = set()
         self._assets: dict[str, ExtractedAsset] = {}
+        self._rendered_objects: set[ET.Element] = set()
         self._used_footnotes: list[str] = []
         self._table_footnotes: list[str] = []
         self._footnotes_raw: dict[str, ET.Element] = {}
@@ -358,11 +388,7 @@ class _DocxConverter:
                 for fn in fn_root.findall(f"{W}footnote"):
                     ftype = fn.attrib.get(f"{W}type", "")
                     fid = fn.attrib.get(f"{W}id", "")
-                    if (
-                        ftype not in ("separator", "continuationSeparator")
-                        and fid
-                        and _plain_text(fn).strip()
-                    ):
+                    if ftype not in ("separator", "continuationSeparator") and fid and _has_content(fn):
                         self._footnotes_raw[fid] = fn
             doc_root = ET.fromstring(z.read("word/document.xml"))
             expressions = list(doc_root.iter(f"{M}oMath"))
@@ -372,20 +398,13 @@ class _DocxConverter:
             body = doc_root.find(f"{W}body")
             if body is not None:
                 self._process_body(body)
+            # Footnotes may hold images, so they are rendered while the archive is open.
+            self._out.extend(
+                f"[^{self._fn_prefix}_{fid}]: {self._render_footnote(fid)}" for fid in self._used_footnotes
+            )
 
     def result(self) -> ConvertedDocx:
         md = "\n\n".join(part for part in self._out if part.strip()).strip()
-        if self._used_footnotes:
-            fn_blocks: list[str] = []
-            for fid in self._used_footnotes:
-                fn_el = self._footnotes_raw.get(fid)
-                if fn_el is None:
-                    continue
-                fn_text = self._render_footnote(fn_el)
-                if fn_text:
-                    fn_blocks.append(f"[^{self._fn_prefix}_{fid}]: {fn_text}")
-            if fn_blocks:
-                md = f"{md}\n\n" + "\n\n".join(fn_blocks)
         return ConvertedDocx(
             markdown=md,
             approval_lines=self._approval_lines,
@@ -426,16 +445,15 @@ class _DocxConverter:
     def _render_drawing(
         self, child: ET.Element, *, rels: dict[str, tuple[str, str]], as_html: bool
     ) -> str | None:
-        blip = child.find(f".//{A}blip")
-        imagedata = child.find(f".//{V}imagedata")
-        rid = (
-            blip.attrib.get(f"{R}embed", "")
-            if blip is not None
-            else (imagedata.attrib.get(f"{R}id", "") if imagedata is not None else "")
-        )
+        images = [*child.iter(f"{A}blip"), *child.iter(f"{V}imagedata")]
+        if len(images) != 1:
+            return None
+        image = images[0]
+        rid = image.get(f"{R}embed" if image.tag == f"{A}blip" else f"{R}id")
         fname = self._extract_image(rid, rels) if rid else None
         if not fname:
             return None
+        self._rendered_objects.add(child)
         docpr = child.find(".//{http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing}docPr")
         alt_raw = (docpr.attrib.get("descr") or docpr.attrib.get("title") or "") if docpr is not None else ""
         alt_clean = re.sub(r"\s+", " ", alt_raw).strip()
@@ -548,6 +566,7 @@ class _DocxConverter:
                 )
 
     def _render_math(self, expression: ET.Element, *, display: bool, as_html: bool) -> str:
+        self._rendered_objects.add(expression)
         tex = re.sub(r"\{\\bullet\s+([^{}]+)\}_", r"\\bullet \1_", self._office_math[expression])
         # Word also stores literal prose before some variable definitions as OMML.
         if re.fullmatch(r"[а-яёА-ЯЁ]+\\?", tex):
@@ -638,12 +657,33 @@ class _DocxConverter:
         rendered = self._format_tokens(tokens, as_html=as_html)
         return re.sub(r"[ \t]{2,}(?![ \t\n])", " ", rendered).strip()
 
-    def _render_footnote(self, fn_el: ET.Element) -> str:
+    def _check_objects(self, block: ET.Element, where: str) -> None:
+        if block.tag in (f"{W}del", f"{W}moveFrom") or (block.tag == f"{W}p" and _is_toc_paragraph(block)):
+            return
+        if block.tag in _OBJECT_TAGS:
+            if block not in self._rendered_objects:
+                raise ValueError(f"{where} has an object that cannot be converted: {block.tag}")
+            return
+        for child in block:
+            self._check_objects(child, where)
+
+    def _render_footnote(self, fid: str) -> str:
         paras = [
             self._render_inlines(p, rels=self._fn_rels, as_html=False, allow_footnotes=False)
-            for p in fn_el.findall(f".//{W}p")
+            for p in self._footnotes_raw[fid].findall(f".//{W}p")
         ]
-        return " ".join(p for p in paras if p).strip()
+        text = " ".join(p for p in paras if p).strip()
+        self._check_objects(self._footnotes_raw[fid], f"Footnote {fid}")
+        if not text:
+            raise ValueError(f"Footnote {fid} has content that cannot be converted")
+        return text
+
+    def _render_heading_text(self, p: ET.Element) -> str:
+        """Heading text that keeps formulas and images; plain text alone would lose them."""
+        tokens: list[tuple[str, str, bool, bool]] = []
+        self._collect_inline_tokens(p, rels=self._rels, as_html=False, allow_footnotes=False, out=tokens)
+        plain_tokens = [(kind, text, False, False) for kind, text, _, _ in tokens]
+        return re.sub(r"\s+", " ", self._format_tokens(plain_tokens, as_html=False)).strip()
 
     def _flush_clause(self) -> None:
         if self._open_clause is None:
@@ -695,11 +735,11 @@ class _DocxConverter:
         return (
             (jc == "center" or (bold and _EXPLICIT_CLAUSE_RE.match(plain) is None))
             and not plain.endswith((";", ".", ","))
-            and (self._started_body or not _STAMP_LINE_RE.match(plain))
+            and (self._started_body or not _STAMP_LINE_RE.fullmatch(plain))
             and len(plain) <= 180
         )
 
-    def _is_preamble_line(self, plain: str, marker: ListMarker | None) -> bool:
+    def _is_preamble_line(self, p: ET.Element, plain: str, marker: ListMarker | None) -> bool:
         if self._started_body or marker is not None:
             return False
         if _GLOSSARY_HEADING_RE.match(plain):
@@ -708,12 +748,39 @@ class _DocxConverter:
             return False
         if _EXPLICIT_CLAUSE_RE.match(plain):
             return False
-        if _STAMP_LINE_RE.match(plain):
-            return True
-        return len(plain) < 350 and not plain.endswith(".")
+        return bool(_STAMP_LINE_RE.fullmatch(plain)) or self._repeats_title(p, plain)
+
+    def _is_unknown_preamble(self, p: ET.Element, plain: str, marker: ListMarker | None) -> bool:
+        return (
+            not self._started_body
+            and marker is None
+            and _pstyle(p) not in self._heading_styles
+            and p.find(f".//{W}footnoteReference") is None
+            and len(plain) < 350
+            and not plain.endswith(".")
+            and not _GLOSSARY_HEADING_RE.match(plain)
+            and not _SECTION_PREFIX_RE.match(plain)
+            and not re.match(r"^(?:\d+(?:\.\d+)*\.|[IVXLCDM]+\.)", plain)
+        )
+
+    def _repeats_title(self, p: ET.Element, plain: str) -> bool:
+        """The page prints the title as its own heading, so a line of it before the body is a repeat."""
+        words = _words(plain)
+        if _alignment(p) != "center":
+            return bool(words) and words == self._title_words
+        size = len(words)
+        return size > 0 and any(
+            self._title_words[i : i + size] == words for i in range(len(self._title_words) - size + 1)
+        )
 
     def _emit_heading(
-        self, title_plain: str, title_rendered: str, marker: ListMarker | None, *, level: int = 2
+        self,
+        title_plain: str,
+        title_rendered: str,
+        marker: ListMarker | None,
+        *,
+        level: int = 2,
+        title_markdown: str | None = None,
     ) -> None:
         self._flush_clause()
         self._started_body = True
@@ -728,7 +795,7 @@ class _DocxConverter:
             matches = normalized == self._skip_title
             self._skip_title = ""
             if matches:
-                if not self._out:
+                if not self._out and title_markdown is None:
                     self._sec_counter += 1
                     sid = self._unique_id(f"sec_{self._sec_counter}")
                     self._merged_title_suffix = f"{fn_refs}[]{{#{sid}}}"
@@ -754,7 +821,7 @@ class _DocxConverter:
             self._in_template = True
         if not self._id_prefix and (app_m := re.match(r"^Приложение\s+(\d+)\b", full, re.IGNORECASE)):
             self._clause_prefix = f"app_{app_m.group(1)}_"
-        self._in_glossary = bool(_GLOSSARY_HEADING_RE.match(title_plain))
+        self._in_glossary = bool(_GLOSSARY_HEADING_RE.match(re.sub(r"^\d+\.\s*", "", title_plain)))
         self._current_heading = full
         self._sec_counter += 1
         if self._in_glossary:
@@ -762,7 +829,11 @@ class _DocxConverter:
         else:
             sid = self._unique_id(f"sec_{self._sec_counter}")
         hashes = "#" * level
-        self._out.append(f"{hashes} {escape_pandoc_text(full)}{fn_refs} {{#{sid}}}")
+        text = escape_pandoc_text(full)
+        if title_markdown is not None:
+            prefix = full.removesuffix(title_plain)
+            text = f"{escape_pandoc_text(prefix)}{title_markdown}"
+        self._out.append(f"{hashes} {text}{fn_refs} {{#{sid}}}")
 
     def _emit_body_paragraph(
         self, plain: str, rendered: str, marker: ListMarker | None, dotless_clause: str | None
@@ -811,7 +882,40 @@ class _DocxConverter:
                 attrs += f' source-number="{clause_num}"'
             self._open_new_clause(cid, attrs, escape_line_start(body_md))
         else:
+            if self._returns_to_parent_clause(plain):
+                self._flush_clause()
             self._append_to_clause_or_body(escape_line_start(rendered))
+
+    def _returns_to_parent_clause(self, plain: str) -> bool:
+        """Whether an unnumbered paragraph follows a finished enumeration («4.1.4 …; 4.1.5 … .»).
+
+        An item of an enumeration starts with a lower-case letter and the last one ends with a full stop.
+        A new sentence after it belongs to the clause above, not to the last item.
+        """
+        if self._open_clause is None or not self._open_clause[2]:
+            return False
+        _, attrs, lines = self._open_clause
+        number = re.match(r'number="([\d.]+)"', attrs)
+        return (
+            number is not None
+            and number[1].count(".") >= 2
+            and lines[0].lstrip("*")[:1].islower()
+            and lines[-1].rstrip("*").endswith(".")
+            and plain[:1].isupper()
+        )
+
+    def _dotless_subclause(self, plain: str) -> str | None:
+        """Number of a clause printed as «4.4.1 текст», if it continues the numbering of the open clause.
+
+        Without that context a line can start with a version or a date.
+        """
+        match = _DOTLESS_SUBCLAUSE_RE.match(plain)
+        if match is None or self._open_clause is None:
+            return None
+        current = re.match(r'number="([\d.]+)"', self._open_clause[1])
+        if current is None or not f"{current[1]}.".startswith(f"{match[1]}."):
+            return None
+        return match[0]
 
     def _handle_paragraph(
         self, p: ET.Element, previous: ET.Element | None, following: ET.Element | None
@@ -820,7 +924,8 @@ class _DocxConverter:
             return
         plain = _plain_text(p)
         rendered = self._render_inlines(p)
-        if not plain and "![" not in rendered and p.find(f".//{M}oMath") is None:
+        has_objects = any(node.tag in _OBJECT_TAGS for node in p.iter())
+        if not rendered.strip():
             return
         marker = self._numbering.next_marker(p)
         dotless_clause = None
@@ -829,6 +934,8 @@ class _DocxConverter:
             # A printed child number disambiguates a missing full stop from prose that starts with a number.
             if _plain_text(following).startswith(f"{number}.1. "):
                 dotless_clause = number
+        if marker is None and dotless_clause is None:
+            dotless_clause = self._dotless_subclause(plain)
         if (
             marker is None
             and self._open_clause is not None
@@ -846,7 +953,8 @@ class _DocxConverter:
             self._append_to_clause_or_body(rendered)
             return
         if (
-            self._is_preamble_line(plain, marker)
+            self._is_preamble_line(p, plain, marker)
+            and not has_objects
             and _pstyle(p) not in self._heading_styles
             and dotless_clause is None
             and p.find(f".//{W}footnoteReference") is None
@@ -854,13 +962,23 @@ class _DocxConverter:
         ):
             self._approval_lines.append(plain)
             return
+        if dotless_clause is None and self._is_unknown_preamble(p, plain, marker):
+            # Not a requisite, so the reader must see it. The numbering of sections starts with the body.
+            self._append_to_clause_or_body(escape_line_start(rendered))
+            return
         if dotless_clause is None and self._is_section_heading(p, plain, marker):
             lvl = (
                 self._heading_base_level + 1
                 if (self._heading_styles.get(_pstyle(p), 0) >= 1)
                 else self._heading_base_level
             )
-            self._emit_heading(plain, rendered, marker, level=lvl)
+            self._emit_heading(
+                plain,
+                rendered,
+                marker,
+                level=lvl,
+                title_markdown=self._render_heading_text(p) if has_objects else None,
+            )
             return
         self._started_body = True
         self._emit_body_paragraph(plain, rendered, marker, dotless_clause)
@@ -967,12 +1085,8 @@ class _DocxConverter:
         lines = [scoring_table(rows) or self._render_standard_table(rows)]
         new_fns = self._table_footnotes[before_fn:]
         for fid in new_fns:
-            fn_el = self._footnotes_raw.get(fid)
-            if fn_el is not None:
-                fn_text = self._render_footnote(fn_el)
-                if fn_text:
-                    lines.append("")
-                    lines.append(f"\\[{fid}\\] {fn_text}")
+            lines.append("")
+            lines.append(f"\\[{fid}\\] {self._render_footnote(fid)}")
         return "\n".join(lines)
 
     @staticmethod
@@ -990,25 +1104,28 @@ class _DocxConverter:
         return "\n".join([*lines, "</tbody>", "</table>"])
 
     def _is_approval_table(self, tbl: ET.Element) -> bool:
-        txt = " ".join(t for p in tbl.iter(f"{W}p") if (t := _plain_text(p)))
-        if not self._started_body:
-            return (
-                bool(
-                    re.search(
-                        r"УТВЕРЖДЕН|к\s+(?:приказу|Положению|Порядку|Регламенту|Правилам)", txt, re.IGNORECASE
-                    )
-                )
-                and len(txt) < 1200
-            )
-        return (
-            bool(
-                re.match(
-                    r"^Приложение(?:\s+\d+)?\s+к\s+(?:Положению|Порядку|Регламенту|Правилам)\b",
-                    txt,
+        if any(node.tag in _OBJECT_TAGS or node.tag == f"{W}footnoteReference" for node in tbl.iter()):
+            return False
+        lines = [text for p in tbl.iter(f"{W}p") if (text := _plain_text(p))]
+        if not lines:
+            return False
+        # A two-line appendix stamp may include the name of its parent document.
+        if (
+            len(lines) == 2
+            and len(tbl.findall(f".//{W}tc")) == 1
+            and re.fullmatch(_APPENDIX, lines[0], re.IGNORECASE)
+        ):
+            return bool(
+                re.fullmatch(
+                    r"к\s+(?:Положению|Порядку|Регламенту|Правилам)(?:\s+(?:[а-яё-]+|об?\s+[^.;:\d]+))?",
+                    lines[1],
                     re.IGNORECASE,
                 )
             )
-            and len(txt) < 400
+        return (
+            not self._started_body
+            and re.fullmatch(_APPROVAL, lines[0], re.IGNORECASE) is not None
+            and all(_STAMP_LINE_RE.fullmatch(line) for line in lines[1:])
         )
 
     def _table_caption_end(self, blocks: list[ET.Element], start: int) -> int:
@@ -1079,6 +1196,8 @@ class _DocxConverter:
                 if tbl_md:
                     self._append_to_clause_or_body(tbl_md)
         self._flush_clause()
+        for block in blocks:
+            self._check_objects(block, "Document")
 
 
 def convert_docx_bytes(
@@ -1088,12 +1207,18 @@ def convert_docx_bytes(
     fn_prefix: str = "fn",
     heading_base_level: int = 2,
     skip_title: str = "",
+    document_title: str = "",
 ) -> ConvertedDocx:
-    """Convert raw .docx bytes deterministically into Pandoc Markdown + extracted assets."""
+    """Convert raw .docx bytes deterministically into Pandoc Markdown + extracted assets.
+
+    `approval_lines` of the result lists what was left out before the body: requisites and lines that repeat
+    `document_title` (or `skip_title` of an appendix). Everything else stays in the Markdown.
+    """
     return _DocxConverter(
         data,
         id_prefix=id_prefix,
         fn_prefix=fn_prefix,
         heading_base_level=heading_base_level,
         skip_title=skip_title,
+        document_title=document_title,
     ).result()

@@ -5,12 +5,12 @@ import { paths } from "./paths.ts";
 
 /** Course syllabi (ПУД): `content/pud/<id>.yaml` → `pud/index.json` and `pud/<id>.json` (`pipeline/notes_build/pud.py`). */
 
-export const PUD_TITLE = "Планы учебных дисциплин";
+export const PUD_TITLE = "Программы учебных дисциплин";
 /** The section in the header, where the full title does not fit. */
 export const PUD_SHORT = "ПУДы";
 export const PUD_SCOPE = "programs";
 export const PUD_DESCRIPTION =
-  "Планы учебных дисциплин 1 курса ПИ ФКН: как считается оценка, элементы контроля и их веса, содержание курсов.";
+  "Программы учебных дисциплин 1 курса ПИ ФКН: как считается оценка, элементы контроля и их веса, содержание курсов.";
 
 const ModulesSchema = z.tuple([z.number(), z.number()]);
 export type ModuleSpan = z.infer<typeof ModulesSchema>;
@@ -33,13 +33,17 @@ export const PudIndexSchema = z.array(PudIndexEntrySchema);
 const WhenSchema = z.string();
 
 const PartSchema = z.object({ name: z.string(), when: WhenSchema.optional() });
+const InputMaxSchema = z.number().positive().max(10).optional();
 const ElementSchema = z.object({
   blocking: z.boolean().default(false),
   /** Under the threshold the grade is the mark of this work. */
   fail_is_grade: z.boolean().default(false),
+  input_max: InputMaxSchema,
   name: z.string(),
   note: z.string().optional(),
   parts: z.array(PartSchema).default([]),
+  /** The mark, or the mark of each part, is rounded to a whole number before it is weighed. */
+  rounded: z.boolean().default(false),
   threshold: z.number().optional(),
   weight: z.number(),
   when: WhenSchema.optional(),
@@ -47,6 +51,7 @@ const ElementSchema = z.object({
 export type PudElement = z.infer<typeof ElementSchema>;
 
 const OptionalExamSchema = z.object({
+  input_max: InputMaxSchema,
   skip_from: z.number(),
   skip_grade: z.number().optional(),
   /** Those who missed a work cannot skip the exam. */
@@ -58,6 +63,7 @@ const OptionalExamSchema = z.object({
 });
 
 const StageSchema = z.object({
+  calculator_note: z.string().optional(),
   elements: z.array(ElementSchema),
   /** The works are marked in points of the grade: the formula shows the weights in percent. */
   in_points: z.boolean().default(false),
@@ -110,7 +116,7 @@ export type PudBlock = {
 };
 
 /** The block of the research seminars; the study plan names them by the same id. */
-export const NIS_ID = "nis";
+const NIS_ID = "nis";
 const OTHER = "other";
 
 /** Where a row of the study plan leads: its syllabus, the seminars on the syllabi list; none without a syllabus. */

@@ -3,10 +3,12 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 
 import {
   downloadAll,
+  DownloadError,
   fetchOfflineManifest,
   isOfflineSupported,
   readCachedHashes,
 } from "#web/api/offline-cache.ts";
+import { failureDetail } from "#web/domain/failure.ts";
 import { countSavedDocs, type OfflineCount } from "#web/domain/offline.ts";
 
 import { whenOnOwnWorker } from "./sw-registration.ts";
@@ -24,13 +26,16 @@ export type DownloadState =
       readonly total: number;
     }
   | { readonly kind: "failed"; readonly message: string }
-  | { readonly kind: "idle" };
+  | { readonly kind: "idle" }
+  | { readonly kind: "paused" };
 
 export type OfflineStatus = {
   /** Saving needs a worker that controls the page (not yet on the very first visit). */
   readonly canDownload: boolean;
   /** `undefined` while unknown or when the site runs without a service worker. */
   readonly count: OfflineCount | undefined;
+  /** Why `count` could not be read; `null` when it was, or nobody asked yet. */
+  readonly countError: Error | null;
   readonly download: DownloadState;
   readonly startDownload: () => void;
 };
@@ -83,16 +88,23 @@ const useRecountOnCache = (): void => {
 };
 
 const downloadState = (
-  mutation: { readonly error: unknown; readonly status: string },
+  mutation: { readonly error: unknown; readonly isPaused: boolean; readonly status: string },
   progress: { readonly done: number; readonly total: number },
   background: undefined | { readonly done: number; readonly total: number },
 ): DownloadState => {
+  if (mutation.isPaused) {
+    return { kind: "paused" };
+  }
   if (mutation.status === "pending") {
     return { ...progress, kind: "running", source: "user" };
   }
   if (mutation.status === "error") {
-    const message = mutation.error instanceof Error ? mutation.error.message : "";
-    return { kind: "failed", message: message === "" ? "Не получилось скачать" : message };
+    // A download that received every file but did not save them says so itself.
+    const detail =
+      mutation.error instanceof DownloadError
+        ? mutation.error.message
+        : `Не получилось скачать материалы (${failureDetail(mutation.error)})`;
+    return { kind: "failed", message: detail };
   }
   return background === undefined
     ? { kind: "idle" }
@@ -106,16 +118,19 @@ export const useOfflineStatus = (): OfflineStatus => {
   const [progress, setProgress] = useState({ done: 0, total: 0 });
   useRecountOnCache();
 
-  const manifest = useQuery({
+  const manifestQuery = useQuery({
+    networkMode: "always",
     enabled: isOfflineSupported(),
     gcTime: Infinity,
     queryFn: fetchOfflineManifest,
     queryKey: ["offline-manifest"],
     staleTime: Infinity,
     throwOnError: false,
-  }).data;
+  });
+  const manifest = manifestQuery.data;
 
-  const count = useQuery({
+  const countQuery = useQuery({
+    networkMode: "always",
     enabled: manifest !== undefined,
     queryFn: async () =>
       manifest === undefined
@@ -123,7 +138,8 @@ export const useOfflineStatus = (): OfflineStatus => {
         : countSavedDocs(manifest, await readCachedHashes(manifest)),
     queryKey: [...COUNT_KEY, manifest?.version],
     throwOnError: false,
-  }).data;
+  });
+  const count = countQuery.data;
 
   const download = useMutation({
     mutationFn: async () => {
@@ -151,6 +167,7 @@ export const useOfflineStatus = (): OfflineStatus => {
   return {
     canDownload: isControlled && manifest !== undefined,
     count,
+    countError: manifestQuery.error ?? countQuery.error,
     download: downloadState(download, progress, background),
     startDownload: () => {
       download.mutate();

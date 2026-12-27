@@ -7,6 +7,7 @@ import type { ChatStep, LlmTool } from "../../types";
 
 import { isNonEmpty } from "../../text";
 import { textArg } from "./args";
+import { fitItems, fitText } from "./output-budget";
 import { type Bank, type BankQuestion, type Drawn, drawProblems } from "./problem-bank";
 
 export const BANK_DATA_URL = "https://hse.nalinor.dev/data/";
@@ -29,7 +30,7 @@ const bankList = (): string =>
 export const SAMPLE_PROBLEMS_TOOL: LlmTool = {
   type: "function",
   name: "sample_problems",
-  description: `Случайные задачи из банка генератора вариантов к КР, коллоквиуму или экзамену (тот же банк, что в «Генераторе вариантов» на странице подготовки). Для «проверь меня», тренировки и пробного варианта. Возвращает условия (LaTeX), ответ или ключевой шаг (answer), ссылки на теорию и разборы (передай строку из refs в read_block как id). has_solution: у задачи есть полный разбор — запроси его отдельным вызовом с ids, когда он понадобится. mode=variant без kind — целый вариант; number — номер задачи в нем, «1а» и «1б» — пункты одной задачи. Банки: ${bankList()}.`,
+  description: `Случайные задачи из банка генератора вариантов к КР, коллоквиуму или экзамену (тот же банк, что в «Генераторе вариантов» на странице подготовки). Для «проверь меня», тренировки и пробного варианта. Возвращает условия (LaTeX), ответ или ключевой шаг (answer), ссылки на теорию и разборы (передай строку из refs в read_block как id). has_solution: у задачи есть полный разбор — запроси его отдельным вызовом с ids, когда он понадобится. omitted_ids — задачи, которые не поместились в ответ. mode=variant без kind — целый вариант; number — номер задачи в нем, «1а» и «1б» — пункты одной задачи. Банки: ${bankList()}.`,
   parameters: {
     type: "object",
     properties: {
@@ -232,14 +233,58 @@ export function bankTitle(course: string, prepId: string): string {
   return subject === undefined ? prep : `${prep} по ${subject}`;
 }
 
+/** The problems that fit, the rest by id. A walkthrough that does not fit even alone is shortened. */
+function fitSample(
+  sample: Extract<BankSample, { problems: Record<string, unknown>[] }>,
+  budget: number,
+): { count: number; output: string } {
+  const { problems, ...rest } = sample;
+  const render = (kept: readonly Record<string, unknown>[]) => {
+    const omitted = problems.slice(kept.length).map((problem) => problem.id);
+    return { ...rest, problems: kept, ...(omitted.length > 0 && { omitted_ids: omitted }) };
+  };
+  const { kept, output } = fitItems(problems, budget, render);
+  const [first] = problems;
+  if (kept.length > 0 || typeof first?.solution !== "string") {
+    return { count: kept.length, output };
+  }
+  const shortened = fitText(
+    (solution) => JSON.stringify(render([{ ...first, solution, truncated: true }])),
+    first.solution,
+    budget,
+  );
+  return shortened.length <= budget ? { count: 1, output: shortened } : { count: 0, output };
+}
+
+/** A refusal that keeps its guidance: a short budget shortens the list of banks, it never drops it. */
+function fittedRefusal(sample: Extract<BankSample, { problems?: never }>, budget: number): string {
+  const { kinds, ...rest } = sample;
+  const { output } = fitItems(
+    kinds,
+    budget,
+    (kept, omitted): Record<string, unknown> => ({
+      ...rest,
+      kinds: kept,
+      ...(omitted > 0 && { kinds_left_out: omitted }),
+    }),
+  );
+  return output;
+}
+
 export async function runSampleProblems(
   args: Record<string, unknown>,
   fetcher: typeof fetch = fetch,
+  maxOutputChars = Infinity,
 ): Promise<{ output: string; step: ChatStep }> {
   const parsed = parseSampleArgs(args);
   if ("error" in parsed) {
+    // The names of the banks guide the next call: a short budget shortens the list, it never drops it.
     return {
-      output: JSON.stringify(parsed),
+      output: fitText(
+        (message) => JSON.stringify({ error: message }),
+        parsed.error,
+        maxOutputChars,
+      ),
       step: { kind: "sample", target: "генератор вариантов", state: "error" },
     };
   }
@@ -253,15 +298,14 @@ export async function runSampleProblems(
     }
     const bank: Bank = await res.json();
     const sample = sampleFromBank(bank, parsed);
-    return {
-      output: JSON.stringify(sample),
-      step: {
-        kind: "sample",
-        target,
-        state: "done",
-        ...(sample.problems !== undefined && { count: sample.problems.length }),
-      },
-    };
+    if (sample.problems === undefined) {
+      return {
+        output: fittedRefusal(sample, maxOutputChars),
+        step: { kind: "sample", target, state: "done" },
+      };
+    }
+    const { count, output } = fitSample(sample, maxOutputChars);
+    return { output, step: { kind: "sample", target, state: "done", count } };
   } catch (error) {
     return {
       output: JSON.stringify({

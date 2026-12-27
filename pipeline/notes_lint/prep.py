@@ -17,21 +17,29 @@ from notes_build.common import (
 
 from .common import (
     EQ_LABEL_RE,
+    ISO_DATE_RE,
     PREFIX,
     Labels,
     Meta,
     Node,
     Report,
     ast_of,
+    attribute_nodes,
+    check_attribute_slashes,
+    check_block_type,
     check_cite,
     check_div_classes,
+    check_fields,
     check_math,
     check_practice,
+    check_raw,
     check_stray_dollar,
     check_tag,
     check_texts,
+    check_tikz_code,
     headings,
     is_h1,
+    parse_day,
     text_of_block,
     walk,
 )
@@ -40,33 +48,25 @@ PREP_LABEL_RE = re.compile(
     r"^(ex|rem|prob|fig|eq|sec):((?:kr|colloq|exam)\d+|quiz_[a-z0-9][a-z0-9_]*):[a-z0-9][a-z0-9-]*$"
 )
 TYPE_OF_PREFIX = {v: k for k, v in PREFIX.items()} | {"fig": "figure", "eq": "equation", "sec": "section"}
-ISO_DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
 PREP_GONE = re.compile(r"(Вопросы для самопроверки|Самопроверка|Блиц)", re.IGNORECASE)
+PREP_FIELDS = (
+    "course",
+    "title",
+    "event",
+    "date",
+    "active_until",
+    "highlight_from",
+    "quiz_number",
+    "quiz_topic",
+    "archived",
+    "pdf",
+)
 EVENT_NAME = {"colloq": "colloquium", "exam": "exam", "quiz": "quiz"}
 EVENT_SECTION = {"colloq": "О коллоквиуме", "exam": "Об экзамене", "quiz": "О квизе"}
 
 
 def _blank(value: object) -> bool:
     return value in (None, "")
-
-
-def _parse_dates(rep: Report, rel: str, meta: Meta) -> dict[str, dt.date]:
-    dates: dict[str, dt.date] = {}
-    for k in ("date", "active_until", "highlight_from"):
-        value = meta.get(k)
-        if _blank(value):
-            continue
-        # The site compares dates lexicographically.
-        if type(value) is dt.date:
-            dates[k] = value
-        elif isinstance(value, str) and ISO_DATE_RE.fullmatch(value):
-            try:
-                dates[k] = dt.date.fromisoformat(value)
-            except ValueError:
-                rep.err(rel, f"{k}={value!r}: no such date")
-        else:
-            rep.err(rel, f"{k}={value!r} is not in YYYY-MM-DD format")
-    return dates
 
 
 def _event_days(rep: Report, rel: str, meta: Meta, kind: str, src: Path, course: str) -> Meta:
@@ -136,9 +136,23 @@ def _is_within(day: str, first: object, last: object) -> bool:
     """`day` is YYYY-MM-DD, or MM-DD of any year: an event may run over the New Year."""
     if not isinstance(first, str) or not isinstance(last, str):
         return False
-    if ISO_DATE_RE.fullmatch(day):
-        return first <= day <= last
-    return any(first <= f"{year}-{day}" <= last for year in (first[:4], last[:4]))
+    try:
+        start, end = dt.date.fromisoformat(first), dt.date.fromisoformat(last)
+    except ValueError:
+        return False
+    candidates = (
+        [day]
+        if ISO_DATE_RE.fullmatch(day)
+        else (f"{year:04}-{day}" for year in range(start.year, end.year + 1))
+    )
+    for candidate in candidates:
+        try:
+            date = dt.date.fromisoformat(candidate)
+        except ValueError:
+            continue
+        if start <= date <= end:
+            return True
+    return False
 
 
 def _days(first: object, last: object) -> str:
@@ -148,7 +162,8 @@ def _days(first: object, last: object) -> str:
 
 
 def _check_dates(rep: Report, rel: str, meta: Meta, event: str) -> None:
-    dates = _parse_dates(rep, rel, meta)
+    days = {k: parse_day(rep, rel, meta, k) for k in ("date", "active_until", "highlight_from")}
+    dates = {k: day for k, day in days.items() if day is not None}
     if _blank(meta.get("date")):
         for k in ("active_until", "highlight_from"):
             if not _blank(meta.get(k)):
@@ -187,13 +202,17 @@ def _check_flags(rep: Report, rel: str, meta: Meta) -> None:
 
 
 def _own_labels(blocks: list[Node]) -> set[str]:
+    """Labels that the filter registers: a block without a number is not a target of a reference."""
     own: set[str] = set()
 
     def collect(n: Node) -> None:
-        if n["t"] in ("Div", "CodeBlock", "Header"):
-            ident = n["c"][0][0] if n["t"] != "Header" else n["c"][1][0]
-            if ident:
+        if n["t"] in ("Div", "CodeBlock"):
+            ident, classes, kv = n["c"][0]
+            numbered = PREFIX.keys() & classes and "unnumbered" not in classes and "ref" not in dict(kv)
+            if ident and (numbered if n["t"] == "Div" else "tikz" in classes):
                 own.add(ident)
+        elif n["t"] == "Header" and n["c"][1][0].startswith("sec:"):
+            own.add(n["c"][1][0])
         elif n["t"] == "Str" and EQ_LABEL_RE.fullmatch(n["c"]):
             own.add(n["c"][2:-1])
 
@@ -203,8 +222,15 @@ def _own_labels(blocks: list[Node]) -> set[str]:
 
 class _PrepNodeChecker:
     def __init__(
-        self, rep: Report, rel: str, exam: str, course_labels: dict[str, Any], own: set[str]
+        self,
+        rep: Report,
+        rel: str,
+        exam: str,
+        course_labels: dict[str, Any],
+        own: set[str],
+        pdf_only: set[int],
     ) -> None:
+        self.pdf_only = pdf_only
         self.rep, self.rel, self.exam, self.course_labels = rep, rel, exam, course_labels
         self.known = {**course_labels, **dict.fromkeys(own, True)}
 
@@ -230,6 +256,8 @@ class _PrepNodeChecker:
         if ref:
             if ref not in self.course_labels:
                 self.rep.err(self.rel, f"ref={ref} not found in the course notes")
+            else:
+                check_block_type(self.rep, self.rel, ref, classes, self.course_labels)
         elif kinds and kinds[0] not in ("example", "remark", "problem"):
             self.rep.err(
                 self.rel,
@@ -248,6 +276,7 @@ class _PrepNodeChecker:
                 self.rep.err(self.rel, "the figure has no caption=")
             if n["c"][0][0]:
                 self.check_label(n["c"][0][0])
+            check_tikz_code(self.rep, self.rel, n["c"][0][0], n["c"][1])
         elif t == "Header":
             ident = n["c"][1][0]
             if ident.startswith("sec:"):
@@ -260,8 +289,21 @@ class _PrepNodeChecker:
             check_stray_dollar(self.rep, self.rel, n["c"])
         elif t == "Str" and EQ_LABEL_RE.fullmatch(n["c"]):
             self.check_label(n["c"][2:-1])
+        elif t in ("RawInline", "RawBlock") and id(n) not in self.pdf_only:
+            check_raw(self.rep, self.rel, n)
         elif t == "Image":
             self.rep.err(self.rel, "image files are forbidden: figures only as ```tikz")
+
+
+def _generator_for_pdf(blocks: list[Node], exam: str) -> set[int]:
+    """The LaTeX blocks that stand for the generator in the PDF (context/markup.md §11), by id()."""
+    inside, found = False, set()
+    for b in blocks:
+        if b["t"] == "Header":
+            inside = b["c"][1][0] == f"sec:{exam}:{ticket_bank.GENERATOR_SECTION}"
+        elif inside and b["t"] == "RawBlock" and b["c"][0] == "latex":
+            found.add(id(b))
+    return found
 
 
 def _check_outline(rep: Report, rel: str, meta: Meta, blocks: list[Node], exam: str) -> None:
@@ -358,15 +400,20 @@ def lint_prep(path: Path, rel: str, cfg: dict[str, Any], labels: Labels, rep: Re
     if exam not in PREP_IDS:
         rep.err(rel, f"prep file name must be {PREP_FILES} (site routes)")
     kind = prep_kind(exam)
+    check_fields(rep, rel, meta, PREP_FIELDS)
     _check_quiz_fields(rep, rel, meta, kind)
     _check_flags(rep, rel, meta)
     days = _event_days(rep, rel, meta, kind, src, course)
     _check_dates(rep, rel, days, EVENT_NAME.get(kind, "midterm"))
 
+    check_attribute_slashes(rep, rel, path.read_text(encoding="utf-8"))
     blocks = ast_of(path)["blocks"]
     own = _own_labels(blocks)
     course_labels = labels.get(course, {})
-    walk(blocks, _PrepNodeChecker(rep, rel, exam, course_labels, own).check_node)
+    checker = _PrepNodeChecker(rep, rel, exam, course_labels, own, _generator_for_pdf(blocks, exam))
+    walk(blocks, checker.check_node)
+    for n in attribute_nodes(blocks):
+        checker.check_node(n)
     check_texts(rep, rel, blocks)
     check_practice(rep, rel, blocks)
     bank = lint_bank(path, course, exam, labels, own, rep, src=src)

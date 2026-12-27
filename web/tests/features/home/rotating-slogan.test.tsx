@@ -1,4 +1,5 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -33,6 +34,19 @@ const stubReducedMotion = (isReduced: boolean) => {
 const elapse = (ms: number) => {
   act(() => {
     vi.advanceTimersByTime(ms);
+  });
+};
+
+/**
+Focuses the button the way the keyboard does. jsdom does not know `:focus-visible`, so the test pretends that
+the focus of the button came from the keyboard.
+*/
+const focusFromKeyboard = (button: HTMLElement) => {
+  vi.spyOn(button, "matches").mockImplementation(
+    (selector) => selector === ":focus-visible" && document.activeElement === button,
+  );
+  act(() => {
+    button.focus();
   });
 };
 
@@ -136,16 +150,68 @@ describe("RotatingSlogan", () => {
     expect(screen.getByRole("heading", { level: 1 })).toHaveAccessibleName(SECOND);
   });
 
-  it("switches on click; a click in the middle of a transition is ignored", () => {
+  it.each([
+    {
+      end: "blur",
+      first: "pointerLeave",
+      name: "the pointer leaves while the button is still focused",
+    },
+    { end: "pointerLeave", first: "blur", name: "focus leaves while the pointer is still over" },
+  ] as const)("keeps the pause when $name, until both are gone", ({ end, first }) => {
     const { container } = render(<RotatingSlogan />);
     const root = container.firstElementChild;
     if (root === null) {
       throw new Error("no slogan");
     }
-    fireEvent.click(root);
-    fireEvent.click(root);
+    const button = screen.getByRole("button", { name: "Следующий слоган" });
+    focusFromKeyboard(button);
+    expect(button).toHaveFocus();
+    fireEvent.pointerEnter(root, { pointerType: "mouse" });
+    const leaving = {
+      blur: () => {
+        act(() => {
+          button.blur();
+        });
+      },
+      pointerLeave: () => {
+        fireEvent.pointerLeave(root, { pointerType: "mouse" });
+      },
+    };
+
+    leaving[first]();
+    elapse(3 * HOLD_MS);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveAccessibleName(FIRST);
+
+    leaving[end]();
+    elapse(HOLD_MS + WORDS_GAP_MS);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveAccessibleName(SECOND);
+  });
+
+  it("switches on click; a click in the middle of a transition is ignored", () => {
+    render(<RotatingSlogan />);
+    const button = screen.getByRole("button", { name: "Следующий слоган" });
+    fireEvent.click(button);
+    fireEvent.click(button);
     elapse(WORDS_GAP_MS);
     expect(screen.getByRole("heading", { level: 1 })).toHaveAccessibleName(SECOND);
+  });
+
+  it("switches from the keyboard", async () => {
+    vi.useRealTimers();
+    render(<RotatingSlogan />);
+    await userEvent.tab();
+    expect(screen.getByRole("button", { name: "Следующий слоган" })).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { level: 1 })).toHaveAccessibleName(SECOND);
+    });
+  });
+
+  it("stays still in a tab opened in the background", () => {
+    vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+    render(<RotatingSlogan />);
+    elapse(3 * HOLD_MS);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveAccessibleName(FIRST);
   });
 
   it("swaps instantly with prefers-reduced-motion", () => {

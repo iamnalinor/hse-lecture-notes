@@ -27,6 +27,11 @@ export const CONFIGURATION_ERROR_MESSAGE =
 /** A request refused by a rate limit binding (`rate-limit/limiter.ts`); `Retry-After` names the wait. */
 export const RATE_LIMITED_MESSAGE = "Слишком много запросов с этого адреса за минуту.";
 
+/** Refusals of routes that need the browser's own token, the session or a readable body. */
+export const BROWSER_TOKEN_MESSAGE = "Браузер не подтвержден. Обнови страницу.";
+export const SESSION_EXPIRED_MESSAGE = "Вход устарел. Войди еще раз.";
+export const INVALID_JSON_MESSAGE = "Запрос поврежден. Обнови страницу и попробуй еще раз.";
+
 const text = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 /** Cloudflare's own storage messages hold no user data; cut them short all the same. */
 const short = (s: string): string => s.replaceAll(/\s+/gu, " ").trim().slice(0, 200);

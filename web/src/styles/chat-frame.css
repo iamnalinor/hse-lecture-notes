@@ -16,7 +16,6 @@
   line-height: 24px;
   transform: translateX(100%);
   visibility: hidden;
-  will-change: transform;
   transition:
     transform 260ms var(--ai-ease),
     visibility 0s linear 260ms;
@@ -178,8 +177,11 @@ html.ai-open .ai-panel {
   background: var(--wash);
 }
 
+/* In a window too low for the quote, the field and the captions together the block scrolls instead of leaving it. */
 .ai-bottom {
-  flex: none;
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
   padding: 8px 16px 16px;
 }
 @media (max-width: 720px) {
@@ -355,11 +357,15 @@ html.ai-open .ai-panel {
   font-weight: 600;
 }
 .ai-load-error p {
-  margin: 4px 0 18px;
+  margin: 4px 0 0;
   color: var(--muted);
   font-size: 13px;
   line-height: 19px;
   text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.ai-load-error .ai-btn {
+  margin-top: 18px;
 }
 
 @media (prefers-reduced-motion: reduce) {

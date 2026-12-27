@@ -1,9 +1,13 @@
 import datetime as dt
+import itertools
+from collections import Counter
 from pathlib import Path
 
 import yaml
 
 from schemas import check as schema
+
+from .course_names import NAMES
 
 FILE = Path("program") / "curriculum-2026-y1.yaml"
 MODULES = 4
@@ -23,23 +27,39 @@ def load(path: Path) -> dict:
     return data
 
 
+def _repeated[T: (int, str)](values: list[T]) -> list[T]:
+    return sorted(value for value, count in Counter(values).items() if count > 1)
+
+
 def _check_discipline(d: dict, categories: set[str]) -> list[str]:
     where = f"discipline {d['id']!r}"
     errors = []
+    if d["id"] not in NAMES:
+        errors.append(f"{where}: no name in course-names.json")
     if d["category"] not in categories:
         errors.append(f"{where}: unknown category {d['category']!r}")
-    if any(d["hours"][a - 1] == 0 for a in d["attestations"]):
+    if any(d["hours"][int(a) - 1] == 0 for a in d["attestations"]):
         errors.append(f"{where}: attestation in a module with no hours")
     return errors
 
 
 def check_spans(data: dict) -> list[str]:
-    """Order of the dates of a schema-valid plan: from ≤ study_to ≤ to, breaks inside study days."""
+    """Dates of a schema-valid plan: every module once, in order, without overlaps, breaks inside study days.
+
+    Dates of some modules may be missing: the site then falls back to plain hours.
+    """
     spans = data["module_spans"]
     errors = [
         f"module_spans: module {s['module']}: need from ≤ study_to ≤ to"
         for s in spans
         if not s["from"] <= s["study_to"] <= s["to"]
+    ]
+    errors += [f"module_spans: module {m} is listed twice" for m in _repeated([s["module"] for s in spans])]
+    # The site shows the spans in this order, so it has to be the order of the modules.
+    errors += [
+        f"module_spans: module {b['module']} comes after module {a['module']}"
+        for a, b in itertools.pairwise(spans)
+        if b["module"] <= a["module"]
     ]
     if errors:
         return errors
@@ -48,6 +68,13 @@ def check_spans(data: dict) -> list[str]:
             errors.append(f"breaks: {b!r} — need from ≤ to")
         elif not any(s["from"] <= b["from"] and b["to"] <= s["study_to"] for s in spans):
             errors.append(f"breaks: {b!r} — outside module study days (from…study_to of one module)")
+    errors += [
+        f"module_spans: module {b['module']} must start after module {a['module']} ends"
+        for a, b in itertools.pairwise(spans)
+        if b["from"] <= a["to"]
+    ]
+    weeks = module_weeks(data)
+    errors += [f"module_spans: module {module} has no study days" for module, n in weeks.items() if n <= 0]
     return errors
 
 
@@ -83,10 +110,10 @@ def validate(data: dict) -> list[str]:
     errors = schema.validate("curriculum", data)
     if errors:
         return errors
-    cats = {c["id"] for c in data["categories"]}
-    errors = [e for d in data["disciplines"] for e in _check_discipline(d, cats)]
-    ids = [d["id"] for d in data["disciplines"]]
-    errors += [f"repeated id {i!r}" for i in sorted({i for i in ids if ids.count(i) > 1})]
+    cats = [c["id"] for c in data["categories"]]
+    errors = [f"repeated category {i!r}" for i in _repeated(cats)]
+    errors += [e for d in data["disciplines"] for e in _check_discipline(d, set(cats))]
+    errors += [f"repeated id {i!r}" for i in _repeated([d["id"] for d in data["disciplines"]])]
     errors += check_spans(data)
     return errors or _check_totals(data)
 
@@ -97,7 +124,8 @@ def export(path: Path) -> dict:
     errors = validate(data)
     if errors:
         raise CurriculumError(f"{path.name}: " + "; ".join(errors))
-    out = {k: data[k] for k in ("title", "categories", "disciplines")}
+    out = {k: data[k] for k in ("title", "categories")}
+    out["disciplines"] = [{**d, **NAMES[d["id"]]} for d in data["disciplines"]]
     # The site compares weekly workloads across modules of different lengths.
     weeks = module_weeks(data)
     out["module_spans"] = [{**s, "weeks": weeks[s["module"]]} for s in data["module_spans"]]

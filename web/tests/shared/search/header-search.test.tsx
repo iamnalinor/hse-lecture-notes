@@ -2,7 +2,7 @@ import type * as React from "react";
 
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { useLocation } from "react-router";
+import { useLocation, useNavigate } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { SearchEntry } from "#web/domain/schemas.ts";
@@ -95,6 +95,30 @@ const Location = () => {
   return <output data-testid="location">{decodeURIComponent(pathname + search + hash)}</output>;
 };
 
+const Travel = () => {
+  const navigate = useNavigate();
+  return (
+    <>
+      <button
+        onClick={() => {
+          void navigate("/calculus");
+        }}
+        type="button"
+      >
+        Вперед
+      </button>
+      <button
+        onClick={() => {
+          void navigate(-1);
+        }}
+        type="button"
+      >
+        Обратно
+      </button>
+    </>
+  );
+};
+
 const MANY: readonly SearchEntry[] = Array.from({ length: 20 }, (_, index) => ({
   anchor: `sec:many-${String(index)}`,
   course: "calculus",
@@ -154,7 +178,9 @@ describe("HeaderSearch", () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     results.isBroken = true;
     await userEvent.type(mount(), "ряд");
-    expect(await screen.findByRole("alert")).toHaveTextContent("Не удалось показать результаты");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Не удалось показать результаты (the formulas did not load)",
+    );
     expect(screen.getByRole("button", { name: "Обновить" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Показать еще/u })).toBeNull();
     expect(field()).toHaveValue("ряд");
@@ -298,9 +324,12 @@ describe("HeaderSearch", () => {
       removeEventListener: vi.fn<() => void>(),
     }));
     mount();
-    expect(field()).toHaveAttribute("tabindex", "-1");
+    await userEvent.tab();
+    expect(screen.getByRole("button", { name: "Поиск" })).toHaveFocus();
+    await userEvent.tab();
+    expect(field()).not.toHaveFocus();
     await userEvent.click(screen.getByRole("button", { name: "Поиск" }));
-    expect(field()).not.toHaveAttribute("tabindex");
+    expect(field()).toHaveFocus();
     await userEvent.keyboard("{Escape}");
     expect(screen.getByRole("button", { name: "Поиск" })).toHaveFocus();
   });
@@ -319,6 +348,22 @@ describe("HeaderSearch", () => {
 
   it("opens with the query from the address", async () => {
     mount("/?q=миноры");
+    expect(field()).toHaveValue("миноры");
+    expect(await screen.findByRole("option")).toHaveTextContent("Алгебра · Теория");
+  });
+
+  it("brings back the query of the page on Back, not the one typed on the page left", async () => {
+    renderWithApp(
+      <>
+        <HeaderSearch />
+        <Travel />
+      </>,
+      { route: "/?q=миноры" },
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Вперед" }));
+    await userEvent.clear(field());
+    await userEvent.type(field(), "ряд");
+    await userEvent.click(screen.getByRole("button", { name: "Обратно" }));
     expect(field()).toHaveValue("миноры");
     expect(await screen.findByRole("option")).toHaveTextContent("Алгебра · Теория");
   });

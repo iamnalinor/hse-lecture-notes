@@ -1,3 +1,4 @@
+import { failureDetail } from "#web/domain/failure.ts";
 import { formatSize } from "#web/domain/text.ts";
 import { DownloadIcon } from "#web/shared/ui/icons.tsx";
 
@@ -57,16 +58,31 @@ const IdleStatus = ({
 
 /** Offline availability and the action or progress of downloading the remaining files. */
 export const OfflineStatus = () => {
-  const { canDownload, count, download, startDownload } = useOfflineStatus();
+  const { canDownload, count, countError, download, startDownload } = useOfflineStatus();
+  if (countError !== null) {
+    // A storage that cannot be read is not silence: without it the reader cannot know what is saved.
+    return (
+      <span className="min-h-11 text-subhead text-muted" role="status">
+        Не удалось проверить, что сохранено офлайн ({failureDetail(countError)})
+      </span>
+    );
+  }
   if (count === undefined) {
     return null;
   }
   const isEverything = count.saved === count.total;
-  if (download.kind === "running") {
+  if (download.kind === "running" || download.kind === "paused") {
     if (isEverything) {
       return (
         <span className="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1">
           <span>Материалы доступны офлайн</span>
+        </span>
+      );
+    }
+    if (download.kind === "paused") {
+      return (
+        <span className="flex min-h-11 items-center text-subhead text-muted" role="status">
+          Нет сети. Сохраним материалы, когда она появится.
         </span>
       );
     }

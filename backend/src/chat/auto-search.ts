@@ -5,6 +5,7 @@ import type { AgentToolRunner } from "./tools/runner";
 
 import { sha256Hex } from "../crypto";
 import { logEvent } from "../logger";
+import { orAborted } from "../promises";
 import { codePoints, isNonEmpty } from "../text";
 import { savePromptContextStatement } from "./thread-repo";
 
@@ -70,6 +71,10 @@ function retrievalItem(query: string, output: string): LlmInputItem {
   };
 }
 
+function canAutoSearch(p: AgentLoopParams, s: TurnState): boolean {
+  return p.policy.autoSearch === true && s.toolCalls < p.policy.maxToolCalls;
+}
+
 /**
 Searches the materials with the question before the first round (owner, 30.11.2026: the result goes into the context
 as text, not as a made-up tool call). The item becomes part of the question's snapshot, stored again here, so the
@@ -79,11 +84,11 @@ export async function insertAutoSearch(
   p: AgentLoopParams,
   s: TurnState,
   prepared: PreparedTurnContext,
-  runner: AgentToolRunner,
+  { runner, signal }: { runner: AgentToolRunner; signal: AbortSignal },
 ): Promise<string[]> {
   const { snapshot } = prepared;
   if (
-    p.policy.autoSearch !== true ||
+    !canAutoSearch(p, s) ||
     snapshot.retrievalItems !== undefined ||
     !isNonEmpty(p.userMessageId)
   ) {
@@ -94,7 +99,10 @@ export async function insertAutoSearch(
     return [];
   }
   try {
-    const result = await runner.execute("search_materials", JSON.stringify({ query }));
+    const result = await orAborted(
+      signal,
+      async () => await runner.execute("search_materials", JSON.stringify({ query })),
+    );
     const refs = refsOf(result.output);
     logEvent("info", "auto_search", {
       runId: p.runId,
@@ -113,12 +121,14 @@ export async function insertAutoSearch(
       return [];
     }
     // Stored first: the model sees only what the next turn replays.
-    const saved = await savePromptContextStatement(p.db, {
+    const save = savePromptContextStatement(p.db, {
       userMessageId: p.userMessageId,
       snapshotJson: JSON.stringify(stored),
       runId: p.runId,
-    }).run();
+    });
+    const saved = await orAborted(signal, async () => await p.db.run(save));
     if (saved.meta.changes !== 1) {
+      Object.assign(s, { canContinue: false });
       logEvent("warn", "auto_search_skipped", { runId: p.runId, reason: "not_stored" });
       return [];
     }
@@ -132,7 +142,7 @@ export async function insertAutoSearch(
     p.sendFrame({ type: "step", steps: [...s.steps] });
     return refs;
   } catch (error) {
-    if (p.signal.aborted) {
+    if (signal.aborted) {
       throw error;
     }
     // The model can still search itself: the turn goes on without the head start.

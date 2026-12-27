@@ -33,7 +33,7 @@ const ReloadButton = () => {
       }}
       type="button"
     >
-      {isUpdating ? <Spinner /> : <RotateCwIcon size={16} />}
+      {isUpdating ? <Spinner size={16} /> : <RotateCwIcon size={16} />}
       Обновить
     </button>
   );

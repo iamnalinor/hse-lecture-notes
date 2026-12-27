@@ -30,9 +30,8 @@
     "course": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["name", "name_en", "weekday", "has_practice"],
+      "required": ["name_en", "weekday", "has_practice"],
       "properties": {
-        "name": {"type": "string", "pattern": "\\S"},
         "name_en": {"type": "string", "pattern": "\\S"},
         "weekday": {
           "description": "Lecture day, Monday = 0 and Sunday = 6.",

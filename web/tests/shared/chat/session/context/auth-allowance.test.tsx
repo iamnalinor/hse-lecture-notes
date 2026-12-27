@@ -5,6 +5,7 @@ import { MemoryRouter, useNavigate } from "react-router";
 import { expect, it, vi } from "vitest";
 
 import { TelegramLoginCancelled, TelegramLoginError } from "#web/api/chat/abort.ts";
+import { ensureBrowserAllowance } from "#web/api/chat/access.ts";
 import {
   ensureChatAllowance,
   fetchChatRunStatus,
@@ -16,7 +17,7 @@ import { readStoredAuth, saveDegraded } from "#web/api/chat/storage.ts";
 import { openChatMessageStream } from "#web/api/chat/stream.ts";
 import { ChatProvider, useChat } from "#web/shared/chat/session/context.tsx";
 import { forgetDraftsInMemory } from "#web/shared/chat/session/draft-storage.ts";
-import { makeAssistantMsg } from "#web/shared/chat/stream/helpers.ts";
+import { makeAssistantMsg, makeUserMsg } from "#web/shared/chat/stream/helpers.ts";
 
 import { seedChatAuth } from "../../../../support/chat-auth.ts";
 
@@ -369,24 +370,22 @@ it("shows the signed-in account while browser verification is pending and after 
   expect(chat.current.isLoginBusy).toBe(false);
 });
 
-it("states the stored session with every question and renews the allowance when the server rejects it", async () => {
+it("ends only the rejected stream session and reuses the allowance for the relay", async () => {
   const account = { id: 4, name: "Читатель" };
   seedChatAuth({
-    allowanceExpiresAt: Date.now() + 120_000,
+    allowanceExpiresAt: Date.now() + 1_200_000,
     allowanceToken: allowance.allowanceToken,
     browserToken: "browser",
     sessionToken: "expired",
     tier: "student",
     user: account,
+    maxQuestionChars: 1000,
   });
-  vi.mocked(ensureChatAllowance)
-    .mockResolvedValueOnce({ ...allowance, tier: "student", user: account })
-    .mockResolvedValueOnce({
-      ...allowance,
-      allowanceToken: "renewed",
-      tier: "student",
-      user: account,
-    });
+  vi.mocked(ensureChatAllowance).mockResolvedValueOnce({
+    ...allowance,
+    tier: "student",
+    user: account,
+  });
   const chat = mount();
   act(() => {
     chat.current.toggle();
@@ -412,31 +411,36 @@ it("states the stored session with every question and renews the allowance when 
       message,
     });
   });
-  // The failed question stays on screen with the server's reason; the allowance alone is dropped,
-  // so the next question makes the server settle the session as it does for the history loader.
   await waitFor(() => {
-    expect(readStoredAuth()).toMatchObject({
-      allowanceExpiresAt: 0,
-      allowanceToken: null,
-      browserToken: "browser",
-      sessionToken: "expired",
-      tier: "student",
-      user: account,
-    });
+    expect(readStoredAuth().sessionToken).toBeNull();
   });
+  expect(readStoredAuth()).toMatchObject({ browserToken: "browser", tier: "guest", user: null });
+  expect(readStoredAuth().maxQuestionChars).toBeUndefined();
   expect(chat.current.isStreaming).toBe(false);
-  expect(chat.current.messages.at(-1)).toMatchObject({
-    role: "assistant",
-    status: "error",
-    errorMessage: message,
+  expect(chat.current.user).toBeNull();
+  expect(chat.current.draft).toBe("");
+  expect(chat.current.messages).toEqual([]);
+  expect(chat.current.draftError).toMatch(/вход.*войди/iu);
+  const fetcher = vi.fn();
+  vi.stubGlobal("fetch", fetcher);
+  expect(
+    await ensureBrowserAllowance({
+      getContainer: () => null,
+      onInteractiveOpen: vi.fn(),
+      onInteractiveClose: vi.fn(),
+    }),
+  ).toMatchObject({ allowanceToken: "allowance" });
+  expect(fetcher).not.toHaveBeenCalled();
+  expect(openChatMessageStream).toHaveBeenCalledOnce();
+  mockLogin({ user: account, tier: "student" });
+  vi.mocked(ensureChatAllowance).mockResolvedValueOnce({
+    ...allowance,
+    user: account,
+    tier: "student",
   });
-  await act(() => chat.current.send("Вопрос"));
-  expect(ensureChatAllowance).toHaveBeenCalledTimes(2);
-  // The renewed allowance, not the rejected one, and the same session.
-  expect(vi.mocked(openChatMessageStream).mock.calls.at(-1)?.[1]).toMatchObject({
-    allowanceToken: "renewed",
-    sessionToken: "expired",
-  });
+  await act(() => chat.current.login());
+  expect(chat.current.draft).toBe("Вопрос");
+  expect(openChatMessageStream).toHaveBeenCalledOnce();
 });
 
 it("sends a guest's question with an explicit null session", async () => {
@@ -629,3 +633,74 @@ it.each([
     expect(chat.current.draft).toBe(draft);
   },
 );
+
+const rateLimitedChat = async () => {
+  const chat = mount();
+  await act(() => chat.current.send("Question"));
+  refuseLatestSend({ code: "rate_limited", retryAfterSec: 60 });
+  return chat;
+};
+
+it("blocks suggested questions during a rate limit", async () => {
+  const chat = await rateLimitedChat();
+  await act(() => chat.current.send("Suggestion"));
+  expect(openChatMessageStream).toHaveBeenCalledOnce();
+  expect(chat.current.block?.code).toBe("rate_limited");
+});
+
+it("blocks regeneration during a rate limit", async () => {
+  const chat = await rateLimitedChat();
+  const page = { course: "", docId: "" };
+  vi.mocked(fetchChatThread).mockResolvedValueOnce(
+    thread("old", [
+      makeUserMsg("First", null, page),
+      { ...makeAssistantMsg(page), id: "answer", status: "done" },
+    ]),
+  );
+  await act(async () => {
+    chat.current.selectThread("old");
+    await Promise.resolve();
+  });
+  expect(chat.current.messages.at(-1)?.id).toBe("answer");
+  await act(() => chat.current.retryMessage("answer"));
+  expect(openChatMessageStream).toHaveBeenCalledOnce();
+  expect(chat.current.block?.code).toBe("rate_limited");
+});
+
+it.each([
+  { status: 503, tier: "student", limit: 2000 },
+  { status: 200, tier: "extended", limit: 3800 },
+])("sends with account hints after HTTP $status", async ({ status, tier, limit }) => {
+  const actual = await import("#web/api/chat/account.ts");
+  vi.mocked(ensureChatAllowance).mockImplementationOnce(actual.ensureChatAllowance);
+  const user = { id: 1, name: "One" };
+  seedChatAuth({ ...allowance, user, tier: "student", sessionToken: "session" });
+  const fetchMock = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(
+      Response.json(
+        { user: { ...user, name: "Updated" }, tier: "extended", maxQuestionChars: 3800 },
+        { status },
+      ),
+    );
+  vi.stubGlobal("fetch", fetchMock);
+  const chat = mount();
+  await act(async () => {
+    chat.current.toggle();
+    await Promise.resolve();
+  });
+  await act(() => chat.current.send("Question"));
+  expect(fetchMock).toHaveBeenCalledExactlyOnceWith(
+    expect.stringMatching(/\/v1\/account$/u),
+    expect.objectContaining({ method: "GET" }),
+  );
+  const headers = new Headers(fetchMock.mock.calls[0]?.[1]?.headers);
+  expect(headers.get("X-Allowance-Token")).toBe("allowance");
+  expect(headers.get("X-Session-Token")).toBe("session");
+  expect(headers.get("X-Browser-Token")).toBe("browser");
+  expect(openChatMessageStream).toHaveBeenCalledOnce();
+  expect(chat.current.tier).toBe(tier);
+  expect(chat.current.maxQuestionChars).toBe(limit);
+  expect(chat.current.user?.name).toBe(status === 200 ? "Updated" : "One");
+  expect(readStoredAuth().tier).toBe(tier);
+});

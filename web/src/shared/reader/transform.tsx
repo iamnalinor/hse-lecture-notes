@@ -157,12 +157,15 @@ const withQed = (nodes: readonly DOMNode[], replace: Replace): ReactNode => {
   return [domToReact(nodes.slice(0, index), { replace }), paragraph];
 };
 
+/** The opening words name a proof well enough: the filter gives it no anchor of its own. */
+const proofId = (proofNode: Element): string => textOf(proofNode).trim().slice(0, 120);
+
 const proof: Handler = (node, _options, replace) => {
-  const children = node.children as DOMNode[];
+  const blocks = node.children as DOMNode[];
   if (isShortProof(node)) {
     return (
       <div className="mb-7" data-proof-body="">
-        {withQed(children, replace)}
+        {withQed(blocks, replace)}
       </div>
     );
   }
@@ -170,10 +173,12 @@ const proof: Handler = (node, _options, replace) => {
   const paragraph = lead?.parent;
   // A proof that opens with a list or display math has a paragraph of the lead alone: drop it whole.
   const isLeadOnly = paragraph instanceof Element && textOf(paragraph).trim() === textOf(lead);
-  const body = children.filter((child) => !isLeadOnly || child !== paragraph);
+  const body = blocks.filter((child) => !isLeadOnly || child !== paragraph);
   return (
     // Plain text: a reference in the title would turn a tap on the summary into a link or a preview.
-    <Proof label={lead === undefined ? undefined : textOf(lead)}>{withQed(body, replace)}</Proof>
+    <Proof id={proofId(node)} label={lead === undefined ? undefined : textOf(lead)}>
+      {withQed(body, replace)}
+    </Proof>
   );
 };
 

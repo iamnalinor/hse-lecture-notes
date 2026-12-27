@@ -75,7 +75,7 @@ export async function executeAgentRun(p: AgentLoopParams): Promise<void> {
       }),
     };
     if (!abort.signal.aborted) {
-      autoRefs = await insertAutoSearch(p, s, prepared, round.runner);
+      autoRefs = await insertAutoSearch(p, s, prepared, round);
     }
     for (let n = 1; n <= p.policy.maxToolRounds && !abort.signal.aborted && s.canContinue; n++) {
       if ((await playRound(round, n)) === "stop") {
@@ -92,7 +92,6 @@ export async function executeAgentRun(p: AgentLoopParams): Promise<void> {
   logAutoSearchOutcome(p, s, autoRefs);
   applyInterruption(p, s, {
     timedOut: abort.signal.reason === "run_timeout",
-    runAborted: abort.signal.aborted,
   });
   await settleRun(p, s, prepared);
 }

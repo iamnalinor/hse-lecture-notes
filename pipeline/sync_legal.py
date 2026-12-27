@@ -26,7 +26,7 @@ from legal_sync.docx_to_md import ConvertedDocx, convert_docx_bytes, escape_pand
 from legal_sync.fidelity import verify_word_fidelity
 from legal_sync.hse_page import AppendixLink, HsePageInfo, fetch_bytes, parse_hse_page
 from notes_build.common import LEGAL_MARKDOWN
-from notes_build.legal import load_legal_manifest
+from notes_build.legal import legal_asset_problems, load_legal_manifest
 
 ROOT = Path(__file__).resolve().parent.parent
 LEGAL_DIR = ROOT / "content" / "legal"
@@ -43,6 +43,19 @@ CONVERTER_INPUTS = [
 
 
 CONVERTER_CHANGED = "manifest or converter updated"
+# The log is in English, the report goes to the description of a pull request in Russian.
+REPORT_REASONS = {
+    "initial sync": "добавлен",
+    "main .docx updated": "обновлен основной файл",
+    "included appendices updated": "обновлены приложения",
+    "status changed to active": "статус изменен на «действует»",
+    "status changed to expired": "статус изменен на «утратил силу»",
+    CONVERTER_CHANGED: "изменена обработка документа",
+    "source metadata updated": "обновлены сведения на странице",
+    "generated Markdown changed": "восстановлен текст",
+    "generated assets changed": "восстановлены изображения",
+    "forced regeneration": "собран заново вручную",
+}
 
 
 @dataclasses.dataclass
@@ -51,7 +64,7 @@ class SyncChange:
     short_title: str
     reason: str
     url: str
-    status: str
+    status: str | None
     effective_date: str | None
     last_amendment_date: str | None
     amendments: list[dict[str, Any]]
@@ -77,18 +90,21 @@ def load_lock(path: Path = LOCK_PATH) -> dict[str, Any]:
 
 
 def save_lock(lock: dict[str, Any], path: Path = LOCK_PATH) -> None:
-    path.write_text(json.dumps(lock, ensure_ascii=False, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    data = json.dumps(lock, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
+    _replace_file(path, data.encode("utf-8"))
 
 
 def _select_included_appendices(page: HsePageInfo, include_nums: list[int]) -> list[AppendixLink]:
     if not include_nums:
         return []
-    by_num = {a.number: a for a in page.appendices if a.number is not None}
     selected: list[AppendixLink] = []
     for n in include_nums:
-        if n not in by_num:
+        matches = [a for a in page.appendices if a.number == n]
+        if not matches:
             raise ValueError(f"Appendix {n} not found on {page.url}")
-        selected.append(by_num[n])
+        if len(matches) > 1:
+            raise ValueError(f"Appendix {n} is listed {len(matches)} times on {page.url}")
+        selected.append(matches[0])
     return selected
 
 
@@ -144,27 +160,38 @@ def build_legal_markdown(
     return "\n\n".join(p.strip() for p in parts if p.strip()) + "\n"
 
 
-def _generated_files(slug: str) -> dict[str, bytes]:
+def _generated_files(slug: str) -> dict[Path, bytes]:
     """What the site publishes for a document: its Markdown and images."""
     paths = [LEGAL_DIR / f"{slug}.md", *(ASSETS_DIR / slug).glob("*")]
-    return {str(path): path.read_bytes() for path in paths if path.exists()}
+    return {path: path.read_bytes() for path in paths if path.exists()}
 
 
-def _write_assets(slug: str, convs: list[ConvertedDocx]) -> None:
-    all_assets = {a.filename: a.data for c in convs for a in c.assets}
+def _replace_file(path: Path, data: bytes) -> None:
+    temporary = path.with_name(f".{path.name}.tmp")
+    try:
+        temporary.write_bytes(data)
+        temporary.replace(path)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def _write_document(slug: str, markdown: bytes, assets: dict[str, bytes]) -> None:
+    """Write images before the Markdown that shows them and drop old images last.
+
+    An interrupted write leaves either document complete; the next sync finishes the rest.
+    """
     target_dir = ASSETS_DIR / slug
-    if not all_assets:
-        if target_dir.exists():
-            for existing in target_dir.iterdir():
+    if assets:
+        target_dir.mkdir(parents=True, exist_ok=True)
+    for fname, raw in sorted(assets.items()):
+        _replace_file(target_dir / fname, raw)
+    _replace_file(LEGAL_DIR / f"{slug}.md", markdown)
+    if target_dir.exists():
+        for existing in target_dir.iterdir():
+            if existing.name not in assets:
                 existing.unlink()
+        if not assets:
             target_dir.rmdir()
-        return
-    target_dir.mkdir(parents=True, exist_ok=True)
-    for existing in target_dir.iterdir():
-        if existing.name not in all_assets:
-            existing.unlink()
-    for fname, raw in sorted(all_assets.items()):
-        (target_dir / fname).write_bytes(raw)
 
 
 def _lock_record(
@@ -206,6 +233,8 @@ def sync_one(
     slug: str = entry["slug"]
     page_html = fetch_bytes(entry["url"]).decode("utf-8", "replace")
     page = parse_hse_page(entry["url"], page_html)
+    if page.status is None:
+        page = dataclasses.replace(page, status=(prev_lock or {}).get("status", "active"))
 
     main_bytes = fetch_bytes(page.download_url)
     main_sha = sha256_bytes(main_bytes)
@@ -240,14 +269,16 @@ def sync_one(
             changed_reasons.append("source metadata updated")
         if prev_lock.get("markdown_sha256") != sha256_bytes(md_path.read_bytes()):
             changed_reasons.append("generated Markdown changed")
+        if legal_asset_problems(LEGAL_DIR, slug, md_path.read_text(encoding="utf-8")):
+            changed_reasons.append("generated assets changed")
 
     if prev_lock is not None and "markdown_sha256" in prev_lock:
         new_record["markdown_sha256"] = prev_lock["markdown_sha256"]
 
     needs_write = force or bool(changed_reasons)
-    if update and needs_write:
-        previous_files = _generated_files(slug)
-        main_conv = convert_docx_bytes(main_bytes, id_prefix="", fn_prefix="fn")
+    converter_only = changed_reasons == [CONVERTER_CHANGED] and not force
+    if (update and needs_write) or converter_only:
+        main_conv = convert_docx_bytes(main_bytes, document_title=page.official_title)
         app_convs: list[tuple[AppendixLink, ConvertedDocx]] = []
         for app, raw in app_bytes_list:
             n = app.number if app.number is not None else 0
@@ -281,14 +312,15 @@ def sync_one(
             )
 
         md_bytes = md_text.encode("utf-8")
-        md_path.write_bytes(md_bytes)
-        new_record["markdown_sha256"] = sha256_bytes(md_bytes)
-        _write_assets(slug, [main_conv, *(c for _, c in app_convs)])
-        is_same = _generated_files(slug) == previous_files
-        if prev_lock is not None and changed_reasons == [CONVERTER_CHANGED] and is_same and not force:
-            # A new converter with the same result: keep the old lock record, or a pull request opens for nothing.
-            # The document is converted and verified again on every run until something real changes.
-            return prev_lock, None
+        assets = {a.filename: a.data for c in [main_conv, *(c for _, c in app_convs)] for a in c.assets}
+        if converter_only and prev_lock is not None:
+            generated = {ASSETS_DIR / slug / name: data for name, data in assets.items()}
+            generated[md_path] = md_bytes
+            if generated == _generated_files(slug):
+                return prev_lock, None
+        if update:
+            _write_document(slug, md_bytes, assets)
+            new_record["markdown_sha256"] = sha256_bytes(md_bytes)
 
     change = (
         SyncChange(
@@ -333,8 +365,9 @@ def format_report(
         rev = f", ред. от {ch.last_amendment_date}" if ch.last_amendment_date else ""
         eff = f"вступил в силу {ch.effective_date}" if ch.effective_date else ""
         meta = f" ({eff}{rev})" if (eff or rev) else ""
+        reason = ", ".join(REPORT_REASONS.get(part, part) for part in ch.reason.split(", "))
         lines.append(
-            f"- **{ch.short_title}** (`content/legal/{ch.slug}.md`){meta} — {ch.reason} · [hse.ru]({ch.url})"
+            f"- **{ch.short_title}** (`content/legal/{ch.slug}.md`){meta} — {reason} · [hse.ru]({ch.url})"
         )
     return "\n".join(lines) + "\n"
 
@@ -387,7 +420,7 @@ def main() -> int:
         if args.update:
             lock_docs[slug] = new_rec
 
-    if args.update:
+    if args.update and changes:
         save_lock(lock)
 
     report = format_report(changes, expired, errors)

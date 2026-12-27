@@ -1,0 +1,239 @@
+"""What the DOCX converter must not lose or put in the wrong place."""
+
+from __future__ import annotations
+
+import hashlib
+
+import pytest
+
+from legal_sync.docx_to_md import convert_docx_bytes
+from legal_sync.fidelity import verify_word_fidelity
+from sync_legal import _render_pandoc_html
+from tests.legal_sync.docx import make_docx, paragraph
+
+PNG = b"\x89PNG\r\n\x1a\nfootnote"
+PNG_NAME = f"{hashlib.sha1(PNG).hexdigest()[:12]}.png"
+DRAWING = '<w:r><w:drawing><a:blip r:embed="rId1"/></w:drawing></w:r>'
+IMAGE_REL = '<Relationship Id="rId1" Target="media/image1.png"/>'
+FORMULA = "<m:oMath><m:r><m:t>x</m:t></m:r></m:oMath>"
+CENTER = '<w:jc w:val="center"/>'
+
+
+def losses(raw: bytes, markdown: str, omitted: list[str]) -> list[tuple[str, int]]:
+    return verify_word_fidelity([raw], _render_pandoc_html(markdown), omitted_texts=omitted)
+
+
+def test_unknown_first_line_stays_and_requisites_go() -> None:
+    raw = make_docx(
+        paragraph("УТВЕРЖДЕНО")
+        + paragraph("ученым советом НИУ ВШЭ")
+        + paragraph("протокол от 28.05.2025 № 8")
+        + paragraph("ПОЛОЖЕНИЕ", properties=CENTER)
+        + paragraph("о порядке подачи заявлений", properties=CENTER)
+        + paragraph("Заявления принимаются до 20 июня")
+        + paragraph("1. Первый пункт.")
+    )
+    conv = convert_docx_bytes(raw, document_title="Положение о порядке подачи заявлений НИУ ВШЭ")
+    assert conv.approval_lines == [
+        "УТВЕРЖДЕНО",
+        "ученым советом НИУ ВШЭ",
+        "протокол от 28.05.2025 № 8",
+        "ПОЛОЖЕНИЕ",
+        "о порядке подачи заявлений",
+    ]
+    assert conv.markdown.startswith("Заявления принимаются до 20 июня\n\n::: {.clause #p_1 ")
+    assert losses(raw, conv.markdown, conv.approval_lines) == []
+
+
+@pytest.mark.parametrize("numbered", [False, True])
+def test_heading_keeps_its_formula(numbered: bool) -> None:
+    numbering = """
+    <w:abstractNum w:abstractNumId="1"><w:lvl w:ilvl="0"><w:numFmt w:val="decimal"/><w:lvlText w:val="%1."/></w:lvl></w:abstractNum>
+    <w:num w:numId="1"><w:abstractNumId w:val="1"/></w:num>
+    """
+    properties = CENTER + ('<w:numPr><w:numId w:val="1"/></w:numPr>' if numbered else "")
+    raw = make_docx(
+        paragraph("1.1. Вводный пункт.") + paragraph("Коэффициент ", properties=properties, extra=FORMULA),
+        numbering_xml=numbering,
+    )
+    markdown = convert_docx_bytes(raw).markdown
+    assert f"## {'1. ' if numbered else ''}Коэффициент $x$ {{#sec_1}}" in markdown
+    assert losses(raw, markdown, []) == []
+
+
+def test_fidelity_reports_a_lost_formula() -> None:
+    raw = make_docx(paragraph("Коэффициент ", extra=FORMULA))
+    assert losses(raw, "Коэффициент $x$", []) == []
+    assert losses(raw, "Коэффициент x", []) == [("formula x", 1)]
+    assert losses(raw, "Коэффициент $y$", []) == [("formula x", 1)]
+
+
+def test_block_alternate_content_is_not_silently_discarded():
+    image = paragraph("", extra=DRAWING)
+    raw = make_docx(
+        paragraph("1. Пункт.")
+        + '<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006">'
+        + f'<mc:Choice Requires="a">{image}</mc:Choice><mc:Fallback>{image}</mc:Fallback></mc:AlternateContent>',
+        rels_xml=IMAGE_REL,
+        media={"image1.png": PNG},
+    )
+    with pytest.raises(ValueError, match="AlternateContent"):
+        convert_docx_bytes(raw)
+
+
+@pytest.mark.parametrize("text, label", [("", ""), ("", "Срок подачи"), ("Схема подачи ", "Срок подачи")])
+@pytest.mark.parametrize("in_table", [False, True])
+def test_footnote_with_an_image(text: str, label: str, in_table: bool) -> None:
+    content = paragraph(label, extra='<w:r><w:footnoteReference w:id="1"/></w:r>')
+    if in_table:
+        # A cell with a line break is rendered as HTML, where footnotes are printed under the table.
+        content = f"<w:tbl><w:tr><w:tc>{content}{paragraph('30 июня')}</w:tc></w:tr></w:tbl>"
+    raw = make_docx(
+        paragraph("1. Пункт.") + content,
+        footnotes_xml=f'<w:footnote w:id="1">{paragraph(text, extra=DRAWING)}</w:footnote>',
+        footnote_rels_xml=IMAGE_REL,
+        media={"image1.png": PNG},
+    )
+    conv = convert_docx_bytes(raw)
+    assert [(asset.filename, asset.data) for asset in conv.assets] == [(PNG_NAME, PNG)]
+    html = _render_pandoc_html(conv.markdown)
+    assert f'src="fig/{PNG_NAME}"' in html
+    assert text.strip() in html
+    assert losses(raw, conv.markdown, []) == []
+
+
+def test_footnote_that_cannot_be_shown_stops_the_conversion() -> None:
+    raw = make_docx(
+        paragraph("1. Пункт", extra='<w:r><w:footnoteReference w:id="1"/></w:r>'),
+        footnotes_xml='<w:footnote w:id="1"><w:p><w:r><w:object/></w:r></w:p></w:footnote>',
+    )
+    with pytest.raises(ValueError, match="Footnote 1 "):
+        convert_docx_bytes(raw)
+
+
+def test_lower_case_line_with_a_dash_continues_the_definition() -> None:
+    raw = make_docx(
+        paragraph("Используемые понятия")
+        + paragraph("Отдельные категории студентов – студенты с особым статусом:")
+        + paragraph("студенты – участники СВО;")
+        + paragraph("«Вышка» – НИУ ВШЭ.")
+    )
+    markdown = convert_docx_bytes(raw).markdown
+    assert markdown.count(" term=") == 2
+    assert "особым статусом:\n\nстуденты – участники СВО;\n:::" in markdown
+
+
+@pytest.mark.parametrize(
+    "heading", ["Термины, сокращения и определения", "1. Термины, сокращения и определения"]
+)
+def test_glossary_with_abbreviations_in_the_heading(heading: str) -> None:
+    raw = make_docx(paragraph(heading, properties=CENTER) + paragraph("ОП – образовательная программа."))
+    markdown = convert_docx_bytes(raw).markdown
+    assert f"## {heading} {{#sec_glossary}}" in markdown
+    assert '::: {.clause #term_op term="ОП"}' in markdown
+
+
+def test_text_after_an_enumeration_leaves_its_last_item() -> None:
+    raw = make_docx(
+        paragraph("4.1. Порядок включает:")
+        + paragraph("4.1.1. составление плана;")
+        + paragraph("4.1.2. издание приказа.")
+        + paragraph("Решение сообщают студенту.")
+        + paragraph("4.2.1. Декан рассматривает заявление.")
+        + paragraph("Срок составляет три дня.")
+    )
+    markdown = convert_docx_bytes(raw).markdown
+    assert "издание приказа.\n:::\n\nРешение сообщают студенту.\n\n:::" in markdown
+    # The second paragraph of an ordinary clause stays inside.
+    assert "рассматривает заявление.\n\nСрок составляет три дня.\n:::" in markdown
+
+
+def test_subclause_numbers_without_a_full_stop() -> None:
+    raw = make_docx(
+        paragraph("4.4. Документы:")
+        + paragraph("4.4.1 для отпуска – справка;")
+        + paragraph("4.4.1.1 копия справки;")
+        + paragraph("4.4.2 для ухода – свидетельство;")
+        + paragraph("3.1.4 версия формы.")
+    )
+    markdown = convert_docx_bytes(raw).markdown
+    for number in ("4.4.1", "4.4.1.1", "4.4.2"):
+        anchor = number.replace(".", "_")
+        assert f'::: {{.clause #p_{anchor} number="{number}" source-number="{number}"}}' in markdown
+    assert "свидетельство;\n\n3.1.4 версия формы.\n:::" in markdown
+    assert losses(raw, markdown, []) == []
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "НИУ ВШЭ устанавливает срок подачи заявлений до 20 июня.",
+        "Решением комиссии студенту предоставляется вторая попытка.",
+        "Приказом декана разрешается пересдача",
+        "Решением ученого совета НИУ ВШЭ срок продлен",
+    ],
+)
+def test_an_issuer_in_prose_does_not_make_a_stamp(text):
+    raw = make_docx(paragraph(text) + paragraph("1. Первый пункт."))
+    conv = convert_docx_bytes(raw)
+    assert text in conv.markdown and not conv.approval_lines
+
+
+@pytest.mark.parametrize("first", ["Утвержденный срок подачи заявления", "УТВЕРЖДЕНО"])
+def test_a_mixed_table_is_kept_whole(first):
+    last = "Не позднее 20 июня"
+    raw = make_docx(
+        f"<w:tbl><w:tr><w:tc>{paragraph(first)}</w:tc><w:tc>{paragraph(last)}</w:tc></w:tr></w:tbl>"
+    )
+    conv = convert_docx_bytes(raw)
+    assert not conv.approval_lines
+    assert first in conv.markdown and last in conv.markdown
+
+
+@pytest.mark.parametrize(
+    "extra,rels",
+    [
+        ("<w:r><w:object/></w:r>", None),
+        (DRAWING, None),
+        (DRAWING, IMAGE_REL),
+        ("<w:r><w:drawing/></w:r>", None),
+        (DRAWING.replace("/>", '/><a:blip r:embed="missing"/>'), IMAGE_REL),
+    ],
+)
+def test_text_cannot_mask_an_unsupported_footnote_object(extra, rels):
+    raw = make_docx(
+        paragraph("1. Пункт", extra='<w:r><w:footnoteReference w:id="1"/></w:r>'),
+        footnotes_xml=f'<w:footnote w:id="1">{paragraph("См. схему", extra=extra)}</w:footnote>',
+        footnote_rels_xml=rels,
+        media={"image1.png": PNG} if "missing" in extra else None,
+    )
+    with pytest.raises(ValueError, match="Footnote 1"):
+        convert_docx_bytes(raw)
+
+
+@pytest.mark.parametrize("altered", ["n<3", "n-3", "n+3", r"n\geq"])
+def test_formula_fidelity_includes_relations_and_arithmetic(altered):
+    raw = make_docx(paragraph("", extra=FORMULA.replace(">x<", ">n≥3<")))
+    assert losses(raw, r"$n\geq 3$", []) == []
+    assert losses(raw, f"${altered}$", [])
+
+
+@pytest.mark.parametrize("extra", [DRAWING, "<w:r><w:object/></w:r>"])
+def test_a_broken_body_object_is_not_silently_removed(extra):
+    raw = make_docx(paragraph("См. схему", extra=extra))
+    with pytest.raises(ValueError, match="object"):
+        convert_docx_bytes(raw)
+
+
+def test_a_phrase_from_the_title_alone_is_not_a_title():
+    raw = make_docx(paragraph("Срок подачи заявления") + paragraph("1. Первый пункт."))
+    conv = convert_docx_bytes(raw, document_title="Положение о том, как определяется срок подачи заявления")
+    assert "Срок подачи заявления" in conv.markdown
+
+
+def test_a_second_cell_cannot_be_excused_as_an_appendix_stamp():
+    raw = make_docx(
+        f"<w:tbl><w:tr><w:tc>{paragraph('Приложение 1')}</w:tc><w:tc>{paragraph('к Положению прилагается перечень')}</w:tc></w:tr></w:tbl>"
+    )
+    conv = convert_docx_bytes(raw)
+    assert "прилагается перечень" in conv.markdown

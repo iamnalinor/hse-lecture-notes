@@ -5,7 +5,7 @@ import { experimental_readRawConfig, type Unstable_RawConfig } from "wrangler";
 import type { TurnstileVerifyResult } from "../../src/auth/session";
 import type { Env } from "../../src/types";
 
-import { handleAllowance } from "../../src/allowance/route";
+import { handleAllowance } from "../../src/allowance/legacy";
 import { TrackedD1 } from "../../src/db";
 import { clientIp, normalizeIpAddress } from "../../src/http/ip-address";
 import {

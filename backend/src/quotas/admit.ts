@@ -172,7 +172,7 @@ async function tryAdmitRun(
     possibleLow = await evaluateLow();
   }
   if (evalRes.block !== null && possibleLow?.allowed !== true) {
-    await reportAdmissionAlerts(params.env, db, policy, evalRes, nowMs);
+    await reportAdmissionAlerts(params, db, policy, evalRes, nowMs);
     return { kind: "blocked", block: evalRes.block, degraded: evalRes.degraded };
   }
 
@@ -231,7 +231,6 @@ async function tryAdmitRun(
     threadId: thread.threadId,
     threadTitle: thread.threadTitle,
     generatedTitle: thread.generatedTitle,
-    requestTitle: !isNonEmpty(thread.generatedTitle),
     userMessageId: questionPlan.userMessageId,
     assistantMessageId: questionPlan.assistantMessageId,
     bucket: evalRes.bucket,
@@ -431,7 +430,7 @@ async function routeWithContext(
       return { stop: { kind: "reevaluate" } };
     }
   }
-  await reportAdmissionAlerts(params.env, db, policy, evalRes, nowMs);
+  await reportAdmissionAlerts(params, db, policy, evalRes, nowMs);
   return evalRes.block === null
     ? { value: { evalRes, preparedContext, contextLimited: isContextLimited } }
     : { stop: { kind: "blocked", block: evalRes.block, degraded: evalRes.degraded } };

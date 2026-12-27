@@ -338,7 +338,7 @@ $$A_1 \times \ldots \times A_n \times A_{n+1} := (A_1 \times \ldots \times A_n) 
 ```
 
 ::: {.remark #rem:lec15:power0 tag="корнер-кейс"}
-Продолжить равенство $A^{n+1} = A^n \times A$ на $n = 0$ нельзя: $A^0 \times A$ состоит из пар $(\varnothing, a)$, а не из элементов $A$. При $A = \varnothing$ обе части пусты, но уже для $A = \{\varnothing\}$ получаем
+Продолжить равенство $A^{n+1} = A^n \times A$ на $n = 0$ в общем случае нельзя: $A^0 \times A$ состоит из пар $(\varnothing, a)$, а не из элементов $A$. При $A = \varnothing$ обе части пусты, но уже для $A = \{\varnothing\}$ получаем
 $$A^0 \times A = \{(\varnothing, \varnothing)\} = \{\{\{\varnothing\}\}\} \ne \{\varnothing\} = A^1.$$
 Поэтому $A^1$ задается отдельно.
 

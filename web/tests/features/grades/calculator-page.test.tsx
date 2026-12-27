@@ -73,9 +73,116 @@ const failed = (sum: string) => `${sum}, не засчитывается`;
 
 const fading = () => [...document.querySelectorAll("[data-fade-in]")];
 
+const syllabus = (max?: number) =>
+  PudPageSchema.parse({
+    ...PAGE,
+    grading: [
+      {
+        ...PAGE.grading[0],
+        elements: [
+          { name: "Семинары", weight: 0.4 },
+          { name: "ДЗ", weight: 0.5, input_max: max },
+          { name: "Доклад", weight: 0.1 },
+        ],
+        optional_exam: {
+          weight: 0.6,
+          when: "сессия модуля 3",
+          skip_from: 7.5,
+          skip_grade: 8,
+          input_max: max,
+        },
+      },
+    ],
+  });
+
 describe("grade calculator page", () => {
   beforeEach(() => {
     forgetCalculators("");
+  });
+
+  it("takes only whole marks for a work the syllabus rounds", () => {
+    const page = PudPageSchema.parse({
+      ...PAGE,
+      grading: [
+        {
+          ...PAGE.grading[0],
+          elements: [
+            { name: "КР-1", rounded: true, weight: 0.4 },
+            { name: "ДЗ", weight: 0.6 },
+          ],
+          optional_exam: undefined,
+        },
+      ],
+    });
+    const first = renderCalculator();
+    set("КР-1", "7.5");
+    first.unmount();
+
+    renderCalculator({ page });
+    const field = screen.getByRole("textbox", { name: "КР-1" });
+    expect(field).toHaveValue("8");
+    expect(slider("КР-1")).toHaveAttribute("step", "1");
+    expect(slider("ДЗ")).toHaveAttribute("step", "0.1");
+    typeMark("КР-1", "7");
+    typeMark("КР-1", "7,5");
+    typeMark("КР-1", "75");
+    expect(field).toHaveValue("7");
+    expect(result()).toBe("Итог2,80");
+    typeMark("КР-1", "10");
+    expect(field).toHaveValue("10");
+  });
+
+  it("clamps saved marks when a syllabus lowers the input limit", () => {
+    const first = renderCalculator();
+    set("КР-1", "10");
+    first.unmount();
+    const page = PudPageSchema.parse({
+      ...PAGE,
+      grading: [
+        {
+          ...PAGE.grading[0],
+          elements: [
+            { name: "КР-1", weight: 0.5, input_max: 8 },
+            { name: "Экзамен", weight: 0.5 },
+          ],
+          optional_exam: undefined,
+        },
+      ],
+    });
+    renderCalculator({ page });
+    const label = "КР-1, максимум 8,0";
+    expect(slider(label)).toHaveAttribute("max", "8");
+    expect(screen.getByRole("textbox", { name: label })).toHaveValue("8,0");
+    expect(result()).toBe("Итог4,00");
+  });
+
+  it("limits both saved and new web development marks without rescaling their weights", () => {
+    const first = renderCalculator({ page: syllabus() });
+    fireEvent.click(screen.getByRole("checkbox", { name: "Иду на экзамен" }));
+    for (const name of ["Семинары", "ДЗ", "Доклад", "Экзамен"]) {
+      set(name, "10");
+    }
+    first.unmount();
+    renderCalculator({ page: syllabus(8) });
+    for (const name of ["ДЗ", "Экзамен"]) {
+      const label = `${name}, максимум 8,0`;
+      expect(slider(label)).toHaveAttribute("max", "8");
+      expect(screen.getByRole("textbox", { name: label })).toHaveValue("8,0");
+      typeMark(label, "9");
+      expect(slider(label)).toHaveValue("8");
+    }
+    expect(result()).toBe("Итог8,40");
+  });
+
+  it("keeps a grading assumption next to the calculated total", () => {
+    const note = "Вес активности на семинарах (5 %) — предположение.";
+    const page = PudPageSchema.parse({
+      ...PAGE,
+      grading: [{ ...PAGE.grading[0], calculator_note: note }],
+    });
+    renderCalculator({ page });
+    set("КР-1", "10");
+    expect(screen.getByRole("status")).toHaveTextContent(note);
   });
 
   it("counts the grade from the marks and keeps them through the exam checkbox", () => {
@@ -84,8 +191,8 @@ describe("grade calculator page", () => {
     set("КР-1", "7.4");
     expect(result()).toBe(failed("Итог2,96"));
     expect(screen.getAllByTitle("Вклад в итог").map((cell) => cell.textContent)).toEqual([
-      "2,96",
-      "0,00",
+      "вклад в итог 2,96",
+      "вклад в итог 0,00",
     ]);
     set("ДЗ", "8");
     expect(result()).toBe("Итог7,76");
@@ -274,5 +381,92 @@ describe("grade calculator page", () => {
       renderCalculator({ index: INDEX.map((entry) => ({ ...entry, hasGrading: false })) }),
     ).toThrow(expect.objectContaining({ status: 404 }));
     consoleError.mockRestore();
+  });
+
+  it("keeps the calculator working when the course list fails and retries inside the picker", async () => {
+    const calculus = { ...COURSE, id: "calculus", title: "Математический анализ" };
+    const nextIndex = PudIndexSchema.parse(
+      [COURSE, calculus].map((course) => ({ ...course, hasGrading: true })),
+    );
+    let attempt = 0;
+    const retryAnswer = Promise.withResolvers<Response>();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<typeof fetch>((input) => {
+        const url = input instanceof Request ? input.url : String(input);
+        if (!url.endsWith("pud/index.json")) {
+          return Promise.resolve(new Response("not found", { status: 404 }));
+        }
+        attempt += 1;
+        return attempt === 1
+          ? Promise.resolve(new Response("down", { status: 503 }))
+          : retryAnswer.promise;
+      }),
+    );
+    try {
+      renderWithApp(SCREEN, {
+        data: [[pudPageQuery("algebra").queryKey, PAGE]],
+        route: ROUTE,
+      });
+      set("ДЗ", "10");
+      expect(result()).toBe("Итог6,00");
+
+      fireEvent.click(screen.getByRole("button", { name: /^Курс:/u }));
+      const dialog = screen.getByRole("dialog", { name: "Курсы" });
+      expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+        "Не удалось загрузить список курсов",
+      );
+      expect(dialog).toHaveTextContent("HTTP 503");
+
+      const retryButton = within(dialog).getByRole("button", { name: "Повторить" });
+      fireEvent.click(retryButton);
+      await waitFor(() => {
+        expect(retryButton).toHaveAttribute("aria-busy", "true");
+      });
+      expect(retryButton).toHaveAttribute("aria-disabled", "true");
+      fireEvent.click(retryButton);
+      expect(attempt).toBe(2);
+      expect(within(dialog).queryByText("Загружаем список курсов…")).toBeNull();
+
+      await act(async () => {
+        retryAnswer.resolve(Response.json(nextIndex));
+        await Promise.resolve();
+      });
+      expect(
+        await within(dialog).findByRole("link", { name: "Математический анализ" }),
+      ).toBeVisible();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("shows a loading state in the course picker while the course list is still pending", async () => {
+    const answer = Promise.withResolvers<Response>();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn<typeof fetch>(async (input) => {
+        const url = input instanceof Request ? input.url : String(input);
+        return url.endsWith("pud/index.json")
+          ? await answer.promise
+          : new Response("not found", { status: 404 });
+      }),
+    );
+    try {
+      renderWithApp(SCREEN, {
+        data: [[pudPageQuery("algebra").queryKey, PAGE]],
+        route: ROUTE,
+      });
+      fireEvent.click(screen.getByRole("button", { name: /^Курс:/u }));
+      const dialog = screen.getByRole("dialog", { name: "Курсы" });
+      expect(within(dialog).getByRole("status")).toHaveTextContent("Загружаем список курсов…");
+
+      await act(async () => {
+        answer.resolve(Response.json(INDEX));
+        await Promise.resolve();
+      });
+      expect(await within(dialog).findByRole("link", { name: "Алгебра" })).toBeVisible();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

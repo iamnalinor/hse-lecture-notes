@@ -21,6 +21,7 @@ vi.mock("#web/shared/chat/session/context.tsx", () => ({
 
 afterEach(() => {
   chatState.isOpen = true;
+  docContext.course = "";
   docContext.docId = "";
   globalThis.getSelection()?.removeAllRanges();
 });
@@ -101,7 +102,11 @@ it.each(["mousedown", "selectionchange"])(
   },
 );
 
-it("attaches the selected text from a saved assistant answer on the homepage", async () => {
+it.each([
+  { course: "", docId: "" },
+  { course: "programs", docId: "algebra" },
+])("quotes a saved assistant answer on /$course/$docId", async (page) => {
+  Object.assign(docContext, page);
   render(
     <>
       <div data-answer-id="answer">
@@ -337,4 +342,24 @@ it.each([
   );
   expect(openWithQuote).toHaveBeenLastCalledWith(expect.objectContaining(source));
   page.remove();
+});
+
+it("explains why a selection that is too long cannot be quoted", async () => {
+  docContext.docId = "lecture";
+  const text = "длинный абзац ".repeat(300).trim();
+  render(
+    <>
+      <div className="prose-notes">
+        <p>{text}</p>
+      </div>
+      <SelectionAskButton />
+    </>,
+  );
+  const range = document.createRange();
+  range.selectNodeContents(screen.getByText(text));
+  Object.defineProperty(range, "getClientRects", { value: () => [new DOMRect(100, 80, 120, 20)] });
+  globalThis.getSelection()?.addRange(range);
+  fireEvent.mouseUp(document);
+  expect(await screen.findByRole("status")).toHaveTextContent("выдели фрагмент короче");
+  expect(screen.queryByRole("button")).toBeNull();
 });

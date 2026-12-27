@@ -3,6 +3,9 @@
 Required fields: the main "Скачать" DOCX URL and appendix DOCX links.
 Optional (best-effort) metadata: official title, adoption/effective dates, amendment orders,
 scope note, and active/expired status — used for display and PR summaries without making sync brittle.
+
+The status is `None` when the page has no line about it. The sync then keeps the status it already knows, so a
+document marked as expired becomes active again only when the page says so.
 """
 
 from __future__ import annotations
@@ -23,6 +26,18 @@ _HSE_HOSTS = {"www.hse.ru", "hse.ru"}
 _DATE_RE = re.compile(r"\b(\d{1,2})\.(\d{2})\.(\d{4})\b")
 _APP_NUM_RE = re.compile(r"^Приложение\s+(\d+)\b", re.IGNORECASE)
 _ORDER_NUM_RE = re.compile(r"№\s*([0-9A-Za-zА-Яа-я./-]+)")
+_STATUS_RE = re.compile(
+    r"^(?:Статус(?:\s+документа)?\s*[:–—-]?\s*)?"
+    r"(?:(?:Документ|(?:Настоящ\w+\s+)?(?:Положение|Порядок|Регламент|Правила|Приказ))\s+)?"
+    r"(?:(?P<expired>утратил[аои]?\s+силу|не\s+действу[ею]т|недействующ\w+)|(?P<active>действу[ею]т|действующ\w+))"
+    # What follows may be a date or a ground, but not the name of another document.
+    r"(?=\s*(?:$|[.,;(]|(?:с|до)\s+\d|\d|на\s+основании|в\s+связи|согласно|приказом))",
+    re.IGNORECASE,
+)
+_EXPIRED_TITLE_RE = re.compile(
+    r"[(,.]\s*(?:утратил[аои]?\s+силу|не\s+действу[ею]т)\b[^)]*\)?$", re.IGNORECASE
+)
+_OTHER_DOCUMENTS = ("Приложения к документу", "Изменения", "Связанные документы", "Копия документа")
 _SIZE_RE = re.compile(r"\((?:DOCX|PDF|DOC|RTF)[^)]*\)", re.IGNORECASE)
 
 
@@ -50,7 +65,7 @@ class HsePageInfo:
     adopted_date: str | None = None
     effective_date: str | None = None
     last_amendment_date: str | None = None
-    status: str = "active"
+    status: str | None = None
     scope_note: str = ""
     amendments: list[AmendmentInfo] = dataclasses.field(default_factory=list)
     appendices: list[AppendixLink] = dataclasses.field(default_factory=list)
@@ -119,12 +134,16 @@ class _PageScanner(HTMLParser):
         self._link_parts: list[str] = []
         self.links: list[tuple[str, str, int]] = []  # (text, href, line_index)
         self.lines: list[str] = []
+        self.unlinked_lines: list[str] = []
+        self._unlinked: list[str] = []
         self._cur_line: list[str] = []
 
     def _flush_line(self) -> None:
         text = _clean("".join(self._cur_line))
         if text:
             self.lines.append(text)
+            self.unlinked_lines.append(_clean("".join(self._unlinked)))
+        self._unlinked = []
         self._cur_line = []
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
@@ -166,6 +185,7 @@ class _PageScanner(HTMLParser):
             self.h1_parts.append(data)
         if self._in_link_href is not None:
             self._link_parts.append(data)
+        self._unlinked.append(data if self._in_link_href is None else re.sub(r"\S", "#", data))
         self._cur_line.append(data)
 
     def finalize(self) -> None:
@@ -271,6 +291,19 @@ def _extract_amendments(base_url: str, scanner: _PageScanner) -> list[AmendmentI
     return amendments
 
 
+def _extract_status(title: str, scanner: _PageScanner) -> str | None:
+    """Read the status from its own line; links and the lists of other documents do not count."""
+    if _EXPIRED_TITLE_RE.search(title):
+        return "expired"
+    for line, unlinked in zip(scanner.lines, scanner.unlinked_lines, strict=True):
+        if line.startswith(_OTHER_DOCUMENTS):
+            break
+        # A link may supply the grounds for expiry, but not the status itself.
+        if (match := _STATUS_RE.match(line)) and unlinked.startswith(match[0]):
+            return "expired" if match["expired"] else "active"
+    return None
+
+
 def parse_hse_page(url: str, html_text: str) -> HsePageInfo:
     """Parse an HSE document HTML page into required download URLs and optional metadata."""
     scanner = _PageScanner()
@@ -292,9 +325,6 @@ def parse_hse_page(url: str, html_text: str) -> HsePageInfo:
     amendment_dates = sorted([a.date for a in amendments if a.date], reverse=True)
     last_amendment = amendment_dates[0] if amendment_dates else None
 
-    joined_head = " ".join(scanner.lines[:40]).lower()
-    status = "expired" if ("утратил силу" in joined_head or "не действует" in joined_head) else "active"
-
     return HsePageInfo(
         url=url,
         official_title=official_title,
@@ -302,7 +332,7 @@ def parse_hse_page(url: str, html_text: str) -> HsePageInfo:
         adopted_date=adopted,
         effective_date=effective,
         last_amendment_date=last_amendment,
-        status=status,
+        status=_extract_status(official_title, scanner),
         scope_note=_extract_scope_note(scanner.lines),
         amendments=amendments,
         appendices=_extract_appendices(url, scanner),

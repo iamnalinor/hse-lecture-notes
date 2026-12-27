@@ -5,6 +5,7 @@ import {
   isCredentialField,
   redactCredentialFields,
 } from "#web/domain/credential-redaction.ts";
+import { parseUrl } from "#web/domain/url.ts";
 
 const headerSecrets = ([name, value]: readonly [string, string]): readonly string[] => {
   if (!CREDENTIAL_HEADER.test(name)) {
@@ -17,7 +18,7 @@ const headerSecrets = ([name, value]: readonly [string, string]): readonly strin
 };
 
 const requestSecrets = (request: HttpRequest): readonly string[] => {
-  const url = URL.parse(request.url);
+  const url = parseUrl(request.url);
   const fields = [...(url?.searchParams ?? []), ...(request.body ?? [])];
   const values = fields.flatMap(([name, value]) =>
     typeof value === "string" && isCredentialField(name) ? value : [],

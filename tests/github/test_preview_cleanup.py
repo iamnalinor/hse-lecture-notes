@@ -96,6 +96,14 @@ def test_an_unexpected_answer_fails_before_deleting_anything(api, body: str) -> 
     assert deleted == []
 
 
+def test_a_route_without_a_script_is_left_alone(api) -> None:
+    # A route of another kind, to a page, has no `script` at all.
+    routes = ok([{"id": "r1", "script": WORKER}, {"id": "r2"}, {"id": "r3", "script": None}])
+    result, deleted = api(routes=routes)
+    assert result.returncode == 0, result.stderr
+    assert deleted == ["delete-route r1", f"delete-script {WORKER}?force=true"]
+
+
 def test_a_preview_that_is_already_gone_is_a_notice(api) -> None:
     result, deleted = api(routes=ok([{"id": "r2", "script": "hse-api"}]), scripts=ok([{"id": "hse-api"}]))
     assert result.returncode == 0, result.stderr
@@ -107,3 +115,16 @@ def test_a_second_run_after_a_partial_cleanup_removes_the_rest(api) -> None:
     result, deleted = api(routes=ok([]))
     assert result.returncode == 0, result.stderr
     assert deleted == [f"delete-script {WORKER}?force=true"]
+
+
+@pytest.mark.parametrize("key", ["scripts", "routes", "zones"])
+def test_missing_id_fails_before_deletion(api, key):
+    result, deleted = api(**{key: ok([{}])})
+    assert result.returncode and not deleted
+
+
+@pytest.mark.parametrize("key", ["delete-route", "delete-script"])
+def test_rejected_delete_stops_cleanup(api, key):
+    result, deleted = api(**{key: '{"success":false}'})
+    assert result.returncode and deleted[-1].startswith(key)
+    assert f"removed {WORKER}" not in result.stdout

@@ -13,6 +13,7 @@ import type {
 } from "@iamnalinor/better-judge/contract";
 
 import { awaitWithSignal } from "#web/api/chat/abort.ts";
+import { MONTHS } from "#web/domain/dates.ts";
 
 import { assignmentNumber, displaySession } from "./display.ts";
 import { groupCandidatesFromLogin } from "./group-from-login.ts";
@@ -42,21 +43,6 @@ const hseOrigin = "https://contest.solutions";
 const PENALTY_WINDOW_MS = 7 * 24 * 3600 * 1000;
 const PENALTY_FIRST = "×0,75";
 const PENALTY_SECOND = "×0,5";
-
-const MONTHS = [
-  "января",
-  "февраля",
-  "марта",
-  "апреля",
-  "мая",
-  "июня",
-  "июля",
-  "августа",
-  "сентября",
-  "октября",
-  "ноября",
-  "декабря",
-] as const;
 
 const formatHeaderDate = (ms: number): string => {
   const date = new Date(ms);

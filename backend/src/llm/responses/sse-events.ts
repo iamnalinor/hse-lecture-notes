@@ -123,6 +123,23 @@ export class SseEventAccumulator {
     this.completed = false;
   }
 
+  /**
+  The next turn replays the final output, so the reader must have seen the same text: a missing tail is sent now, any
+  other difference is a violation.
+  */
+  reconcile(finalText: string): void {
+    // A final text that is empty where the reader saw some is a mismatch like any other.
+    const isComparable = this.completed && !this.truncated;
+    if (!isComparable || !isNonEmpty(this.streamedText) || finalText === this.streamedText) {
+      return;
+    }
+    if (finalText.startsWith(this.streamedText)) {
+      this.emit(finalText.slice(this.streamedText.length));
+    } else {
+      this.violations.push("text_mismatch");
+    }
+  }
+
   /** An `event:` line alone already shows that the model started responding. */
   onEventName(name: string): void {
     if (name.startsWith("response.")) {

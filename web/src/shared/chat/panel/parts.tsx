@@ -41,7 +41,7 @@ const HistoryMenu = ({
         if (
           chat.hasMore &&
           !chat.isLoadingMore &&
-          !chat.moreError &&
+          chat.moreError === null &&
           scrollHeight - scrollTop - clientHeight <= 48
         ) {
           void chat.loadMore();
@@ -64,22 +64,38 @@ const HistoryMenu = ({
           </OverflowFade>
         </button>
       ))}
-      {chat.isLoadingMore && (
-        <div aria-label="Загружаем чаты" className="px-3 py-2" role="status">
-          <Text type="text-subhead/loose" widths={["w-4/5", "w-3/5", "w-[70%]"]} />
-        </div>
-      )}
-      {chat.moreError && (
+      {chat.hasMore && !chat.isLoadingMore && chat.moreError === null && (
         <button
-          className="ai-hist-item ai-hist-retry"
+          className="ai-hist-item ai-hist-more"
           onClick={() => {
             void chat.loadMore();
           }}
           type="button"
         >
-          <RotateCwIcon />
-          Повторить загрузку
+          Показать еще
         </button>
+      )}
+      {chat.isLoadingMore && (
+        <div aria-label="Загружаем чаты" className="px-3 py-2" role="status">
+          <Text type="text-subhead/loose" widths={["w-4/5", "w-3/5", "w-[70%]"]} />
+        </div>
+      )}
+      {chat.moreError !== null && (
+        <>
+          <button
+            className="ai-hist-item ai-hist-retry"
+            onClick={() => {
+              void chat.loadMore();
+            }}
+            type="button"
+          >
+            <RotateCwIcon />
+            Повторить загрузку
+          </button>
+          <p className="ai-error-detail px-3 pb-2 wrap-anywhere" role="status">
+            {chat.moreError}
+          </p>
+        </>
       )}
     </div>
   );
@@ -168,7 +184,7 @@ export const ChatPanelHeader = ({
 };
 
 export const ChatEmptyView = (): JSX.Element => {
-  const { docContext, draft, quote, send } = useChat();
+  const { block, docContext, draft, quote, send } = useChat();
   const { course, docId } = docContext;
   const suggestions = useMemo(() => getChatSuggestions({ course, docId }), [course, docId]);
   let title = "Чат по конспектам";
@@ -189,6 +205,7 @@ export const ChatEmptyView = (): JSX.Element => {
         <div className="ai-sugg">
           {suggestions.map((prompt) => (
             <button
+              disabled={block !== null}
               key={prompt}
               onClick={() => {
                 void send(prompt);

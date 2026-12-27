@@ -26,7 +26,7 @@ def test_real_plan_matches_header():
 
 
 def test_real_plan_scope():
-    data = curriculum.load(PLAN)
+    data = curriculum.export(PLAN)
     names = {d["name"] for d in data["disciplines"]}
     assert not {n for n in names if "Физическая" in n or "Английский" in n or "экзамен" in n.lower()}
     assert sum(d["short"] == "НИС" for d in data["disciplines"]) == 1
@@ -71,7 +71,8 @@ def put_plan(demo: Path, text: str | None = None) -> None:
     dst.write_text(text if text is not None else PLAN.read_text(encoding="utf-8"), encoding="utf-8")
 
 
-def test_build_writes_curriculum_json(demo: Path):
+def test_build_writes_curriculum_json(demo_without_figures: Path):
+    demo = demo_without_figures
     put_plan(demo)
     res = build(demo, "--no-pdf")
     assert res.returncode == 0, res.stderr
@@ -97,7 +98,8 @@ def test_build_writes_curriculum_json(demo: Path):
     ]
 
 
-def test_build_without_plan_has_no_file(demo: Path):
+def test_build_without_plan_has_no_file(demo_without_figures: Path):
+    demo = demo_without_figures
     res = build(demo, "--no-pdf")
     assert res.returncode == 0, res.stderr
     assert not (demo / "build" / "site-data" / "curriculum.json").exists()
@@ -128,6 +130,10 @@ def test_build_without_plan_has_no_file(demo: Path):
         ),
         ("lectures: [0, 7, 9, 0]", "lectures: [0, 7, 9]", "disciplines[3].lectures: [0, 7, 9] is too short"),
         ("id: calculus", "id: algebra", "repeated id"),
+        ("id: calculus", "id: unknown-course", "no name in course-names.json"),
+        ("- id: prog\n", "- id: math\n", "repeated category 'math'"),
+        ("{ module: 2, from", "{ module: 1, from", "module 1 is listed twice"),
+        ('from: "2026-11-01"', 'from: "2026-10-31"', "module 2 must start after module 1 ends"),
     ],
 )
 def test_curriculum_errors(demo: Path, old: str, new: str, expected: str):
@@ -145,6 +151,25 @@ def spans_data(**over) -> dict:
         "module_spans": [{"module": 1, "from": "2026-09-01", "study_to": "2026-09-14", "to": "2026-09-20"}],
         **over,
     }
+
+
+def test_a_module_without_study_days_is_an_error():
+    data = spans_data(breaks=[{"from": "2026-09-01", "to": "2026-09-14"}])
+    assert curriculum.check_spans(data) == ["module_spans: module 1 has no study days"]
+
+
+def test_modules_are_listed_in_their_order():
+    first = {"module": 1, "from": "2026-09-01", "study_to": "2026-09-14", "to": "2026-09-20"}
+    second = {"module": 2, "from": "2026-09-21", "study_to": "2026-10-04", "to": "2026-10-10"}
+    assert curriculum.check_spans({"module_spans": [first, second]}) == []
+    assert curriculum.check_spans({"module_spans": [second, first]}) == [
+        "module_spans: module 1 comes after module 2"
+    ]
+
+
+def test_dates_of_some_modules_may_be_unknown():
+    assert curriculum.check_spans(spans_data()) == []
+    assert curriculum.check_spans({"module_spans": []}) == []
 
 
 def test_weeks_count_teaching_days_minus_breaks():
@@ -215,3 +240,9 @@ def test_yaml_is_plain_data():
     assert all(
         isinstance(s["from"], str) for s in yaml.safe_load(PLAN.read_text(encoding="utf-8"))["module_spans"]
     )
+
+
+def test_integral_float_attestation_is_a_module_number():
+    data = curriculum.load(PLAN)
+    data["disciplines"][0]["attestations"] = [2.0, 4]
+    assert curriculum.validate(data) == []

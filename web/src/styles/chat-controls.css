@@ -158,6 +158,14 @@
 .ai-sel-btn:active {
   transform: scale(0.97);
 }
+.ai-sel-note,
+.ai-sel-note:hover {
+  padding: 0 12px;
+  background: var(--card);
+  color: var(--ink);
+  font-weight: 400;
+  cursor: default;
+}
 .ai-sel-btn svg {
   width: 15px;
   height: 15px;

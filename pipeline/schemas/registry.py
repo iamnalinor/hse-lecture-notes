@@ -15,7 +15,9 @@ PATTERNS = {
     "content/legal/manifest.yaml": "legal-manifest",
     "content/legal/lock.json": "legal-lock",
     "content/legal/title-format.json": "legal-title-format",
+    "content/legal/rounding-clause.json": "rounding-clause",
     "content/prep/*/*-bank.yaml": "ticket-bank",
+    "content/program/course-names.json": "course-names",
     "content/program/curriculum-*.yaml": "curriculum",
     "content/pud/*.yaml": "pud",
     "tests/fixtures/demo/pud/*.yaml": "pud",
@@ -26,6 +28,7 @@ PATTERNS = {
     "web/scripts/integrity/networks.json": "networks",
     "web/src/shared/chat/messages/response-verbs.json": "response-verbs",
     "web/tests/support/chat-markdown-links.json": "chat-markdown-links",
+    "web/tests/support/chat-suggestion-cases.json": "chat-suggestion-cases",
     "web/tests/support/network-addresses.json": "network-addresses",
     "web/tests/e2e/contests-live/ejudge-seed.json": "ejudge-seed",
 }

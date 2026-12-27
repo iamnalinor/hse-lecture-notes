@@ -139,13 +139,11 @@ test("OpenAI forwards strict topic and parallel choice, hides raw errors", async
       tools: buildMetadataTools(),
       toolChoice: "auto",
       parallelToolCalls: true,
-      promptCacheKey: "hse-chat",
       maxResponseChars: 100,
       signal: new AbortController().signal,
       onDelta: () => undefined,
     }),
   );
-  expect(body?.prompt_cache_key).toBe("hse-chat");
   expect(error).toBeInstanceOf(Error);
   expect((error as Error).message).toBe("OpenAI API HTTP 400");
   expect(body?.tool_choice).toBe("auto");
@@ -153,7 +151,7 @@ test("OpenAI forwards strict topic and parallel choice, hides raw errors", async
   expect((body?.tools as { strict: boolean }[])[0]?.strict).toBe(true);
 });
 
-test("OpenAI keeps the raw error out of the message but records a redacted diagnostic", async () => {
+test("OpenAI keeps the raw error out of the message but records only its safe fields", async () => {
   await Promise.resolve();
   // eslint-disable-next-line @typescript-eslint/naming-convention -- a class from a dynamic import
   const { LlmUpstreamError } = await import("../../src/llm/errors");
@@ -163,7 +161,7 @@ test("OpenAI keeps the raw error out of the message but records a redacted diagn
       fetchImpl: answering(
         () =>
           new Response(
-            '{"error":{"type":"rate_limit_error","message":"input tokens per minute; key fake-key"}}',
+            '{"error":{"type":"rate_limit_error","code":"key fake-key","param":"input[3]","message":"Invalid input: «Вопрос студента»"}}',
             {
               status: 429,
               headers: {
@@ -196,8 +194,8 @@ test("OpenAI keeps the raw error out of the message but records a redacted diagn
     "retry-after": "17",
     "x-ratelimit-remaining-tokens": "0",
   });
-  expect(upstream.diagnostics?.body).toContain("input tokens per minute");
-  expect(upstream.diagnostics?.body).not.toContain("fake-key");
+  expect(upstream.diagnostics?.error).toEqual({ type: "rate_limit_error", param: "input[3]" });
+  expect(JSON.stringify(upstream.diagnostics)).not.toContain("Вопрос студента");
 });
 
 test("OpenAI reads only the start of an error body that never ends", async () => {
@@ -207,7 +205,7 @@ test("OpenAI reads only the start of an error body that never ends", async () =>
   let wasCancelled = false;
   const endless = new ReadableStream<Uint8Array>({
     start(controller) {
-      controller.enqueue(new TextEncoder().encode(`${"x".repeat(3000)} fake-key`));
+      controller.enqueue(new TextEncoder().encode("x".repeat(20_000)));
     },
     cancel() {
       wasCancelled = true;
@@ -233,7 +231,6 @@ test("OpenAI reads only the start of an error body that never ends", async () =>
     }),
   );
   expect(error).toBeInstanceOf(LlmUpstreamError);
-  const body = (error as InstanceType<typeof LlmUpstreamError>).diagnostics?.body ?? "";
-  expect(body).toHaveLength(1000);
+  expect((error as InstanceType<typeof LlmUpstreamError>).diagnostics).toEqual({ headers: {} });
   expect(wasCancelled).toBe(true);
 });

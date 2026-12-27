@@ -122,6 +122,7 @@ const runnerParts = (): Plugin => ({
   name: "contests-runner-parts",
 });
 
+// Not in deploy.env: only the production HTML written here reads it, the app and its checks never do.
 const GA_ID = "G-0FYSMRT6KK";
 
 // SSR and hydration need the same timetable day, even when the two builds cross midnight.
@@ -249,7 +250,8 @@ export default defineConfig(({ isSsrBuild = false }) => {
   const contestsChunks = new Set<string>(["editor"]);
   return {
     server: { watch: { ignored: ["**/playwright-report/**", "**/test-results/**"] } },
-    // GitHub Pages serves the project site from /<repo>/ (the deploy workflow sets BASE_PATH).
+    // GitHub Pages serves the site from the root of its domain, or from /<repo>/ without one (the deploy
+    // workflow takes BASE_PATH from the pages step).
     base: process.env["BASE_PATH"] ?? "/",
     build: buildOptions(isSsrBuild, contestsChunks),
     // The runner's sandbox and the editor start module workers; every worker of the site belongs to the contests.

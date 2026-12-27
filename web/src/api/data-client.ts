@@ -6,10 +6,19 @@ const DATA_ROOT = `${import.meta.env.BASE_URL}data/`;
 
 export const dataUrl = (path: string): string => `${DATA_ROOT}${path}`;
 
+export class DataHttpError extends Error {
+  readonly status: number;
+
+  constructor(path: string, status: number) {
+    super(`Failed to load ${path}: HTTP ${String(status)}`);
+    this.status = status;
+  }
+}
+
 const get = async (path: string): Promise<Response> => {
   const response = await readData(dataUrl(path));
   if (!response.ok) {
-    throw new Error(`Failed to load ${path}: HTTP ${String(response.status)}`);
+    throw new DataHttpError(path, response.status);
   }
   return response;
 };

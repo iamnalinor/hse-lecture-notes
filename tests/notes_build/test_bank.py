@@ -6,7 +6,7 @@ import pymupdf
 import pytest
 
 from notes_build import ticket_bank
-from tests.support import BANK, HAS_TEX, build, lint, make_colloq
+from tests.support import BANK, HAS_TEX, HAS_TIKZ, build, lint, make_colloq
 
 CITE = "Смотри [см. -@thm:lec01:assoc, п. 2] и @rem:colloq1:order --- это важно."
 
@@ -19,6 +19,7 @@ def make_bank(demo: Path, text: str = BANK) -> Path:
     return dst
 
 
+@pytest.mark.skipif(not HAS_TIKZ, reason="needs xelatex and dvisvgm for figures in the full catalog")
 def test_bank_builds(demo: Path):
     make_bank(demo)
     res = lint(demo)
@@ -78,18 +79,10 @@ def test_bank_builds(demo: Path):
         ),
         ("    count: 2", "    count: 3", "2 questions of kind definition, but the ticket needs 3"),
         ("  - id: elem", "  - id: matrix", "id is repeated"),
-        ("Что такое матрица?", '"Что такое $\\lambda$?"', "backslash in double quotes"),
         (
             "Что такое матрица?",
             '"Что такое $\\varepsilon$?"',
             "backslash in a double-quoted string",
-        ),
-        ("Что такое матрица?", "Что такое $ матрица?", "$ in the text"),
-        ("Что такое матрица?", "Что такое $\\boxed{A}$?", "boxed"),
-        (
-            "Что такое матрица?",
-            "Что такое матрица, см. [-@def:lec09:x]?",
-            "reference @def:lec09:x leads nowhere",
         ),
         (
             "    text: Что такое матрица?",
@@ -107,6 +100,34 @@ def test_bank_builds(demo: Path):
             "several paragraphs in a >- block",
         ),
         ("Что такое матрица?", "Что такое # матрица?", "` #` in an unquoted string"),
+        ("Что такое матрица?", "<!-- потом -->", "matrix: text: nothing to read"),
+        ("Что такое матрица?", "Что такое матрица? <!--BANK-END-->", "matrix: text: raw html"),
+        ("Что такое матрица?", "Что такое \\textbf{матрица}?", "matrix: text: raw tex"),
+    ],
+)
+def test_broken_bank_stops_lint_and_build(demo: Path, old: str, new: str, expected: str):
+    assert old in BANK
+    make_bank(demo, BANK.replace(old, new, 1))
+    res = lint(demo)
+    assert res.returncode != 0
+    assert expected in res.stdout, res.stdout
+    assert build(demo, "--no-pdf", "--no-html").returncode == 0
+    res = build(demo, "--no-pdf", "--only", "prep/algebra/colloq1.md")
+    assert res.returncode != 0
+    assert expected in res.stderr, res.stderr
+
+
+@pytest.mark.parametrize(
+    "old,new,expected",
+    [
+        ("Что такое матрица?", '"Что такое $\\lambda$?"', "backslash in double quotes"),
+        ("Что такое матрица?", "Что такое $ матрица?", "$ in the text"),
+        ("Что такое матрица?", "Что такое $\\boxed{A}$?", "boxed"),
+        (
+            "Что такое матрица?",
+            "Что такое матрица, см. [-@def:lec09:x]?",
+            "reference @def:lec09:x leads nowhere",
+        ),
         (
             "refs: [thm:lec01:assoc]\n",
             "refs: [def:lec01:matrix]\n",
@@ -114,21 +135,12 @@ def test_bank_builds(demo: Path):
         ),
     ],
 )
-def test_lint_bank_catches(demo: Path, old: str, new: str, expected: str):
+def test_lint_catches_mistakes_in_questions(demo: Path, old: str, new: str, expected: str):
     assert old in BANK
     make_bank(demo, BANK.replace(old, new, 1))
     res = lint(demo)
     assert res.returncode != 0
     assert expected in res.stdout, res.stdout
-    if (
-        "double quotes" not in expected
-        and "leads nowhere" not in expected
-        and "$" not in expected
-        and "boxed" not in expected
-        and "has no proof" not in expected
-    ):
-        assert build(demo, "--no-pdf", "--no-html").returncode == 0
-        assert build(demo, "--no-pdf", "--only", "prep/algebra/colloq1.md").returncode != 0
 
 
 def squash_html(text: str) -> str:
@@ -156,6 +168,16 @@ def test_bank_only_by_bank_path(demo: Path):
     assert (demo / "build" / "site-data" / "algebra" / "colloq1" / "bank.json").exists()
 
 
+def test_every_text_of_the_bank_must_come_back_from_the_page():
+    bank = {"questions": [{"id": "a", "text": "Да?", "answer": "Да."}]}
+    page = ticket_bank.snippets_marked(bank)
+    assert ticket_bank.split_rendered(page, bank) == {"a:text": "Да?", "a:answer": "Да."}
+    with pytest.raises(ticket_bank.BankError, match="a:answer"):
+        ticket_bank.split_rendered(page.replace("<!--BANK a:answer-->", ""), bank)
+    with pytest.raises(ticket_bank.BankError, match="a:text"):
+        ticket_bank.split_rendered(page + page, bank)
+
+
 def test_lint_bank_generator_section(demo: Path):
     bank = make_bank(demo)
     page = bank.with_name("colloq1.md")
@@ -171,7 +193,7 @@ def test_lint_bank_generator_section(demo: Path):
     assert "section {#sec:colloq1:generator} without bank" in res.stdout, res.stdout
 
 
-@pytest.mark.skipif(not HAS_TEX, reason="нужен TeX")
+@pytest.mark.skipif(not HAS_TEX, reason="needs TeX")
 def test_bank_questions_stay_out_of_pdf(demo: Path):
     page = make_bank(demo).with_name("colloq1.md")
     archived = page.read_text(encoding="utf-8").replace("pdf: false", "archived: true")
@@ -260,6 +282,10 @@ def test_lint_bank_without_page(demo: Path):
     res = lint(demo)
     assert res.returncode != 0
     assert "ticket bank without page colloq2.md" in res.stdout
+    res = lint(demo, str(demo / "prep" / "algebra" / "colloq2-bank.yaml"))
+    assert res.returncode != 0
+    assert "ticket bank without page colloq2.md" in res.stdout
+    assert "not checked" not in res.stdout
 
 
 def test_lint_bank_by_path(demo: Path):
@@ -352,6 +378,14 @@ OTHER_BANK = """questions:
 """
 
 
+def test_invalid_questions_do_not_hide_schema_errors(demo: Path):
+    path = make_bank(demo, SHARED)
+    path.with_name("exam2-bank.yaml").write_text("questions: 42", encoding="utf-8")
+    with pytest.raises(ticket_bank.BankError, match=r"exam2-bank\.yaml.*questions"):
+        ticket_bank.load(path)
+    assert ticket_bank.snippets_markdown({"questions": 42}) == ""
+
+
 def test_answer_from_takes_the_answer_of_another_bank(demo: Path):
     assert BANK != SHARED
     path = make_bank(demo, SHARED)
@@ -423,3 +457,20 @@ def test_lint_bank_with_own_topics_catches(demo: Path, old: str, new: str, expec
     res = lint(demo)
     assert res.returncode != 0
     assert expected in res.stdout, res.stdout
+
+
+@pytest.mark.parametrize(
+    "body", ["x\n<!--BANK a:answer-->\ny\n<!--BANK-END-->", "  \n<!--BANK-END-->\n<!--BANK a:answer-->\ny"]
+)
+def test_nested_or_empty_rendered_text_is_rejected(body: str):
+    bank = {"questions": [{"id": "a", "text": "x", "answer": "y"}]}
+    with pytest.raises(ticket_bank.BankError):
+        ticket_bank.split_rendered(f"<!--BANK a:text-->\n{body}\n<!--BANK-END-->", bank)
+
+
+@pytest.mark.parametrize("text", ["questions: &a {<<: *a}", "questions: &a [*a]"])
+def test_rejects_recursive_alias(tmp_path, text):
+    path = tmp_path / "bank.yaml"
+    path.write_text(text)
+    with pytest.raises(ticket_bank.BankError, match="YAML"):
+        ticket_bank.load(path)

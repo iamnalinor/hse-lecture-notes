@@ -22,12 +22,12 @@ ticket:
     proofs: true
   - one_of:
       - - kind: claim
-          title: 'Задача: докажите'
+          title: 'Задача: докажи'
           points: 1 балл
           count: 1
           proofs: true
         - kind: disprove
-          title: 'Задача: докажите или опровергните; если неверно — контрпример, исправленная формулировка и её доказательство'
+          title: 'Задача: докажи или опровергни; если неверно — контрпример, исправленная формулировка и её доказательство'
           points: 1 балл
           count: 1
           proofs: true
@@ -69,7 +69,9 @@ questions:
   - id: claim-pascal
     kind: claim
     topic: binomial
-    text: Докажите, что $C_n^k = C_n^{n-k}$ и $C_n^k = C_{n-1}^k + C_{n-1}^{k-1}$ (правило Паскаля).
+    text: >-
+      Докажи, что $C_n^k = C_n^{n-k}$ при $0 \le k \le n$ и $C_n^k = C_{n-1}^k + C_{n-1}^{k-1}$ при
+      $1 \le k \le n - 1$ (правило Паскаля).
     refs: [prop:lec02:pascal, rem:colloq1:proof-pascal]
   - id: proof-uniqueness
     kind: proof
@@ -119,7 +121,7 @@ questions:
   - id: claim-sup-eps
     kind: claim
     topic: sup
-    text: Докажите, что $s = \sup A$ тогда и только тогда, когда $a \le s$ для всех $a \in A$ и $\forall \varepsilon > 0\ \exists a \in A\colon a > s - \varepsilon$.
+    text: Докажи, что $s = \sup A$ тогда и только тогда, когда $a \le s$ для всех $a \in A$ и $\forall \varepsilon > 0\ \exists a \in A\colon a > s - \varepsilon$.
     refs: [prop:lec05:sup-eps, rem:colloq1:proof-sup-eps]
   - id: proof-weierstrass
     kind: proof
@@ -196,33 +198,33 @@ questions:
     kind: claim
     topic: logic
     text: >-
-      Докажите, что из $\exists y\ \forall x\colon P(x, y)$ следует $\forall x\ \exists y\colon P(x, y)$, и
-      приведите пример, где обратное неверно.
+      Докажи, что из $\exists y\ \forall x\colon P(x, y)$ следует $\forall x\ \exists y\colon P(x, y)$, и
+      приведи пример, где обратное неверно.
     refs: [prop:lec01:order]
   - id: claim-contrapositive
     kind: claim
     topic: logic
-    text: Докажите, что $A \Rightarrow B$ равносильно $\lnot B \Rightarrow \lnot A$ и $\lnot(A \Rightarrow B)$ равносильно $A \wedge \lnot B$.
+    text: Докажи, что $A \Rightarrow B$ равносильно $\lnot B \Rightarrow \lnot A$ и $\lnot(A \Rightarrow B)$ равносильно $A \wedge \lnot B$.
     refs: [prop:lec01:laws, ex:lec01:contrapositive]
   - id: claim-sum-n
     kind: claim
     topic: induction
-    text: Докажите по индукции, что $1 + 2 + \dots + n = \frac{n(n+1)}{2}$ при всех $n \in \N$.
+    text: Докажи по индукции, что $1 + 2 + \dots + n = \frac{n(n+1)}{2}$ при всех $n \in \N$.
     refs: [prop:lec01:sum]
   - id: claim-binomial-sum
     kind: claim
     topic: binomial
-    text: Докажите, что $\sum\limits_{k=0}^{n} C_n^k = 2^n$ и $\sum\limits_{k=0}^{n} (-1)^k C_n^k = 0$.
+    text: Докажи, что $\sum\limits_{k=0}^{n} C_n^k = 2^n$ и $\sum\limits_{k=0}^{n} (-1)^k C_n^k = 0$ при $n \in \N$.
     refs: [cor:lec02:sum]
   - id: claim-bounded-abs
     kind: claim
     topic: classes
-    text: Докажите, что последовательность ограничена тогда и только тогда, когда $\exists C > 0\ \forall n\colon |a_n| < C$.
+    text: Докажи, что последовательность ограничена тогда и только тогда, когда $\exists C > 0\ \forall n\colon |a_n| < C$.
     refs: [prop:lec02:bounded-abs]
   - id: claim-large-times-separated
     kind: claim
     topic: classes
-    text: Докажите, что произведение бесконечно большой последовательности и последовательности, отделимой от нуля, — бесконечно большая.
+    text: Докажи, что произведение бесконечно большой последовательности и последовательности, отделимой от нуля, — бесконечно большая.
     answer: >-
       Пусть $|d_n| > \delta > 0$ при всех $n$ и $a_n \to \infty$. Для $M > 0$ возьмем номер $N$ из
       определения б.б. для уровня $\frac M\delta$: $|a_n| > \frac M\delta$ при $n > N$. Тогда при $n > N$
@@ -231,22 +233,22 @@ questions:
   - id: claim-bounded-small
     kind: claim
     topic: classes
-    text: Докажите, что произведение ограниченной последовательности на бесконечно малую — бесконечно малая.
+    text: Докажи, что произведение ограниченной последовательности на бесконечно малую — бесконечно малая.
     refs: [prop:lec04:bounded-small, rem:colloq1:proof-small]
   - id: claim-small-algebra
     kind: claim
     topic: classes
-    text: Докажите, что сумма двух бесконечно малых — бесконечно малая и что бесконечно малая ограничена.
+    text: Докажи, что сумма двух бесконечно малых — бесконечно малая и что бесконечно малая ограничена.
     refs: [cor:lec04:small-algebra]
   - id: claim-finite-change
     kind: claim
     topic: limit
-    text: Докажите, что изменение (или отбрасывание) конечного числа членов не влияет на сходимость и предел последовательности.
+    text: Докажи, что изменение (или отбрасывание) конечного числа членов не влияет на сходимость и предел последовательности.
     refs: [prop:lec03:finite-change]
   - id: claim-triangle
     kind: claim
     topic: arithmetic
-    text: Докажите неравенство треугольника $|x + y| \le |x| + |y|$ и выведите из него $\bigl||x| - |y|\bigr| \le |x - y|$.
+    text: Докажи неравенство треугольника $|x + y| \le |x| + |y|$ и выведи из него $\bigl||x| - |y|\bigr| \le |x - y|$.
     answer: >-
       Второе: $|x| = |(x - y) + y| \le |x - y| + |y|$, то есть $|x| - |y| \le |x - y|$; поменяв $x$ и $y$
       ролями, получаем $|y| - |x| \le |x - y|$. Вместе это и есть $\bigl||x| - |y|\bigr| \le |x - y|$.
@@ -254,42 +256,42 @@ questions:
   - id: claim-decomposition
     kind: claim
     topic: arithmetic
-    text: Докажите, что $a_n \to a$ тогда и только тогда, когда $a_n = a + \alpha_n$, где $(\alpha_n)$ — бесконечно малая.
+    text: Докажи, что $a_n \to a$ тогда и только тогда, когда $a_n = a + \alpha_n$, где $(\alpha_n)$ — бесконечно малая.
     refs: [lem:lec04:decomposition]
   - id: claim-bound-limit
     kind: claim
     topic: squeeze
-    text: Докажите, что если $a_n \to a$ и $a_n \le C$ начиная с некоторого номера, то $a \le C$.
+    text: Докажи, что если $a_n \to a$ и $a_n \le C$ начиная с некоторого номера, то $a \le C$.
     refs: [cor:lec04:bound-limit, thm:lec04:inequality]
   - id: claim-sup-max
     kind: claim
     topic: sup
-    text: Докажите, что если у множества есть наибольший элемент, то он совпадает с точной верхней гранью.
+    text: Докажи, что если у множества есть наибольший элемент, то он совпадает с точной верхней гранью.
     refs: [prop:lec05:max]
   - id: claim-inf-exists
     kind: claim
     topic: sup
-    text: Докажите, что у непустого ограниченного снизу множества $A$ есть $\inf A$ и $\inf A = -\sup(-A)$.
+    text: Докажи, что у непустого ограниченного снизу множества $A$ есть $\inf A$ и $\inf A = -\sup(-A)$.
     refs: [cor:lec05:inf-exists]
   - id: claim-sup-sum
     kind: claim
     topic: sup
-    text: Докажите, что $\sup(A + B) = \sup A + \sup B$ для непустых ограниченных сверху $A, B \subseteq \R$.
+    text: Докажи, что $\sup(A + B) = \sup A + \sup B$ для непустых ограниченных сверху $A, B \subseteq \R$.
     refs: [prob:colloq1:sup-sum]
   - id: claim-weierstrass-dec
     kind: claim
     topic: weierstrass
-    text: Докажите, что невозрастающая ограниченная снизу последовательность сходится к $\inf a_n$.
+    text: Докажи, что невозрастающая ограниченная снизу последовательность сходится к $\inf a_n$.
     refs: [cor:lec05:weierstrass-dec]
   - id: claim-monotone-infinite
     kind: claim
     topic: weierstrass
-    text: Докажите, что неубывающая неограниченная сверху последовательность стремится к $+\infty$.
+    text: Докажи, что неубывающая неограниченная сверху последовательность стремится к $+\infty$.
     refs: [prop:lec05:monotone-infinite]
   - id: claim-e-bounds
     kind: claim
     topic: e
-    text: Докажите, что $\left(1 + \frac1n\right)^n < e \le 3$ при всех $n \in \N$.
+    text: Докажи, что $\left(1 + \frac1n\right)^n < e \le 3$ при всех $n \in \N$.
     answer: >-
       По теореме о числе $e$ последовательность $a_n = \left(1 + \frac1n\right)^n$ строго возрастает и
       $a_n < 3$. По теореме Вейерштрасса $e = \lim a_n = \sup a_n$, поэтому $a_n < a_{n+1} \le e$. Из
@@ -298,35 +300,35 @@ questions:
   - id: claim-nk
     kind: claim
     topic: partial
-    text: Докажите, что номера подпоследовательности удовлетворяют $n_k \ge k$.
+    text: Докажи, что номера подпоследовательности удовлетворяют $n_k \ge k$.
     refs: [lem:lec05:nk]
   - id: claim-divergence
     kind: claim
     topic: partial
     text: >-
-      Докажите, что последовательность с двумя подпоследовательностями, имеющими разные пределы, расходится
+      Докажи, что последовательность с двумя подпоследовательностями, имеющими разные пределы, расходится
       (можно пользоваться тем, что подпоследовательность сходящейся сходится к тому же пределу).
     refs: [cor:lec05:divergence, prop:lec05:subseq-limit]
   - id: claim-unbounded-subseq
     kind: claim
     topic: bw
-    text: Докажите, что у неограниченной сверху последовательности есть подпоследовательность, стремящаяся к $+\infty$.
+    text: Докажи, что у неограниченной сверху последовательности есть подпоследовательность, стремящаяся к $+\infty$.
     refs: [prop:lec06:unbounded-subseq]
   - id: claim-fundamental-bounded
     kind: claim
     topic: cauchy
-    text: Докажите, что фундаментальная последовательность ограничена.
+    text: Докажи, что фундаментальная последовательность ограничена.
     refs: [lem:lec06:fundamental-bounded, rem:colloq1:proof-fundamental-bounded]
   - id: claim-function-uniqueness
     kind: claim
     topic: function-limit
-    text: Докажите единственность предела функции в точке.
+    text: Докажи единственность предела функции в точке.
     refs: [cor:lec07:uniqueness]
   - id: claim-two-sequences
     kind: claim
     topic: function-limit
     text: >-
-      Докажите: если для двух последовательностей Гейне $(x_n)$ и $(y_n)$ в точке $x_0$ пределы $f(x_n)$ и
+      Докажи: если для двух последовательностей Гейне $(x_n)$ и $(y_n)$ в точке $x_0$ пределы $f(x_n)$ и
       $f(y_n)$ различны, то у $f$ нет предела в точке $x_0$.
     answer: >-
       Если бы $\lim\limits_{x \to x_0} f(x) = L$, то по определению Гейне $f(x_n) \to L$ и $f(y_n) \to L$,
@@ -335,7 +337,7 @@ questions:
   - id: claim-abs-limit
     kind: claim
     topic: function-props
-    text: Докажите, что если $\lim\limits_{x \to x_0} f(x) = A$, то $\lim\limits_{x \to x_0} |f(x)| = |A|$. Верно ли обратное?
+    text: Докажи, что если $\lim\limits_{x \to x_0} f(x) = A$, то $\lim\limits_{x \to x_0} |f(x)| = |A|$. Верно ли обратное?
     answer: >-
       $\bigl||f(x)| - |A|\bigr| \le |f(x) - A|$ (следствие неравенства треугольника), поэтому то же
       $\delta(\varepsilon)$, что для $f$, годится и для $|f|$. Обратное неверно: $f(x) = 1$ при $x \ge 0$ и
@@ -346,30 +348,30 @@ questions:
   - id: claim-example-sum
     kind: claim
     topic: classes
-    text: Докажите, что сумма ограниченной и бесконечно большой последовательностей — бесконечно большая.
+    text: Докажи, что сумма ограниченной и бесконечно большой последовательностей — бесконечно большая.
     refs: [prob:colloq1:example-sum]
   - id: claim-cos-limit
     kind: claim
     topic: first-remarkable
-    text: Докажите, что $\lim\limits_{x \to 0} \sin x = 0$ и $\lim\limits_{x \to 0} \cos x = 1$.
+    text: Докажи, что $\lim\limits_{x \to 0} \sin x = 0$ и $\lim\limits_{x \to 0} \cos x = 1$.
     refs: [prop:lec08:sin-cos]
   - id: claim-first-consequences
     kind: claim
     topic: first-remarkable
     text: >-
-      Докажите, что $\frac{\operatorname{tg} x}{x} \to 1$ и $\frac{1 - \cos x}{x^2} \to \frac12$ при
+      Докажи, что $\frac{\operatorname{tg} x}{x} \to 1$ и $\frac{1 - \cos x}{x^2} \to \frac12$ при
       $x \to 0$.
     refs: [cor:lec08:consequences]
   - id: claim-e-zero
     kind: claim
     topic: infinity
-    text: Докажите, что $(1 + x)^{1/x} \to e$ при $x \to 0$.
+    text: Докажи, что $(1 + x)^{1/x} \to e$ при $x \to 0$.
     refs: [cor:lec08:e-zero]
   - id: claim-functions-reciprocal
     kind: claim
     topic: infinity
     text: >-
-      Докажите, что если $f$ бесконечно большая при $x \to a$, то $\frac1f$ бесконечно малая при
+      Докажи, что если $f$ бесконечно большая при $x \to a$, то $\frac1f$ бесконечно малая при
       $x \to a$, а произведение функции, ограниченной около $a$, на бесконечно малую — бесконечно малая.
     refs: [prop:lec08:small-large]
   # ------------------------------------------------------------------ докажите или опровергните (пункт «б»)
@@ -622,7 +624,7 @@ questions:
     kind: definition
     topic: binomial
     text: Перестановки и размещения; формулы для $P_n$ и $A_n^k$.
-    refs: [def:lec02:permutation, def:lec02:arrangement, prop:lec02:arrangements]
+    refs: [def:lec02:permutation, prop:lec02:permutations, def:lec02:arrangement, prop:lec02:arrangements]
   - id: def-combination
     kind: definition
     topic: binomial
@@ -637,7 +639,7 @@ questions:
     kind: definition
     topic: limit
     text: Что такое последовательность? Чем она отличается от множества своих значений?
-    refs: [def:lec02:sequence]
+    refs: [def:lec02:sequence, rem:lec02:not-a-set]
   - id: def-bounded
     kind: definition
     topic: classes
@@ -839,14 +841,14 @@ questions:
     kind: problem
     topic: partial
     text: >-
-      Для $a_n = (-1)^n\left(1 + \frac1n\right) + \cos\frac{\pi n}{2}$ найдите все частичные пределы,
+      Для $a_n = (-1)^n\left(1 + \frac1n\right) + \cos\frac{\pi n}{2}$ найди все частичные пределы,
       $\sup a_n$ и $\inf a_n$.
     refs: [prob:colloq1:partial-cos]
   - id: prob-partial-sin
     kind: problem
     topic: partial
     text: >-
-      Для $x_n = \frac{n}{n+1} \sin\frac{\pi n}{3}$ найдите $\sup x_n$, $\inf x_n$ и все частичные
+      Для $x_n = \frac{n}{n+1} \sin\frac{\pi n}{3}$ найди $\sup x_n$, $\inf x_n$ и все частичные
       пределы.
     answer: >-
       При $n \equiv 1, 2, 3, 4, 5, 0 \pmod 6$ синус равен $\frac{\sqrt3}{2}, \frac{\sqrt3}{2}, 0,
@@ -859,7 +861,7 @@ questions:
   - id: prob-partial-alternating
     kind: problem
     topic: partial
-    text: Для $x_n = (-1)^n + \frac1n$ найдите частичные пределы, $\sup x_n$ и $\inf x_n$. Достигаются ли точные грани?
+    text: Для $x_n = (-1)^n + \frac1n$ найди частичные пределы, $\sup x_n$ и $\inf x_n$. Достигаются ли точные грани?
     answer: >-
       Четные номера: $x_{2k} = 1 + \frac{1}{2k} \to 1$, убывая; нечетные: $x_{2k-1} = -1 + \frac{1}{2k-1}
       \to -1$, убывая. По утверждению о разбиении номеров частичные пределы $1$ и $-1$.
@@ -870,7 +872,7 @@ questions:
   - id: prob-partial-cos3
     kind: problem
     topic: partial
-    text: Для $x_n = \left(1 + \frac1n\right)\cos\frac{2\pi n}{3}$ найдите частичные пределы, $\sup x_n$ и $\inf x_n$.
+    text: Для $x_n = \left(1 + \frac1n\right)\cos\frac{2\pi n}{3}$ найди частичные пределы, $\sup x_n$ и $\inf x_n$.
     answer: >-
       $\cos\frac{2\pi n}{3}$ равен $1$ при $n = 3m$ и $-\frac12$ при остальных $n$. Подпоследовательность
       $n = 3m$ стремится к $1$, остальные члены — к $-\frac12$; частичные пределы $1$ и $-\frac12$.
@@ -882,12 +884,12 @@ questions:
   - id: prob-sup-set
     kind: problem
     topic: sup
-    text: Найдите $\sup$ и $\inf$ множества $\left\{\frac{m - n}{m + n} \;\middle|\; m, n \in \N\right\}$. Достигаются ли они?
+    text: Найди $\sup$ и $\inf$ множества $\left\{\frac{m - n}{m + n} \;\middle|\; m, n \in \N\right\}$. Достигаются ли они?
     refs: [prob:colloq1:sup-set]
   - id: prob-sup-fraction
     kind: problem
     topic: sup
-    text: Найдите $\sup$ и $\inf$ множества $\left\{\frac{n}{n^2 + 4} \;\middle|\; n \in \N\right\}$. Достигаются ли они?
+    text: Найди $\sup$ и $\inf$ множества $\left\{\frac{n}{n^2 + 4} \;\middle|\; n \in \N\right\}$. Достигаются ли они?
     answer: >-
       $\sup = \max = \frac14$ (при $n = 2$): $\frac{n}{n^2 + 4} \le \frac14 \Leftrightarrow (n - 2)^2 \ge 0$.
       $\inf = 0$ и не достигается: все элементы положительны, а $\frac{n}{n^2 + 4} < \frac1n < \varepsilon$
@@ -896,7 +898,7 @@ questions:
   - id: prob-sup-parabola
     kind: problem
     topic: sup
-    text: Найдите $\sup$ и $\inf$ множества $\{x^2 - 2x \mid x \in (0; 3)\}$. Достигаются ли они?
+    text: Найди $\sup$ и $\inf$ множества $\{x^2 - 2x \mid x \in (0; 3)\}$. Достигаются ли они?
     answer: >-
       $x^2 - 2x = (x - 1)^2 - 1$. $\inf = \min = -1$ (при $x = 1$). $\sup = 3$ и не достигается: при
       $x \in (0; 3)$ имеем $|x - 1| < 2$, поэтому $x^2 - 2x < 3$; при $x = 3 - t$, $0 < t < 1$, значение
@@ -905,19 +907,23 @@ questions:
   - id: prob-sup-sets
     kind: problem
     topic: sup
-    text: >-
-      Найдите $\sup$ и $\inf$ множеств и выясните, достигаются ли они: $\left\{\frac{3 + (-1)^n}{n} \mid n \in
-      \N\right\}$ и $\left\{\frac{n}{2n + m} \mid m, n \in \N\right\}$. В ответе это пункты (а) и (б) задачи.
+    text: |-
+      Найди $\sup$ и $\inf$ множеств и выясни, достигаются ли они:
+
+      - (а) $\left\{\frac{3 + (-1)^n}{n} \mid n \in \N\right\}$;
+      - (б) $\left\{\frac{n}{2n + m} \mid m, n \in \N\right\}$;
+      - (в) $\left\{\frac{2m + 1}{3n + 2} \mid m, n \in \N,\ m \le n\right\}$;
+      - (г) $\left\{\frac{m + 2}{2n + 1} \mid m, n \in \N,\ m \le n\right\}$.
     refs: [prob:lec05:sup-sets]
   - id: extra-recurrent-sqrt
     kind: extra
     topic: weierstrass
-    text: Докажите, что последовательность $x_1 = 1$, $x_{n+1} = \sqrt{2 + x_n}$ сходится, и найдите её предел.
+    text: Докажи, что последовательность $x_1 = 1$, $x_{n+1} = \sqrt{2 + x_n}$ сходится, и найди её предел.
     refs: [prob:colloq1:recurrent]
   - id: extra-recurrent-heron
     kind: extra
     topic: weierstrass
-    text: Докажите, что последовательность $x_1 = 3$, $x_{n+1} = \frac{x_n}{2} + \frac{2}{x_n}$ сходится, и найдите её предел.
+    text: Докажи, что последовательность $x_1 = 3$, $x_{n+1} = \frac{x_n}{2} + \frac{2}{x_n}$ сходится, и найди её предел.
     answer: >-
       Предел $2$. Все $x_n > 0$ (индукция). $x_{n+1} - 2 = \frac{x_n^2 - 4x_n + 4}{2x_n} = \frac{(x_n - 2)^2}{2x_n}
       \ge 0$, то есть $x_n \ge 2$ при всех $n$ ($x_1 = 3$). Тогда $x_{n+1} - x_n = \frac{4 - x_n^2}{2x_n} \le 0$:
@@ -927,12 +933,12 @@ questions:
   - id: prob-root-sum
     kind: problem
     topic: squeeze
-    text: Найдите $\lim\limits_{n \to \infty} \sqrt[n]{2^n + 3^n}$.
+    text: Найди $\lim\limits_{n \to \infty} \sqrt[n]{2^n + 3^n}$.
     refs: [prob:colloq1:root-sum]
   - id: prob-e-shift
     kind: problem
     topic: e
-    text: Найдите $\lim\left(1 + \frac1n\right)^{n+5}$ и $\lim\left(1 + \frac{1}{n+2}\right)^{n}$.
+    text: Найди $\lim\left(1 + \frac1n\right)^{n+5}$ и $\lim\left(1 + \frac{1}{n+2}\right)^{n}$.
     answer: >-
       Оба предела равны $e$. Первый: $\left(1 + \frac1n\right)^{n+5} = \left(1 + \frac1n\right)^n \cdot
       \left(1 + \frac1n\right)^5 \to e \cdot 1$ по арифметике предела. Второй:
@@ -944,18 +950,18 @@ questions:
     kind: extra
     topic: cauchy
     text: >-
-      Пусть $0 < q < 1$ и $|a_{n+1} - a_n| \le q^n$ при всех $n$. Докажите, что $(a_n)$ сходится. Верно ли то
+      Пусть $0 < q < 1$ и $|a_{n+1} - a_n| \le q^n$ при всех $n$. Докажи, что $(a_n)$ сходится. Верно ли то
       же при условии $|a_{n+1} - a_n| \le \frac1n$?
     refs: [prob:colloq1:cauchy-geometric]
   - id: prob-delta-square
     kind: problem
     topic: function-limit
-    text: Докажите по определению Коши, что $\lim\limits_{x \to 1} (x^2 + x) = 2$.
+    text: Докажи по определению Коши, что $\lim\limits_{x \to 1} (x^2 + x) = 2$.
     refs: [prob:colloq1:cauchy-delta]
   - id: prob-delta-root
     kind: problem
     topic: function-limit
-    text: Докажите по определению Коши, что $\lim\limits_{x \to 4} \sqrt x = 2$.
+    text: Докажи по определению Коши, что $\lim\limits_{x \to 4} \sqrt x = 2$.
     answer: >-
       Годится $\delta(\varepsilon) = \min(4, 2\varepsilon)$. При $|x - 4| < 4$ имеем $x > 0$, и
       $|\sqrt x - 2| = \frac{|x - 4|}{\sqrt x + 2} \le \frac{|x - 4|}{2} < \varepsilon$ при $|x - 4| < 2\varepsilon$.
@@ -963,25 +969,25 @@ questions:
   - id: prob-no-limit
     kind: problem
     topic: function-limit
-    text: Докажите, что у $f(x) = \cos\frac1x$ нет предела при $x \to 0$.
+    text: Докажи, что у $f(x) = \cos\frac1x$ нет предела при $x \to 0$.
     refs: [prob:colloq1:no-limit]
   - id: prob-composite
     kind: problem
     topic: composite
     text: >-
-      Пусть $g(y) = y^2$ при $y \ne 1$ и $g(1) = 5$. Найдите $\lim\limits_{x \to 0} g(1 + x^2)$. Какое условие
+      Пусть $g(y) = y^2$ при $y \ne 1$ и $g(1) = 5$. Найди $\lim\limits_{x \to 0} g(1 + x^2)$. Какое условие
       теоремы о пределе сложной функции здесь работает, а какое нарушено?
     refs: [prob:colloq1:composite]
   - id: extra-example-inf
     kind: extra
     topic: sup
     text: >-
-      Пусть $x_n \to +\infty$ и $m_n = \inf\limits_{k \ge n} x_k$. Докажите, что $m_n \to +\infty$.
+      Пусть $x_n \to +\infty$ и $m_n = \inf\limits_{k \ge n} x_k$. Докажи, что $m_n \to +\infty$.
     refs: [prob:colloq1:example-inf]
   - id: extra-sup-tail
     kind: extra
     topic: sup
-    text: Пусть $x_n \to a$ и $M_n = \sup\limits_{k \ge n} x_k$. Докажите, что $M_n \to a$.
+    text: Пусть $x_n \to a$ и $M_n = \sup\limits_{k \ge n} x_k$. Докажи, что $M_n \to a$.
     answer: >-
       Сходящаяся последовательность ограничена, поэтому $M_n$ существует. Для $\varepsilon > 0$ возьмем
       $N$ с $|x_k - a| < \frac\varepsilon2$ при $k > N$. При $n > N$ число $a + \frac\varepsilon2$ —
@@ -991,18 +997,18 @@ questions:
   - id: prob-sin-ratio
     kind: problem
     topic: first-remarkable
-    text: Найдите $\lim\limits_{x \to 0} \dfrac{\sin 3x - \sin x}{\operatorname{tg} 2x}$.
+    text: Найди $\lim\limits_{x \to 0} \dfrac{\sin 3x - \sin x}{\operatorname{tg} 2x}$.
     refs: [prob:colloq1:sin-ratio]
   - id: prob-infinity-power
     kind: problem
     topic: infinity
-    text: Найдите $\lim\limits_{x \to +\infty} \left(\dfrac{x + 3}{x - 1}\right)^{x}$.
+    text: Найди $\lim\limits_{x \to +\infty} \left(\dfrac{x + 3}{x - 1}\right)^{x}$.
     refs: [prob:colloq1:infinity-power]
   # ------------------------------------------------------------------ дополнительные задачи повышенной сложности
   - id: extra-cesaro
     kind: extra
     topic: arithmetic
-    text: Пусть $a_n \to a$. Докажите, что $\frac{a_1 + a_2 + \dots + a_n}{n} \to a$.
+    text: Пусть $a_n \to a$. Докажи, что $\frac{a_1 + a_2 + \dots + a_n}{n} \to a$.
     answer: >-
       Пусть $\varepsilon > 0$. Возьмем $N$ с $|a_k - a| < \frac\varepsilon2$ при $k > N$ и положим
       $S = |a_1 - a| + \dots + |a_N - a|$ — конечное число. При $n > N$
@@ -1015,12 +1021,12 @@ questions:
     kind: extra
     topic: cauchy
     text: >-
-      Пусть $|a_{n+2} - a_{n+1}| \le \frac12 |a_{n+1} - a_n|$ при всех $n \in \N$. Докажите, что $(a_n)$
+      Пусть $|a_{n+2} - a_{n+1}| \le \frac12 |a_{n+1} - a_n|$ при всех $n \in \N$. Докажи, что $(a_n)$
       сходится.
     answer: >-
       Пусть $d = |a_2 - a_1|$. По индукции $|a_{k+1} - a_k| \le \frac{d}{2^{k-1}}$. При $m > n$ по
       неравенству треугольника
-      $$|a_m - a_n| \le \sum_{k=n}^{m-1} \frac{d}{2^{k-1}} < \frac{d}{2^{n-1}} \cdot 2 = \frac{d}{2^{n-2}}.$$
+      $$|a_m - a_n| \le \sum_{k=n}^{m-1} \frac{d}{2^{k-1}} \le \frac{d}{2^{n-1}} \cdot 2 = \frac{d}{2^{n-2}}.$$
       Правая часть стремится к нулю, поэтому для $\varepsilon > 0$ найдется $N$ с $\frac{d}{2^{n-2}} < \varepsilon$
       при $n > N$, и $|a_m - a_n| < \varepsilon$ при $m > n > N$. Последовательность фундаментальна и по
       критерию Коши сходится.
@@ -1029,7 +1035,7 @@ questions:
     kind: extra
     topic: weierstrass
     text: >-
-      Пусть $(a_n)$ монотонна и у неё есть сходящаяся подпоследовательность $a_{n_k} \to L$. Докажите, что
+      Пусть $(a_n)$ монотонна и у неё есть сходящаяся подпоследовательность $a_{n_k} \to L$. Докажи, что
       $a_n \to L$.
     answer: >-
       Пусть $(a_n)$ не убывает (невозрастающая — то же для $-a_n$). Сходящаяся $(a_{n_k})$ ограничена:

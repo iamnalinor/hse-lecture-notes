@@ -74,6 +74,17 @@ describe("grade calculator", () => {
     expect(accumulate(stageOf(sheetRule), { calculator, elements: [] }).sum).toEqual(same(6.5));
   });
 
+  it("rounds the marks of the works before the sum where the syllabus says so", () => {
+    const parts = [{ name: "ИДЗ-1" }, { name: "ИДЗ-2" }];
+    const elements = [
+      { name: "КР", rounded: true, weight: 0.5 },
+      { name: "ИДЗ", parts, rounded: true, weight: 0.5 },
+    ];
+    // 7 and the mean of 7 and 8, which stays 7.5.
+    const marks = { "ИДЗ/ИДЗ-1": 7.4, "ИДЗ/ИДЗ-2": 7.5, КР: 7.4 };
+    expect(gradeOf({ elements }, marks)?.value).toBe(7.25);
+  });
+
   it("averages parts, and a bonus does not lift the grade over 10", () => {
     const parts = [{ name: "КР-1" }, { name: "КР-2" }];
     const elements = [
@@ -153,7 +164,11 @@ describe("grade calculator", () => {
 
   it("fails the semester for a blocking work under its threshold", () => {
     const elements = WORKS.map((work) => ({ ...work, blocking: true, threshold: 0.35 }));
-    expect(gradeOf({ elements }, { ДЗ: 10, КР: 3.4 })).toMatchObject({ isFailed: true });
+    expect(gradeOf({ elements }, { ДЗ: 10, КР: 3.4 })).toMatchObject({
+      isFailed: true,
+      rounded: 7,
+      value: 7.36,
+    });
     expect(gradeOf({ elements }, { ДЗ: 10, КР: 3.5 })?.isFailed).toBe(false);
     // An empty work counts as a zero.
     expect(gradeOf({ elements }, { ДЗ: 10 })?.isFailed).toBe(true);
@@ -168,6 +183,8 @@ describe("grade calculator", () => {
     const failed = { isFailed: true, rounded: 2, value: 2 };
     expect(gradeOf({ elements }, { ДЗ: 10, Экзамен: 2 })).toEqual(failed);
     expect(gradeOf({ elements }, { ДЗ: 10, Экзамен: 3 })).toMatchObject({ value: 7.2 });
+    const both = elements.map((work) => ({ ...exam, ...work }));
+    expect(gradeOf({ elements: both }, { ДЗ: 2.5, Экзамен: 2 })).toEqual(failed);
     // The exam is still ahead: the sum so far, which is not a grade yet.
     expect(gradeOf({ elements }, { ДЗ: 10 })).toMatchObject({ isFailed: true, value: 6 });
   });
@@ -267,4 +284,17 @@ describe("grade calculator", () => {
     ).toEqual([4, 6]);
     expect(calculateGrade(stage, false, { ДЗ: 5.5, КР: 3 })?.value).toBe(8.5);
   });
+});
+
+it("caps seminars at eight while keeping the ten-point scale", () => {
+  const stage = stageOf({
+    elements: [
+      { name: "Семинары", weight: 0.5, input_max: 8 },
+      { name: "Экзамен", weight: 0.5 },
+    ],
+  });
+  const fields = gradeRows(stage, false).flatMap((row) => markFields(stage, row));
+  expect(fields[0]).toMatchObject({ inputMax: 8, max: 10 });
+  expect(calculateGrade(stage, false, { Семинары: 8 })?.value).toBe(4);
+  expect(calculateGrade(stage, false, { Семинары: 10, Экзамен: 10 })?.value).toBe(9);
 });

@@ -12,6 +12,8 @@ from typing import Self
 import pypandoc
 import yaml
 
+from .course_names import NAMES
+
 ROOT = Path(__file__).resolve().parents[2]
 CONTENT = ROOT / "content"
 CACHE = ROOT / ".cache"
@@ -49,6 +51,8 @@ class BuildPaths:
     def tex(self) -> Path:
         return self.out / "tex"
 
+
+SITE_URL = "https://hse.nalinor.dev"  # links from a PDF to other lectures
 
 PANDOC = pypandoc.get_pandoc_path()
 TINYTEX_BIN = Path.home() / ".TinyTeX" / "bin" / "x86_64-linux"
@@ -131,8 +135,19 @@ class BuildError(Exception):
     pass
 
 
+def write_atomic(path: Path, data: bytes) -> None:
+    """Replace the file at once: an interrupted write must not leave half of it in a cache."""
+    # The name starts with a dot so that no glob over the outputs takes it.
+    tmp = path.with_name(f".{path.name}.{os.getpid()}")
+    try:
+        tmp.write_bytes(data)
+        tmp.replace(path)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
 def write_json(path: Path, data) -> None:
-    path.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=1, allow_nan=False), encoding="utf-8")
 
 
 def read_front_matter(path: Path) -> dict:
@@ -140,7 +155,15 @@ def read_front_matter(path: Path) -> dict:
     m = re.match(r"^---\n(.*?)\n(---|\.\.\.)\n", text, re.DOTALL)
     if not m:
         raise BuildError(f"{path}: no YAML front matter")
-    return yaml.safe_load(m.group(1)) or {}
+    try:
+        meta = yaml.safe_load(m.group(1))
+        if meta is None:  # No fields at all is a document without metadata; any other value is an error.
+            meta = {}
+    except (yaml.YAMLError, ValueError) as e:
+        raise BuildError(f"{path}: front matter is not valid YAML: {e}") from e
+    if not isinstance(meta, dict):
+        raise BuildError(f"{path}: front matter must be a list of `field: value` lines")
+    return meta
 
 
 def discover(src: Path) -> list[Doc]:
@@ -160,7 +183,9 @@ def discover(src: Path) -> list[Doc]:
 
 
 def discover_extra(src: Path) -> list[Doc]:
-    """Notes in `extra/<course>/<week_id>.md`: no course catalog, search, PDF or label index."""
+    """Notes in `extra/<course>/<week_id>.md`: not in the course catalog or the label index, no PDF.
+
+    The site search does find them (`site_data.py`)."""
     return [
         Doc(p, EXTRA_SCOPE, p.parent.name, p.stem, read_front_matter(p), src)
         for p in sorted((src / EXTRA_SCOPE).glob("*/*.md"))
@@ -256,8 +281,21 @@ def updated_date(path: Path) -> str | None:
     return _last_edit(path, "%cs")
 
 
+def catalog_name(course: str) -> str:
+    """Official name of a catalog course from `course-names.json`; fail loudly if absent."""
+    entry = NAMES.get(course)
+    if entry is None:
+        raise BuildError(f"course {course!r} has no name in course-names.json")
+    return entry["name"]
+
+
 def run_pandoc(doc: Doc, to: str, out: Path, extra: list[str]) -> None:
     out.parent.mkdir(parents=True, exist_ok=True)
+    course_meta = (
+        ["-M", f"course_name={catalog_name(doc.course)}"]
+        if doc.kind not in (EXTRA_SCOPE, "legal") and not doc.path.is_relative_to(doc.src / EXTRA_SCOPE)
+        else []
+    )
     cmd = [
         PANDOC,
         "-f",
@@ -277,6 +315,9 @@ def run_pandoc(doc: Doc, to: str, out: Path, extra: list[str]) -> None:
         f"course={doc.course}",
         "-M",
         f"notes_config={CONFIG}",
+        "-M",
+        f"site_url={SITE_URL}",
+        *course_meta,
         *(["-M", f"updated={d}"] if doc.kind == "notes" and (d := updated_date(doc.path)) else []),
         *extra,
         "--",  # Keep the input path out of Pandoc's option parsing.

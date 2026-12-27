@@ -10,6 +10,7 @@ import { paths } from "#web/domain/paths.ts";
 import {
   type CalculatedGrade,
   calculateGrade,
+  fieldMark,
   type MarkField,
   markFields,
   type Marks,
@@ -25,6 +26,7 @@ import {
 } from "#web/domain/pud-grading.ts";
 import { BlockingLock } from "#web/shared/grading/blocking-tag.tsx";
 import { useKeptMarks } from "#web/shared/grading/kept.ts";
+import { RoundedNote } from "#web/shared/grading/rounded-note.tsx";
 import { ExamCheckbox, SemesterPicker, usePickedStage } from "#web/shared/grading/stage-picker.tsx";
 import { BUTTON_SECONDARY } from "#web/shared/ui/button.ts";
 import { DocumentByline } from "#web/shared/ui/document-byline.tsx";
@@ -39,15 +41,19 @@ import { MarkControl } from "./mark-control.tsx";
 /** Works counted in points have maximums of their own: «из 2,9». */
 const Max = ({ field }: { readonly field: MarkField | undefined }) =>
   field !== undefined &&
-  field.max !== 10 && (
+  field.inputMax !== 10 && (
     <span className="text-footnote font-normal whitespace-nowrap text-muted">
-      из {formatFieldMark(field.max)}
+      из {formatFieldMark(field.inputMax)}
     </span>
   );
 
-/** On a phone the slider takes a line of its own under the name and the numbers. */
+/**
+On a phone the slider takes a line of its own under the name and the numbers. The padding of a row stays
+on every screen: a field is as tall as a row without it on a touch screen, and the fields of neighbouring
+rows then touch.
+*/
 const ROW =
-  "grid grid-cols-[minmax(0,1fr)_3.75rem_2.5rem_3rem] items-center gap-x-3 gap-y-1 py-1.5 sm:grid-cols-[minmax(0,1fr)_14rem_3.75rem_2.5rem_3rem] sm:gap-x-4 sm:py-0";
+  "grid grid-cols-[minmax(0,1fr)_3.75rem_2.5rem_3rem] items-center gap-x-3 gap-y-1 py-1.5 sm:grid-cols-[minmax(0,1fr)_14rem_3.75rem_2.5rem_3rem] sm:gap-x-4";
 
 type Setting = {
   readonly marks: Marks;
@@ -56,6 +62,7 @@ type Setting = {
 
 const Weight = ({ weight }: { readonly weight: number }) => (
   <span className="text-right text-footnote font-normal whitespace-nowrap text-muted tabular-nums">
+    <span className="sr-only">вес </span>
     {formatWeight(weight)}
   </span>
 );
@@ -73,13 +80,16 @@ const Work = ({
     if (field === undefined) {
       return null;
     }
-    const mark = marks[field.key];
+    const mark = fieldMark(field, marks);
     return (
       <>
         <MarkControl
-          label={field.max === 10 ? label : `${label}, максимум ${formatFieldMark(field.max)}`}
+          isWhole={field.isRounded}
+          label={
+            field.inputMax === 10 ? label : `${label}, максимум ${formatFieldMark(field.inputMax)}`
+          }
           mark={mark}
-          max={field.max}
+          max={field.inputMax}
           onSet={(next) => {
             onSet(field.key, next);
           }}
@@ -89,6 +99,7 @@ const Work = ({
           className={`text-right text-subhead tabular-nums ${mark === undefined ? "text-faint" : "text-ink"}`}
           title="Вклад в итог"
         >
+          <span className="sr-only">вклад в итог </span>
           {formatTotal(pointsOf(field, mark ?? 0))}
         </span>
       </>
@@ -99,6 +110,7 @@ const Work = ({
       {row.name}
       {row.threshold !== undefined && <BlockingLock threshold={row.threshold} />}
       {row.parts.length === 0 && <Max field={fields[0]} />}
+      {row.isRounded && <RoundedNote />}
     </span>
   );
   return row.parts.length > 0 ? (
@@ -135,9 +147,18 @@ const colorOf = ({ isFailed, rounded }: CalculatedGrade): string => {
 };
 
 /** The sum under the column of points. Stays at the bottom of the screen while the works scroll. */
-const Result = ({ grade }: { readonly grade: CalculatedGrade | undefined }) => (
+const Result = ({
+  grade,
+  note,
+}: {
+  readonly note: string | undefined;
+  readonly grade: CalculatedGrade | undefined;
+}) => (
   <output className="sticky bottom-0 flex min-h-16 items-center justify-between gap-4 border-t-2 border-ink bg-paper py-3">
-    <span className="text-title3 font-semibold text-ink">Итог</span>
+    <span>
+      <span className="text-title3 font-semibold text-ink">Итог</span>
+      {note !== undefined && <span className="block text-footnote text-muted">{note}</span>}
+    </span>
     <span
       className={`text-title1 font-bold tracking-tight tabular-nums ${grade === undefined ? "text-ink" : colorOf(grade)}`}
     >
@@ -174,14 +195,15 @@ const Calculator = ({ page }: { readonly page: PudPage }) => {
           <Work key={row.name} marks={marks} onSet={onSet} row={row} stage={stage} />
         ))}
       </ul>
-      <Result grade={calculateGrade(stage, isExamTaken, marks)} />
+      <Result grade={calculateGrade(stage, isExamTaken, marks)} note={stage.calculator_note} />
     </>
   );
 };
 
 export const Component = () => {
   const id = useParams()["pudId"] ?? "";
-  const index = useQuery(pudIndexQuery).data;
+  const indexQuery = useQuery(pudIndexQuery);
+  const index = indexQuery.data;
   if (index?.every((entry) => entry.id !== id || !entry.hasGrading) === true) {
     notFound();
   }
@@ -197,8 +219,13 @@ export const Component = () => {
       {/* The heading stays when the course changes: the picker keeps the focus. */}
       <div className="mt-4 flex items-center justify-between gap-4 sm:mt-5">
         <CoursePicker
-          courses={index?.filter((entry) => entry.hasGrading) ?? []}
+          courses={index?.filter((entry) => entry.hasGrading)}
+          error={indexQuery.error}
+          isLoading={indexQuery.isPending || indexQuery.isFetching}
           isSwitched={isSwitched}
+          onRetry={() => {
+            void indexQuery.refetch();
+          }}
           picked={page}
         />
         <PudLink className={`${BUTTON_SECONDARY} shrink-0`} to={paths.pud(page.id)}>

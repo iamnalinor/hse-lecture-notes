@@ -2,31 +2,26 @@
   "program": "ПИ ФКН ВШЭ 2026/27",
   "courses": {
     "algebra": {
-      "name": "Алгебра",
       "name_en": "Algebra",
       "weekday": 2,
       "has_practice": true
     },
     "calculus": {
-      "name": "Математический анализ",
       "name_en": "Calculus",
       "weekday": 4,
       "has_practice": true
     },
     "discrete": {
-      "name": "Дискретная математика",
       "name_en": "Discrete mathematics",
       "weekday": 4,
       "has_practice": true
     },
     "aiya": {
-      "name": "Алгоритмы и алгоритмические языки",
       "name_en": "Algorithms and algorithmic languages",
       "weekday": 1,
       "has_practice": true
     },
     "cpp": {
-      "name": "Основы программирования на C++",
       "name_en": "C++ programming fundamentals",
       "weekday": 3,
       "has_practice": true

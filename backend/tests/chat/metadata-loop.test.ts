@@ -312,6 +312,39 @@ test("a hung tool settles once at the deadline or on explicit stop and ignores l
   }
 });
 
+const search = { name: "search_materials", callId: "find", arguments: '{"query":"ряд"}' };
+
+test("a tool that throws leaves no step running, in the stream or in the history", async () => {
+  const tool = spyOn(AgentToolRunner.prototype, "execute").mockRejectedValue(
+    new Error("D1_ERROR: storage failed"),
+  );
+  try {
+    const r = await fixture([round("", [search])]);
+    expect(r.frames.at(-1)).toMatchObject({ status: "error", steps: [{ state: "error" }] });
+    const stored = r.shim.sqlite
+      .query("SELECT steps_json FROM chat_messages WHERE role='assistant'")
+      .get() as { steps_json: string };
+    expect(JSON.parse(stored.steps_json)).toMatchObject([{ state: "error" }]);
+  } finally {
+    tool.mockRestore();
+  }
+});
+
+test.each([3_000_000, 100_000_000])(
+  "a turn cut by the budget reports an insufficient reserve (%i tokens)",
+  async (outputTokens) => {
+    const costly = {
+      ...round("", [search]),
+      usage: { inputTokens: 10, cachedTokens: 0, cacheWriteTokens: 0, outputTokens },
+    };
+    const r = await fixture([costly]);
+    expect(r.requests).toHaveLength(1);
+    const done = r.frames.at(-1);
+    expect(done).toMatchObject({ type: "done", status: "incomplete" });
+    expect(JSON.stringify(done)).toContain("Для продолжения ответа не хватило доступного бюджета");
+  },
+);
+
 type Fixture = Awaited<ReturnType<typeof fixture>>;
 const storedReplay = (r: Fixture) =>
   r.shim.sqlite

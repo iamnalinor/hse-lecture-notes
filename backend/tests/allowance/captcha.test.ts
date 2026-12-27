@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, setSystemTime, test } from "bun:
 
 import type { CaptchaAllowanceJwtPayload, Env, SessionJwtPayload } from "../../src/types";
 
+import { MINIMUMS } from "../../scripts/admin-policy";
 import { verifyCaptchaAllowance } from "../../src/allowance/captcha";
 import {
   ALLOWANCE_COOKIE_NAME,
@@ -14,7 +15,7 @@ import {
   type AllowanceRequestBody,
   type AllowanceResult,
   handleAllowance,
-} from "../../src/allowance/route";
+} from "../../src/allowance/legacy";
 import {
   resolveBrowserToken,
   type TurnstileVerifyResult,
@@ -29,6 +30,7 @@ import {
   signHs256Jwt,
 } from "../../src/crypto";
 import { TrackedD1 } from "../../src/db";
+import { defined } from "../../src/defined";
 import { normalizeIpAddress } from "../../src/http/ip-address";
 import { didFinalizeRunAtomically } from "../../src/quotas/finalize";
 import { answering } from "../support/async";
@@ -169,7 +171,7 @@ const send = async (fx: Fixture, frame: Frame, ip = "203.0.113.7") => {
       ...frame,
     }),
   });
-  return await postMessage(fx.env, fx.db, request);
+  return await postMessage(fx.env, { db: fx.db, defer: () => undefined }, request);
 };
 
 /** The frame of a current page: it always states its session, here a guest's. */
@@ -299,7 +301,7 @@ describe("captcha allowance", () => {
     });
   });
 
-  test("reads only the policy when issuing a guest allowance", async () => {
+  test("ignores the retired TTL even when issuing a legacy guest allowance", async () => {
     const fx = fixture();
     fx.shim.sqlite.run(
       "UPDATE service_config SET value_json = json_set(value_json, '$.allowanceTtlMs', 120000) WHERE key = 'policy'",
@@ -307,8 +309,8 @@ describe("captcha allowance", () => {
     const issued = await issue(fx);
     expect(issued.status).toBe(200);
     expect(fx.db.telemetry.snapshot()).toMatchObject({ sql_statements: 1, rows_written: 0 });
-    expect(issued.body.allowanceExpiresAt).toBe(now + 120_000);
-    expect(issued.headers?.get("Set-Cookie")).toEndWith("Max-Age=120");
+    expect(issued.body.allowanceExpiresAt).toBe(now + 1_800_000);
+    expect(issued.headers?.get("Set-Cookie")).toEndWith("Max-Age=1800");
     expect(issued.body).not.toHaveProperty("block");
     expect(issued.body).not.toHaveProperty("degraded");
   });
@@ -519,6 +521,24 @@ describe("chat with the captcha allowance", () => {
     expect(threads(fx)).toEqual({ telegram_id: null, browser_id: browserId });
   });
 
+  test.each(["guest", "student"])(
+    "the minimum body limit admits a signed %s question",
+    async (tier) => {
+      const fx = fixture();
+      fx.shim.sqlite.run(
+        "UPDATE service_config SET value_json = json_set(value_json, '$.maxBodyBytes', ?) WHERE key = 'policy'",
+        [defined(MINIMUMS.maxBodyBytes)],
+      );
+      studentTier(fx.shim, "student");
+      const issued = await issue(fx);
+      const sessionToken =
+        tier === "guest" ? null : await sessionFor(await browserIdOf(fx, issued));
+      const frame = frameOf(issued, { sessionToken, text: "x", clientRequestId: "x" });
+      expect((await send(fx, frame)).status).toBe(200);
+      expect(runs(fx)).toMatchObject({ tier });
+    },
+  );
+
   test("a signed-in chat reads its account from the session on every request, never from the allowance", async () => {
     const fx = fixture();
     studentTier(fx.shim, "student");
@@ -652,7 +672,7 @@ describe("chat with the captcha allowance", () => {
     expect(noTurnstile.status).toBe(403);
     expect(noTurnstile.body).toEqual({
       code: "turnstile_failed",
-      message: "Turnstile verification failed",
+      message: "Проверка, что ты не робот, не прошла. Попробуй еще раз.",
       reason: "invalid-input-response",
     });
     expect(noTurnstile.headers).toBeUndefined();

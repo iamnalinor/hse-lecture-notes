@@ -1,0 +1,107 @@
+{
+  "lists": [
+    {
+      "name": "internal line break",
+      "questions": ["x\ny", "q", "r"],
+      "valid": true
+    },
+    {
+      "name": "trailing line break",
+      "questions": ["x\n", "q", "r"],
+      "valid": false
+    },
+    {
+      "name": "three short questions",
+      "questions": ["Что такое ранг?", "Когда система совместна?", "Зачем нужен определитель?"],
+      "valid": true
+    },
+    {
+      "name": "at the limit: 110 code points",
+      "questions": [
+        "аааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааа",
+        "q 1",
+        "q 2"
+      ],
+      "valid": true
+    },
+    {
+      "name": "one code point over the limit",
+      "questions": [
+        "ааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааа",
+        "q 1",
+        "q 2"
+      ],
+      "valid": false
+    },
+    {
+      "name": "a letter outside the basic plane is one code point and two UTF-16 units",
+      "questions": [
+        "ааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааа𝑥",
+        "q 1",
+        "q 2"
+      ],
+      "valid": true
+    },
+    {
+      "name": "a combining mark is a code point of its own: 110 graphemes, 111 code points",
+      "questions": [
+        "ааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааааас\u0301",
+        "q 1",
+        "q 2"
+      ],
+      "valid": false
+    },
+    {
+      "name": "a space at an end",
+      "questions": [" q", "q 1", "q 2"],
+      "valid": false
+    },
+    {
+      "name": "a blank question",
+      "questions": [" ", "q 1", "q 2"],
+      "valid": false
+    },
+    {
+      "name": "two questions",
+      "questions": ["q 1", "q 2"],
+      "valid": false
+    },
+    {
+      "name": "a repeated question",
+      "questions": ["q", "q", "r"],
+      "valid": false
+    }
+  ],
+  "pageIds": [
+    {
+      "id": "01_sep03_matrices",
+      "name": "a lecture",
+      "valid": true
+    },
+    {
+      "id": "intro-prog",
+      "name": "a syllabus whose id has a hyphen",
+      "valid": true
+    },
+    {
+      "id": "quiz_limits",
+      "name": "a preparation",
+      "valid": true
+    },
+    {
+      "id": "Лекция",
+      "name": "Cyrillic letters",
+      "valid": false
+    },
+    {
+      "id": "a.md",
+      "name": "a file extension",
+      "valid": false
+    },
+    {
+      "id": "intro-prog ",
+      "name": "a space",
+      "valid": false
+    }
+  ]
+}

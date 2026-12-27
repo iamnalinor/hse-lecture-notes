@@ -4,7 +4,7 @@ Lecture notes for HSE Faculty of Computer Science, Software Engineering (ПИ Ф
 
 **Before any work, read `context/README.md` and `context/process.md`.** They say what else to read for your task. Rules for text and design live in `context/style/` and do not depend on which skills are installed in the session (originals: `./pipeline/fetch-skills.sh`). Layout:
 
-- top-level roles: `content/` holds only Markdown/YAML sources; `pipeline/` is the Python/Lua/LaTeX build; `web/` site; `backend/` worker; `tests/` Python tests mirroring `pipeline/`;
+- top-level roles: `content/` holds the content sources and assets; `pipeline/` is the Python/Lua/LaTeX build; `web/` site; `backend/` worker; `tests/` Python tests mirroring `pipeline/`;
 - rules and per-course context: `context/` (`context/courses/<course>.md` is the source of truth for plan, sources and status of a course);
 - lecture notes: `content/notes/<course>/<week_id>.md`; notes outside the course catalog (no link from the catalog or home page): `content/extra/<course>/<week_id>.md`; course theory: `content/theory/<course>.md`;
 - KR and colloquium preparation: `content/prep/<course>/krN.md`, `colloqN.md` (ticket bank: `colloqN-bank.yaml`);
@@ -39,8 +39,18 @@ Limits: a change must be verifiable (linter, tests, build, see `context/process.
 
 1. TeX and Python: `./pipeline/setup.sh` (idempotent; the first run takes ~5 minutes: TinyTeX, TeX Live packages, `uv sync --locked`). Without TeX, `build.py` and part of `pytest` fail with `FileNotFoundError: 'xelatex'`. TeX is on `PATH` via `export PATH="$HOME/.TinyTeX/bin/x86_64-linux:$PATH"`.
 2. If `uv` is missing (PEP 668 forbids `pip install --user`; `/tmp` may be mounted without exec): `python3 -m venv ~/.cache/bootstrap && ~/.cache/bootstrap/bin/python -m pip install uv`, then `PATH="$HOME/.cache/bootstrap/bin:$PATH"`. `bun` without root: `npm install -g --prefix ~/.local bun@<version from web/package.json>`. Tools for source material (yt-dlp for subtitles, PyMuPDF instead of the missing `pdftotext`) go into a separate venv outside the repository.
-3. Site work: `cd web && bun install`. If it fails with 401 on `@iamnalinor/better-judge` (GitHub Packages needs a token even for public packages, and cloud sessions have none), run `./scripts/install-better-judge.sh` from `web/` instead: it builds the package from its public repository at the pinned release and installs everything else from the lockfile, leaving `package.json` and `bun.lock` unchanged (~10 s). Do not ask for a token. Without dependencies `bun run lint`/`test` fail with `biome: command not found`. It also installs the lefthook git hooks: pre-commit runs `bun run lint`, pre-push runs `bun run test` (only for changes in `web/`).
-4. Site with real data: `uv run pipeline/build.py`, then `rm -rf web/public/data && cp -r build/site-data web/public/data && find web/public/data -name index.html -delete` (as in `pages.yml`; `web/public/data` is in `.gitignore`), then `bun run build` and `bunx vite preview` from `web/`. Without data, `bun run build` produces only the shell and `404.html`.
+3. Site work: `cd web && bun install`. If it fails with 401 on `@iamnalinor/better-judge` (GitHub Packages needs a token even for public packages, and cloud sessions have none), run `./scripts/install-better-judge.sh` from `web/` instead: it builds the package from its public repository at the pinned release and installs everything else from the lockfile, leaving `package.json` and `bun.lock` unchanged (~10 s). Do not ask for a token. Without dependencies `bun run lint`/`test` fail with `biome: command not found`. The web `prepare` script installs Lefthook when lifecycle scripts are enabled. Before working in `backend/`, run `cd backend && bun install --frozen-lockfile` separately. The hooks check formatting and lint without rewriting files, then run tests before push for the affected project. They cover only part of CI. Use `bun run lint` explicitly to apply fixes. Python tests of the PUD TypeScript consumer need web dependencies (including zod) from `web/bun.lock` and the Bun version in `web/.bun-version`.
+4. Site with real data: for the latest successful Pages build, run `bun data:pull` in `web/` (see `web/README.md`). For local content run these commands from the root (`collect_pdfs.py` refuses PDFs it did not put there itself, such as those of `data:pull`, so the generated folder is cleared first), then run `bun run build` and `bunx vite preview` in `web/`. Without data the build produces only the shell and `404.html`.
+
+   ```bash
+   uv run pipeline/build.py --strict &&
+     rm -rf web/public/pdf &&
+     uv run pipeline/collect_pdfs.py web/public/pdf &&
+     rm -rf web/public/data &&
+     cp -r build/site-data web/public/data &&
+     find web/public/data -name index.html -delete
+   ```
+
 5. Playwright and its browsers may be missing. For one-off browser checks any available one works: `node -e "require('playwright').chromium.launch().then(b => b.close())"` from the root. If it fails, install from `web/`. `bun run test:e2e` uses the Playwright version pinned in `web/package.json` and needs its own Chromium, WebKit and Firefox builds. Run `bunx playwright install --with-deps chromium webkit firefox` there, as CI does (`web.yml`).
 6. Command durations: one note build takes 6–11 minutes, whole-repo `pipeline/lint.py` about 25, full `pytest` about an hour (`test_python_ts_stemmer_parity` needs `bun`). Run long commands in the background and wait for the result. While working, lint and build only the files you touched and leave the rest to CI.
 7. A `gh` token without the `workflow` scope cannot push changes to `.github/workflows/`. Grant it with `gh auth refresh -h github.com -s workflow`; the owner confirms the code at `https://github.com/login/device`.

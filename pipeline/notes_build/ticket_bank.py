@@ -5,7 +5,7 @@ See context/markup.md for the YAML format and the rules shared by the linter and
 
 import json
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -30,8 +30,8 @@ ANSWER_KEYS = ("answer", "solution", "refs")
 SNIPPET_FIELDS = ("text", "answer", "solution")
 # A reference should fit on a question card, so a whole section is too broad.
 NOT_AN_ANSWER = {"section"}
-MARK_RE = re.compile(r"<!--BANK (\S+)-->")
 END_MARK = "<!--BANK-END-->"
+MARK_RE = re.compile(r"<!--BANK ([^\s<>]+)-->|" + END_MARK)
 SIMILAR_TICKETS_FACTOR = 3
 
 Bank = dict[str, Any]
@@ -46,11 +46,11 @@ def bank_path(prep_md: Path) -> Path:
     return prep_md.with_name(prep_md.stem + BANK_SUFFIX)
 
 
-def _double_quoted_backslashes(text: str) -> list[str]:
+def _double_quoted_backslashes(text: str, root: yaml.Node | None) -> list[str]:
     """Find double-quoted YAML strings where a backslash can be interpreted as an escape."""
     return [
         f"line {_start_mark(node).line + 1}"
-        for node in _scalars(yaml.compose(text))
+        for node in _scalars(root)
         if node.style == '"' and "\\" in text[_start_mark(node).index : _end_mark(node).index]
     ]
 
@@ -78,16 +78,16 @@ def _scalars(node: yaml.Node | None) -> list[yaml.ScalarNode]:
     return []
 
 
-def _folded_paragraphs(text: str) -> list[str]:
+def _folded_paragraphs(root: yaml.Node | None) -> list[str]:
     """Find `>-` blocks with glued paragraphs: YAML folds one blank line into a line break, not a paragraph."""
     return [
         f"line {_start_mark(node).line + 1}"
-        for node in _scalars(yaml.compose(text))
+        for node in _scalars(root)
         if node.style == ">" and re.search(r"(?<!\n)\n(?!\n)", node.value.strip())
     ]
 
 
-def _truncated_by_comment(text: str) -> list[str]:
+def _truncated_by_comment(text: str, root: yaml.Node | None) -> list[str]:
     """Detect unquoted values that YAML would silently truncate at an inline comment."""
     bad = []
 
@@ -110,7 +110,8 @@ def _truncated_by_comment(text: str) -> list[str]:
                 # the values of `topics` are titles under arbitrary keys
                 walk(v, is_text=isinstance(k, yaml.ScalarNode) and k.value == "topics")
 
-    walk(yaml.compose(text))
+    if root is not None:
+        walk(root)
     return bad
 
 
@@ -134,8 +135,11 @@ def _with_shared_answers(bank: Bank, path: Path) -> Bank:
                 raise BankError(
                     f"question {q.get('id')}: answer_from {source}: no bank {other.name} next to this one"
                 )
+            source_questions = _read(other).get("questions")
+            if not isinstance(source_questions, list):
+                raise BankError(f"{other.name}: questions must be a list")
             others[exam] = {
-                x["id"]: x for x in _read(other).get("questions") or [] if isinstance(x, dict) and "id" in x
+                x["id"]: x for x in source_questions if isinstance(x, dict) and isinstance(x.get("id"), str)
             }
         origin = others[exam].get(question)
         if origin is None or "answer_from" in origin:
@@ -156,10 +160,11 @@ def load(path: Path) -> Bank:
 def _read(path: Path) -> Bank:
     text = path.read_text(encoding="utf-8")
     try:
-        bad = _double_quoted_backslashes(text)
-        cut = _truncated_by_comment(text)
-        folded = _folded_paragraphs(text)
         data = load_yaml(text)
+        root = yaml.compose(text)
+        bad = _double_quoted_backslashes(text, root)
+        cut = _truncated_by_comment(text, root)
+        folded = _folded_paragraphs(root)
     except yaml.YAMLError as e:
         hint = (
             " (backslash in double quotes: write the string without quotes or in '…')"
@@ -340,9 +345,10 @@ def check(bank: Bank, exam: str, labels: Labels) -> tuple[list[str], list[str]]:
 
 
 def snippets_markdown(bank: Bank) -> str:
+    questions = bank.get("questions")
     parts = [
         f"::: {{#{q['id']}--{field}}}\n{q[field].strip()}\n:::\n"
-        for q in bank.get("questions") or []
+        for q in (questions if isinstance(questions, list) else [])
         if isinstance(q, dict) and isinstance(q.get("id"), str)
         for field in SNIPPET_FIELDS
         if isinstance(q.get(field), str)
@@ -361,33 +367,88 @@ def snippet_ast(markdown: str, fmt: str) -> dict[str, Any]:
     return json.loads(pypandoc.convert_text(markdown, "json", format=fmt, extra_args=["--quiet"]))
 
 
+def _nodes(node: Any) -> Iterator[dict[str, Any]]:
+    if isinstance(node, list):
+        for x in node:
+            yield from _nodes(x)
+    elif isinstance(node, dict):
+        if "t" in node:
+            yield node
+        yield from _nodes(node.get("c"))
+
+
+def _is_visible(node: dict[str, Any]) -> bool:
+    match node:
+        case {"t": "Str", "c": text}:
+            return bool(text.strip())
+        case {"t": "Math" | "Code" | "CodeBlock", "c": [_, text]}:
+            return bool(text.strip())
+    return False
+
+
 def check_snippets(ast: dict[str, Any]) -> list[str]:
-    """Require one wrapper div per snippet. An inner fence can close the wrapper early."""
+    """Require one wrapper div per snippet, with something to read in it and nothing raw.
+
+    An inner fence can close the wrapper early. Raw HTML and LaTeX reach only one of the formats, and an HTML
+    comment can also imitate the markers of `snippets_marked`.
+    """
+    errors = []
+    for b in ast["blocks"]:
+        name = b["c"][0][0] if b["t"] == "Div" else ""
+        if "--" not in name:
+            errors.append(
+                "the question text did not parse into a separate block: stray ::: line in text or answer?"
+            )
+            continue
+        where = name.replace("--", ": ")
+        nodes = list(_nodes(b["c"][1]))
+        errors += [
+            f"{where}: raw {n['c'][0]} `{n['c'][1].strip()}` is not allowed"
+            for n in nodes
+            if n["t"] in ("RawInline", "RawBlock")
+        ]
+        if not any(_is_visible(n) for n in nodes):
+            errors.append(f"{where}: nothing to read")
+    return errors
+
+
+def _snippets(bank: Bank) -> list[tuple[str, str]]:
     return [
-        "the question text did not parse into a separate block: stray ::: line in text or answer?"
-        for b in ast["blocks"]
-        if "--" not in (b["c"][0][0] if b["t"] == "Div" else "")
-    ]
-
-
-def snippets_marked(bank: Bank) -> str:
-    parts = [
-        f"<!--BANK {q['id']}:{field}-->\n\n{q[field].strip()}\n\n{END_MARK}\n"
+        (f"{q['id']}:{field}", q[field].strip())
         for q in bank["questions"]
         for field in SNIPPET_FIELDS
         if isinstance(q.get(field), str)
     ]
-    return "\n".join(parts)
 
 
-def split_rendered(page_html: str) -> dict[str, str]:
-    """Extract rendered snippets keyed by question ID and field using the bank markers."""
-    out = {}
-    for m in MARK_RE.finditer(page_html):
-        end = page_html.find(END_MARK, m.end())
-        if end < 0:
-            raise BankError(f"text {m.group(1)} did not close: stray ::: or an unclosed formula?")
-        out[m.group(1)] = page_html[m.end() : end].strip()
+def snippets_marked(bank: Bank) -> str:
+    return "\n".join(f"<!--BANK {key}-->\n\n{text}\n\n{END_MARK}\n" for key, text in _snippets(bank))
+
+
+def split_rendered(page_html: str, bank: Bank) -> dict[str, str]:
+    """Extract rendered snippets keyed by question ID and field using the bank markers, exactly those of the bank."""
+    out: dict[str, str] = {}
+    remaining = {key for key, _ in _snippets(bank)}
+    opened = None
+    for marker in MARK_RE.finditer(page_html):
+        key = marker.group(1)
+        if key is not None:
+            if opened is not None or key not in remaining:
+                raise BankError(f"unexpected bank marker: {key}")
+            opened = marker
+            remaining.remove(key)
+        elif opened is None:
+            raise BankError(f"extra end mark; missing texts: {', '.join(sorted(remaining))}")
+        else:
+            text = page_html[opened.end() : marker.start()].strip()
+            if not text:
+                raise BankError(f"empty rendered text: {opened.group(1)}")
+            out[opened.group(1)] = text
+            opened = None
+    if opened is not None:
+        raise BankError(f"text {opened.group(1)} did not close: stray ::: or an unclosed formula?")
+    if remaining:
+        raise BankError(f"missing bank texts: {', '.join(sorted(remaining))}")
     return out
 
 
@@ -448,7 +509,7 @@ def export(
             "id": q["id"],
             "kind": q["kind"],
             "topic": q["topic"],
-            "text": rendered.get(f"{q['id']}:text", ""),
+            "text": rendered[f"{q['id']}:text"],
             "answer": rendered.get(f"{q['id']}:answer", ""),
             "solution": rendered.get(f"{q['id']}:solution", ""),
             "refs": [

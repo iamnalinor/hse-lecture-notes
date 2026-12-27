@@ -1,6 +1,6 @@
 import type { TurnstileHooks } from "#web/api/chat/widgets.ts";
 
-import { ensureChatAllowance } from "#web/api/chat/access.ts";
+import { ensureBrowserAllowance } from "#web/api/chat/access.ts";
 import { getChatEnvConfig } from "#web/api/chat/http.ts";
 
 import { providerError } from "./contract.ts";
@@ -92,7 +92,7 @@ export const createHseRelayAccessResolver = (
   const scope = apiOrigin === configuredOrigin ? {} : { apiOrigin };
   return async (signal) => {
     const state = { checked: false };
-    const access = await ensureChatAllowance(options.hooks, {
+    const access = await ensureBrowserAllowance(options.hooks, {
       ...scope,
       ...(signal !== undefined && { signal }),
       onChecking: () => {
@@ -109,7 +109,7 @@ export const createHseRelayAccessResolver = (
         if (!(await isRelayCookieMissing(apiOrigin, recoverySignal))) {
           return false;
         }
-        await ensureChatAllowance(options.hooks, {
+        await ensureBrowserAllowance(options.hooks, {
           ...scope,
           signal: recoverySignal,
           refreshFor: access.allowanceToken,

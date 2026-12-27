@@ -132,7 +132,7 @@ def bank_site_data(paths: BuildPaths, doc: Doc, meta: dict, page_dir: Path, path
     errors = ticket_bank.check_snippets(ast)
     if errors:
         raise ticket_bank.BankError("; ".join(errors))
-    rendered = ticket_bank.split_rendered(render_bank_texts(paths, doc, bank, page_dir))
+    rendered = ticket_bank.split_rendered(render_bank_texts(paths, doc, bank, page_dir), bank)
     return ticket_bank.export(bank, doc.week_id, notes, own, rendered)
 
 

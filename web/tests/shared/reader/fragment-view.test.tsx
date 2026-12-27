@@ -1,5 +1,6 @@
-import { screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { Link, useNavigate } from "react-router";
 import { describe, expect, it } from "vitest";
 
 import { FragmentView } from "#web/shared/reader/fragment-view.tsx";
@@ -9,11 +10,38 @@ import { renderWithApp } from "../../support/render.tsx";
 const view = (html: string) =>
   renderWithApp(<FragmentView course="algebra" docId="04_x" html={html} lecture={4} />);
 
+const openness = () => [...document.querySelectorAll("details")].map(({ open }) => open);
+
 const THEOREM = `
 <div id="thm:lec04:laplace" class="nb nb-theorem nb-style-theorem" data-type="theorem" data-number="4.3">
   <div class="nb-head"><span class="nb-name">Теорема 4.3 (разложение Лапласа)</span></div>
   <div class="nb-body"><p>Определитель равен сумме.</p></div>
 </div>`;
+
+const Controls = () => {
+  const navigate = useNavigate();
+  return (
+    <>
+      <Link to="#heading">Anchor</Link>
+      <button
+        onClick={() => {
+          void navigate(-1);
+        }}
+        type="button"
+      >
+        Back
+      </button>
+      <button
+        onClick={() => {
+          void navigate(1);
+        }}
+        type="button"
+      >
+        Forward
+      </button>
+    </>
+  );
+};
 
 describe("FragmentView blocks", () => {
   it("draws the label and the title of a theorem", () => {
@@ -75,6 +103,57 @@ describe("FragmentView proofs and problems", () => {
     expect(disclosures[0]?.open).toBe(true);
     expect(screen.getByText("Доказательство.", { selector: "em" }).closest("details")).toBeNull();
     expect(screen.getByText(/Коротко/u)).toBeVisible();
+  });
+
+  it("finds a folded proof folded after going away and back, and the others open", () => {
+    const html = ["раз ", "два "]
+      .map((word) => `<div class="nb-proof"><p>${word.repeat(200)}</p></div>`)
+      .join("");
+    const { unmount } = view(html);
+    const [first] = document.querySelectorAll("details");
+    if (first === undefined) {
+      throw new Error("no proof");
+    }
+    first.open = false;
+    fireEvent(first, new Event("toggle"));
+    unmount();
+    const back = view(html);
+    expect(openness()).toEqual([false, true]);
+
+    for (const proof of document.querySelectorAll("details")) {
+      proof.open = true;
+      fireEvent(proof, new Event("toggle"));
+    }
+    back.unmount();
+    view(html);
+    expect(openness()).toEqual([true, true]);
+  });
+
+  it("restores both fold states on Back and Forward within the same document", async () => {
+    const user = userEvent.setup();
+    renderWithApp(
+      <>
+        <Controls />
+        <FragmentView
+          course="algebra"
+          docId="04_x"
+          html={`<div class="nb-proof"><p>${"слово ".repeat(200)}</p></div>`}
+          lecture={4}
+        />
+      </>,
+    );
+    const proof = document.querySelector("details");
+    if (proof === null) {
+      throw new Error("missing proof");
+    }
+    await user.click(screen.getByText("Anchor"));
+    proof.open = false;
+    fireEvent(proof, new Event("toggle"));
+    await user.click(screen.getByText("Back"));
+    expect(proof).toBeInTheDocument();
+    expect(proof.open).toBe(true);
+    await user.click(screen.getByText("Forward"));
+    expect(proof.open).toBe(false);
   });
 
   it("ends every proof with one QED mark", () => {

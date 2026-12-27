@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from "react";
 
+import { failureDetail } from "#web/domain/failure.ts";
+
 import type { ChatRuntime } from "./runtime.tsx";
 import type { ChatLoadFailure } from "./shell/load-failure.ts";
 
@@ -8,7 +10,7 @@ import { classifyLoadFailure } from "./shell/build-version.ts";
 type RuntimeComponent = typeof ChatRuntime;
 
 export type ChatRuntimeLoad =
-  | { readonly status: "failed"; readonly failure: ChatLoadFailure }
+  | { readonly status: "failed"; readonly detail: string; readonly failure: ChatLoadFailure }
   | { readonly status: "idle" | "loading" }
   | { readonly status: "ready"; readonly Runtime: RuntimeComponent };
 
@@ -58,8 +60,12 @@ const download = async (): Promise<void> => {
   try {
     const { ChatRuntime: Runtime } = await importRuntime();
     setLoad({ Runtime, status: "ready" });
-  } catch {
-    setLoad({ failure: await classifyLoadFailure(), status: "failed" });
+  } catch (error) {
+    setLoad({
+      detail: failureDetail(error),
+      failure: await classifyLoadFailure(),
+      status: "failed",
+    });
   }
 };
 

@@ -50,11 +50,27 @@ export const cacheNames = (scopePath: string) => {
 export const HASH_HEADER = "x-content-hash";
 export const MANIFEST_PATH = "offline-manifest.json";
 /**
-Marks a request of the page's background download (`api/offline-cache.ts`): the worker fetches
-such a file at low priority and does not fetch the rest of its document at once — the page asks
-for every file itself, one at a time.
+Marks a request of the page's download of every document (`api/offline-cache.ts`), so that the worker
+does not fetch the rest of the document at once: the page asks for every file itself.
 */
+export const DOWNLOAD_HEADER = "x-offline-download";
+/** The download in the background in addition: the worker fetches such a file at low priority. */
 export const BACKGROUND_HEADER = "x-offline-background";
+/** Why the worker did not keep a file it served to the page's download. */
+export const UNSAVED_HEADER = "x-offline-unsaved";
+export type UnsavedReason = "changed" | "storage";
+export const unsavedReasonOf = (value: null | string): undefined | UnsavedReason =>
+  value === "changed" || value === "storage" ? value : undefined;
+/** What the reader is told when files were received but not all of them are kept. */
+export const unsavedMessage = (reasons: ReadonlySet<UnsavedReason>): string => {
+  if (reasons.has("changed")) {
+    return "Сайт обновился, пока шли файлы. Обнови страницу и нажми еще раз.";
+  }
+  if (reasons.has("storage")) {
+    return "Браузеру не хватило места для сохранения. Освободи место и нажми еще раз.";
+  }
+  return "Файлы скачались, но не сохранились. Попробуй еще раз.";
+};
 
 const HASH_LENGTH = 16;
 

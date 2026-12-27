@@ -11,6 +11,7 @@ validation and the page context all go through here.
 /** The columns the search tool reports for a block. */
 export type SearchBlockRow = {
   anchor_id: string;
+  section_id: null | string;
   id: string;
   course: string;
   doc_kind: string;
@@ -40,9 +41,16 @@ export type BlockRefRow = {
   course: null | string;
   doc_id: null | string;
   anchor_id: null | string;
+  section_id: null | string;
   title: null | string;
   block_kind: null | string;
 };
+
+/**
+Blocks for a labelled figure or formula, so that a reference to it can be read. The enclosing block has
+the same text, so search and `read_document` leave them out (pipeline/search_index/corpus.py).
+*/
+const LABELLED_PARTS = "('figure', 'equation')";
 
 /** Incoming references shown for a block: the most cited of the blocks that cite it. */
 const MAX_INCOMING_REFS = 5;
@@ -69,7 +77,7 @@ export type DocumentBlockRow = {
   statement_tex: string;
 };
 
-/** A safety cap for one document's blocks; the longest document (a course theory) has about 300. */
+/** Safety cap for one document's blocks; checked against the built corpus by `tests/search_index/test_corpus.py`. */
 const MAX_DOCUMENT_BLOCKS = 600;
 
 export type PreparationPageRow = {
@@ -87,7 +95,7 @@ export type BlockScope = {
 };
 
 const SEARCH_COLUMNS =
-  "id, anchor_id, course, doc_kind, doc_id, doc_order, block_kind, title, statement_tex";
+  "id, anchor_id, section_id, course, doc_kind, doc_id, doc_order, block_kind, title, statement_tex";
 
 // ---------------------------------------------------------------------------
 // Blocks
@@ -103,7 +111,7 @@ export async function findBlockByExactId(
   return await db.first<SearchBlockRow>(
     db
       .prepare(
-        `SELECT ${SEARCH_COLUMNS} FROM course_blocks WHERE id = ? OR (course = ? AND anchor_id = ?) ORDER BY (doc_id = ?) DESC, id LIMIT 1`,
+        `SELECT ${SEARCH_COLUMNS} FROM course_blocks WHERE id = ? OR (course = ? AND anchor_id = ?) ORDER BY (doc_id = ?) DESC, doc_order, block_order, id LIMIT 1`,
       )
       .bind(query, course, query, currentDocId),
   );
@@ -133,11 +141,13 @@ export function prepareFtsSearch(
   if (isNonEmpty(scope.blockKind)) {
     filters.push("b.block_kind = ?");
     binds.push(scope.blockKind);
+  } else {
+    filters.push(`b.block_kind NOT IN ${LABELLED_PARTS}`);
   }
   binds.push(limit);
 
   const statement = db.prepare(
-    `SELECT b.id, b.anchor_id, b.course, b.doc_kind, b.doc_id, b.doc_order, b.block_kind, b.title, b.statement_tex
+    `SELECT b.id, b.anchor_id, b.section_id, b.course, b.doc_kind, b.doc_id, b.doc_order, b.block_kind, b.title, b.statement_tex
            FROM course_blocks_fts
            JOIN course_blocks b ON b.id = course_blocks_fts.id
            WHERE ${filters.join(" AND ")}
@@ -234,7 +244,7 @@ export async function findBlockIdByAnchor(
     db
       .prepare(`SELECT id FROM course_blocks
           WHERE course = ? AND anchor_id = ? AND (? IS NULL OR doc_id = ?)
-          ORDER BY (doc_id = ?) DESC, block_kind = 'section', id LIMIT 1`)
+          ORDER BY (doc_id = ?) DESC, block_kind = 'section', doc_order, block_order, id LIMIT 1`)
       .bind(course, anchorId, docId, docId, currentDocId),
   );
   return match?.id ?? null;
@@ -259,7 +269,7 @@ export async function readBlockWithRefs(
       .bind(id),
     db
       .prepare(
-        `SELECT r.to_block_id AS id, b.course, b.doc_id, b.anchor_id, b.title, b.block_kind
+        `SELECT r.to_block_id AS id, b.course, b.doc_id, b.anchor_id, b.section_id, b.title, b.block_kind
            FROM block_references r
            LEFT JOIN course_blocks b ON b.id = r.to_block_id
            WHERE r.from_block_id = ?
@@ -268,7 +278,7 @@ export async function readBlockWithRefs(
       .bind(id),
     db
       .prepare(
-        `SELECT r.from_block_id AS id, b.course, b.doc_id, b.anchor_id, b.title, b.block_kind
+        `SELECT r.from_block_id AS id, b.course, b.doc_id, b.anchor_id, b.section_id, b.title, b.block_kind
            FROM block_references r
            LEFT JOIN course_blocks b ON b.id = r.from_block_id
            WHERE r.to_block_id = ?
@@ -325,7 +335,7 @@ export async function listDocumentBlocks(
             .prepare(
               `SELECT id, anchor_id, block_kind, section_id, title, statement_tex
                FROM course_blocks
-               WHERE course = ? AND doc_id = ?
+               WHERE course = ? AND doc_id = ? AND block_kind NOT IN ${LABELLED_PARTS}
                ORDER BY block_order
                LIMIT ?`,
             )
@@ -337,6 +347,7 @@ export async function listDocumentBlocks(
               `SELECT id, anchor_id, block_kind, section_id, title, statement_tex
                FROM course_blocks
                WHERE course = ? AND doc_id = ? AND (section_id IN (SELECT value FROM json_each(?)) OR id = ?)
+                 AND block_kind NOT IN ${LABELLED_PARTS}
                ORDER BY block_order
                LIMIT ?`,
             )

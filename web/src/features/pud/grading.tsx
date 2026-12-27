@@ -3,6 +3,7 @@ import { Link } from "react-router";
 
 import type { PudPage, PudStage } from "#web/domain/pud.ts";
 
+import { ROUNDING_CLAUSE } from "#web/domain/legal.ts";
 import { paths } from "#web/domain/paths.ts";
 import {
   formatWeight,
@@ -12,6 +13,7 @@ import {
   stageKey,
 } from "#web/domain/pud-grading.ts";
 import { BlockingTag } from "#web/shared/grading/blocking-tag.tsx";
+import { RoundedNote } from "#web/shared/grading/rounded-note.tsx";
 import { ExamCheckbox, SemesterPicker, usePickedStage } from "#web/shared/grading/stage-picker.tsx";
 import { CalculatorIcon } from "#web/shared/ui/icons.tsx";
 import { PudLink } from "#web/shared/ui/pud-link.tsx";
@@ -25,7 +27,10 @@ const Row = ({ row }: { readonly row: GradeRow }) => (
     <tr className="align-baseline">
       <th className="py-3 pr-4 text-left font-normal" scope="row">
         <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-          <span className="text-body font-semibold text-ink">{row.name}</span>
+          <span className="inline-flex flex-wrap items-baseline gap-x-2.5">
+            <span className="text-body font-semibold text-ink">{row.name}</span>
+            {row.isRounded && <RoundedNote />}
+          </span>
           <BlockingTag row={row} />
         </span>
         {row.note !== undefined && (
@@ -101,7 +106,7 @@ const Facts = ({ page, stage }: { readonly page: PudPage; readonly stage: PudSta
             {" ("}
             <Link
               className="whitespace-nowrap underline decoration-current/30 underline-offset-3"
-              to={paths.legalDoc("popatkus", "p_14")}
+              to={paths.legalDoc(ROUNDING_CLAUSE.slug, ROUNDING_CLAUSE.anchor)}
             >
               по ПОПАТКУС
             </Link>

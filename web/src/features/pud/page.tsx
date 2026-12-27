@@ -19,7 +19,7 @@ export const Component = () => {
     notFound();
   }
   const page = usePudPage(id);
-  useDocumentTitle(`${page.title} · План учебной дисциплины`);
+  useDocumentTitle(`${page.title} · Программа учебной дисциплины`);
   useScrollToHash();
 
   return (

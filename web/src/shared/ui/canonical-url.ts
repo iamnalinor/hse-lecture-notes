@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
 
 import { pageSeoQuery } from "#web/api/queries.ts";
-import { pageUrl, routeOf, type SitePage } from "#web/domain/seo.ts";
+import { markdownUrl, pageUrl, routeOf, type SitePage } from "#web/domain/seo.ts";
 
 type PageMetadata = Pick<SitePage, "created" | "keywords" | "modified">;
 
@@ -43,15 +43,33 @@ const setSearchMetadata = ({ created, keywords, modified }: PageMetadata = {}): 
   );
 };
 
+const CANONICAL_LINK = 'link[rel="canonical"]';
+const OG_URL = 'meta[property="og:url"]';
+const MARKDOWN_LINK = 'link[rel="alternate"][type="text/markdown"]';
+
 export const setErrorPageHead = (): void => {
   setSearchMetadata();
-  document.querySelector('link[rel="canonical"]')?.remove();
+  document.querySelector(CANONICAL_LINK)?.remove();
+  document.querySelector(MARKDOWN_LINK)?.remove();
   setMeta("property", "og:url", undefined);
   setMeta("name", "robots", "noindex");
 };
 
+const createAddressTags = (): void => {
+  ensureTag(CANONICAL_LINK, "link", { rel: "canonical" });
+  ensureTag(OG_URL, "meta", { property: "og:url" });
+  ensureTag(MARKDOWN_LINK, "link", { rel: "alternate", type: "text/markdown" });
+};
+
+const setAddress = (route: string): void => {
+  const url = pageUrl(route);
+  document.querySelector(CANONICAL_LINK)?.setAttribute("href", url);
+  document.querySelector(MARKDOWN_LINK)?.setAttribute("href", markdownUrl(route));
+  document.querySelector(OG_URL)?.setAttribute("content", url);
+};
+
 /**
-Keeps the address, dates and keywords of the open page in the head. Page shells carry
+Keeps the address, the link to the Markdown version, dates and keywords of the open page in the head. Page shells carry
 these tags (`spa-fallback.ts`), but the service worker can return the home shell, and in-app links
 reuse the current shell.
 Also clears `noindex` left over from `404.html` and creates the canonical tags after navigating out
@@ -61,24 +79,17 @@ export const usePageHead = (pathname: string): void => {
   const { data: index } = useQuery(pageSeoQuery);
   useEffect(() => {
     const route = routeOf(pathname);
-    const url = pageUrl(route);
-    const canonical = document.querySelector('link[rel="canonical"]');
+    const canonical = document.querySelector(CANONICAL_LINK);
     const seo = index?.[route];
-    if (index !== undefined || canonical?.getAttribute("href") !== url) {
+    if (index !== undefined || canonical?.getAttribute("href") !== pageUrl(route)) {
       setSearchMetadata(seo);
     }
 
     const noindex = document.querySelector('meta[name="robots"][content="noindex"]');
     if (noindex !== null) {
       noindex.remove();
-      ensureTag('link[rel="canonical"]', "link", { rel: "canonical" }).setAttribute("href", url);
-      ensureTag('meta[property="og:url"]', "meta", { property: "og:url" }).setAttribute(
-        "content",
-        url,
-      );
-      return;
+      createAddressTags();
     }
-    canonical?.setAttribute("href", url);
-    document.querySelector('meta[property="og:url"]')?.setAttribute("content", url);
+    setAddress(route);
   }, [index, pathname]);
 };

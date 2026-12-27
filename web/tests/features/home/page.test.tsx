@@ -50,7 +50,7 @@ it("links to the legal documents, Better Judge and the syllabi under the courses
     [/^Мои оценки/u, "/grades/"],
     [/^Правовые документы/u, "/legal/"],
     [/^Better Judge/u, "/ejudge/"],
-    [/^Планы учебных дисциплин/u, "/programs/"],
+    [/^Программы учебных дисциплин/u, "/programs/"],
   ] as const) {
     expect(screen.getByRole("link", { name })).toHaveAttribute("href", href);
   }

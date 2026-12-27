@@ -12,8 +12,11 @@ import math
 import re
 from collections.abc import Mapping
 
+from .common import CONTENT
 from .pud import EXAM, dated_works
 
+ROUNDING_CLAUSE = json.loads((CONTENT / "legal/rounding-clause.json").read_text(encoding="utf-8"))
+ROUNDING_URL = f"/legal/{ROUNDING_CLAUSE['slug']}/#{ROUNDING_CLAUSE['anchor']}"
 SCOPE = "programs"  # the first segment of a page's path, `/programs/<id>/`
 NBSP = "\u00a0"
 MONTHS = [
@@ -160,6 +163,9 @@ def _formula(stage: dict) -> list[str]:
 
 def _work_rows(el: dict) -> list[str]:
     details = [
+        *(["по желанию"] if "skip_from" in el else []),
+        *([f"максимум {_decimal(el['input_max'])}"] if "input_max" in el else []),
+        *(["округляется до целого"] if el.get("rounded") else []),
         *(
             [f"блокирующий, порог {_tenths(el['threshold'] * 100):.1f}".replace(".", ",")]
             if el.get("blocking")
@@ -185,9 +191,11 @@ def _stage(stage: dict) -> str:
     exam = stage.get("optional_exam")
     works = [row for el in stage["elements"] for row in _work_rows(el)]
     if exam is not None:
-        works.append(f"| {EXAM} (по желанию) | {when_label(exam['when'])} | {_percent(exam['weight'])} |")
+        works.extend(_work_rows({**exam, "name": EXAM}))
     rounding = ROUNDING[stage.get("rounding", DEFAULT_ROUNDING)].lower()
-    source = "" if "rounding" in stage else " ([по ПОПАТКУС](/legal/popatkus/#p_14))"
+    if stage.get("sum_rounded_up"):
+        rounding = f"сумма — вверх до сотых, как в ведомости курса, затем {rounding}"
+    source = "" if "rounding" in stage else f" ([по ПОПАТКУС]({ROUNDING_URL}))"
     return "\n\n".join(
         [
             *_formula(stage),
@@ -212,7 +220,7 @@ def _about(page: dict) -> str:
     credits = page["credits"]
     word = "кредит" if credits == 1 else "кредита" if 2 <= credits <= 4 else "кредитов"
     facts = [
-        "План учебной дисциплины (ПУД), 1 курс ПИ ФКН ВШЭ, 2026/27",
+        "Программа учебной дисциплины (ПУД), 1 курс ПИ ФКН ВШЭ, 2026/27",
         kind,
         f"модуль {first}" if first == last else f"модули {first}–{last}",
         *([f"{credits} {word}"] if credits else []),
@@ -259,7 +267,7 @@ def sections(page: dict) -> list[Section]:
 def keywords(page: dict) -> str:
     """The words a student looks the course up by, apart from its title."""
     seminar = ["НИС"] if page.get("group") == "nis" else []
-    return " ".join([*page.get("aliases", []), *seminar, "ПУД план учебной дисциплины"])
+    return " ".join([*page.get("aliases", []), *seminar, "ПУД программа учебной дисциплины"])
 
 
 def plain(text: str) -> str:
@@ -270,7 +278,7 @@ def plain(text: str) -> str:
 
 
 def full_title(page: dict) -> str:
-    return f"{page['title']}: план учебной дисциплины"
+    return f"{page['title']}: программа учебной дисциплины"
 
 
 def body(page: dict) -> str:

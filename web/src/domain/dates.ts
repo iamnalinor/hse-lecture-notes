@@ -51,3 +51,10 @@ const MOSCOW_DAY = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Moscow" 
 
 /** Today in Moscow, where lectures and tests take place, wherever the reader is: `2026-10-25`. */
 export const todayIso = (now: Date): string => MOSCOW_DAY.format(now);
+
+/** Moscow keeps UTC+3 all year round. */
+const MOSCOW_OFFSET_MS = DAY_MS / 8;
+
+/** How long until `todayIso` changes. */
+export const untilTomorrowMs = (now: Date): number =>
+  DAY_MS - ((now.getTime() + MOSCOW_OFFSET_MS) % DAY_MS);

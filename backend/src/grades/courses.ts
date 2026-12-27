@@ -1,5 +1,7 @@
 import type { CourseMarks, ElementMark } from "./marks";
 
+import NAMES from "../../../content/program/course-names.json";
+
 /**
 What the site shows of the marks: the courses in order, their elements, the notes next to them and the marks the
 calculator starts with. The site only draws the answer, so a rule changes here without a release of the site.
@@ -43,7 +45,7 @@ export const COURSES: readonly CourseRule[] = [
     ],
     id: "algebra",
     modules: [1, 2],
-    title: "Алгебра",
+    title: NAMES.algebra.name,
   },
   {
     elements: [
@@ -57,19 +59,19 @@ export const COURSES: readonly CourseRule[] = [
     ],
     id: "calculus",
     modules: [1, 2],
-    title: "Математический анализ",
+    title: NAMES.calculus.name,
   },
   {
     elements: [{ name: "КР-1" }, { name: "КР-2" }, { name: "ДЗ" }, { name: EXAM, optional: true }],
     id: "discrete",
     modules: [1, 2],
-    title: "Дискретная математика",
+    title: NAMES.discrete.name,
   },
   {
     elements: [{ name: "ДЗ-1" }, { name: "ДЗ-2" }, { name: EXAM }],
     id: "intro-se",
     modules: [1, 2],
-    title: "ВвПИ",
+    title: NAMES["intro-se"].short,
   },
   {
     elements: [
@@ -85,7 +87,7 @@ export const COURSES: readonly CourseRule[] = [
     id: "aiya",
     modules: [2, 3],
     note: "ДЗ и защиты считаем сами по статусам задач в контестах, это не оценки преподавателя.",
-    title: "АиАЯ",
+    title: NAMES.aiya.short,
   },
 ];
 

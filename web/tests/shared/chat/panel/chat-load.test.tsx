@@ -110,6 +110,7 @@ it("shows a centered failure with a retry when the chunk fails, and opens the ch
   fireEvent.click(toggle);
   expect(await screen.findByRole("alert")).toHaveTextContent(FAILURE);
   expect(screen.getByText("Проверь подключение и попробуй еще раз")).toBeInTheDocument();
+  expect(screen.getByText(/error when mocking/u)).toBeInTheDocument();
   expect(screen.getByRole("complementary", { name: "Чат с ИИ" })).toHaveAttribute(
     "aria-busy",
     "false",

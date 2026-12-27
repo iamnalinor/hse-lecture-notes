@@ -3,7 +3,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { TurnstileHooks } from "#web/api/chat/widgets.ts";
 
 import { type ChatAccess, getChatEnvConfig } from "#web/api/chat/client.ts";
-import { invalidateAllowance, readStoredAuth } from "#web/api/chat/storage.ts";
+import {
+  expireSession,
+  invalidateAllowance,
+  KEY_AUTH,
+  readStoredAuth,
+  SESSION_EXPIRED_EVENT,
+} from "#web/api/chat/storage.ts";
 import {
   type ActiveChatStream,
   type ChatStreamCallbacks,
@@ -30,17 +36,20 @@ export type ChatStreamController = {
 };
 
 const connectStream = (
-  args: SendArgs & { readonly clientRequestId: string },
+  args: SendArgs,
   allowance: ChatAccess,
-  callbacks: ChatStreamCallbacks,
+  { callbacks, clientRequestId, rememberInterrupted }: ReturnType<typeof startStreamTurn>,
 ): ActiveChatStream | null => {
   try {
+    // Capture the session actually sent, since a newer one may be active when the reply arrives.
+    const { sessionToken } = readStoredAuth();
+    let isAdmitted = false;
     return openChatMessageStream(
       getChatEnvConfig().apiUrl,
       {
         allowanceToken: allowance.allowanceToken,
         browserToken: allowance.browserToken,
-        clientRequestId: args.clientRequestId,
+        clientRequestId,
         course: args.docContext.course,
         docId: args.docContext.docId,
         quote: args.quote,
@@ -48,19 +57,21 @@ const connectStream = (
           args.retryMessage === undefined || args.retryMessage.runId === null
             ? null
             : args.retryMessage.id,
-        // Read now: the account may have changed while the allowance was being checked.
-        sessionToken: readStoredAuth().sessionToken,
+        sessionToken,
         text: args.text,
         threadId: args.activeThreadId,
       },
       {
         ...callbacks,
+        onMeta: (meta) => {
+          isAdmitted = true;
+          callbacks.onMeta(meta);
+        },
         onError: (error) => {
-          // The next question renews what the server rejected. After a refusal the client
-          // invalidates the allowance, and the next check clears a session that no longer
-          // verifies from local storage.
-          if (error.code === "allowance_expired" || error.code === "session_expired") {
+          if (error.code === "allowance_expired") {
             void invalidateAllowance(allowance.allowanceToken);
+          } else if (sessionToken !== null && error.code === "session_expired") {
+            void expireSession(sessionToken, isAdmitted ? undefined : rememberInterrupted);
           }
           callbacks.onError(error);
         },
@@ -173,6 +184,11 @@ const startStreamTurn = (
 
     clientRequestId,
     isRepeat: isRepeat(args),
+    rememberInterrupted: () => {
+      if (isSameTurn()) {
+        setters.rememberInterrupted(clientRequestId, isRepeat(args));
+      }
+    },
     isCurrent,
     isSameTurn,
     context: {
@@ -242,18 +258,18 @@ const checkSendAllowance = async (
     }
   };
   const onStorage = (event: StorageEvent) => {
-    if (event.key === "hse_chat_auth") {
+    if (event.key === KEY_AUTH) {
       checkExpiration();
     }
   };
-  globalThis.addEventListener("hse-chat-session-expired", onExpired, { signal: context.signal });
+  globalThis.addEventListener(SESSION_EXPIRED_EVENT, onExpired, { signal: context.signal });
   globalThis.addEventListener("storage", onStorage, { capture: true, signal: context.signal });
   try {
     return await fetchAllowanceOutcome(turnstileHooks, setters, context);
   } finally {
     // The new value may be visible before the browser delivers the cross-tab storage event.
     checkExpiration();
-    globalThis.removeEventListener("hse-chat-session-expired", onExpired);
+    globalThis.removeEventListener(SESSION_EXPIRED_EVENT, onExpired);
     globalThis.removeEventListener("storage", onStorage, true);
   }
 };
@@ -282,7 +298,7 @@ export const useChatStream = (
         return;
       }
       // The length limit is the server's to enforce: it checks the policy in force and names it.
-      streamRef.current = connectStream({ ...args, clientRequestId }, outcome.allowance, callbacks);
+      streamRef.current = connectStream(args, outcome.allowance, turn);
       if (streamRef.current !== null) {
         detachRef.current = callbacks.onCloseUnexpected;
       }

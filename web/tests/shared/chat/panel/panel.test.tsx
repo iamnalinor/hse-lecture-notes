@@ -1,8 +1,9 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter, useLocation } from "react-router";
+import { Link, MemoryRouter, useLocation } from "react-router";
 import { afterEach, expect, it, vi } from "vitest";
 
+import { DataHttpError } from "#web/api/data-client.ts";
 import {
   type ChatBlock,
   type ChatDocContext,
@@ -29,6 +30,7 @@ import {
 afterEach(() => vi.unstubAllEnvs());
 
 const state: {
+  activeThreadId?: string;
   docContext: ChatDocContext;
   messages: readonly ChatMessage[];
   tier: ChatTier;
@@ -51,6 +53,7 @@ vi.mock("#web/shared/chat/session/context.tsx", () => ({
     threads: [],
     user: { id: 1, name: "Albert" },
     degraded: { active: false },
+    threadFailure: null,
   }),
 }));
 vi.mock("#web/shared/chat/composer/composer.tsx", () => ({ ChatComposer: () => null }));
@@ -68,7 +71,6 @@ const panelWithClient = (client: QueryClient) => (
 
 it("keeps the user bubble mounted when the server assigns message IDs", () => {
   HTMLElement.prototype.scrollTo = vi.fn();
-  vi.stubGlobal("matchMedia", () => ({ matches: false }));
   state.messages = [
     makeUserMsg("вопрос", null, state.docContext),
     makeAssistantMsg(state.docContext),
@@ -88,7 +90,6 @@ it("keeps the user bubble mounted when the server assigns message IDs", () => {
 });
 
 it("shows regeneration only for the latest answer while keeping both copy buttons", () => {
-  vi.stubGlobal("matchMedia", () => ({ matches: false }));
   state.messages = ["Первый", "Второй"].flatMap((text) => [
     makeUserMsg(text, null, state.docContext),
     { ...makeAssistantMsg(state.docContext), status: "done" as const, contentTex: text },
@@ -110,7 +111,6 @@ it("shows regeneration only for the latest answer while keeping both copy button
 
 it("hides the pending question retry while a chat block is active", () => {
   HTMLElement.prototype.scrollTo = vi.fn();
-  vi.stubGlobal("matchMedia", () => ({ matches: false }));
   state.messages = [
     {
       ...makeUserMsg("Не подтверждён", null, state.docContext),
@@ -124,6 +124,7 @@ it("hides the pending question retry while a chat block is active", () => {
     state.block = { code: "rate_limited" };
     const view = render(panelWithClient(client));
     expect(screen.queryByRole("button", { name: "Повторить" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Ответить заново" })).toBeNull();
     state.block = null;
     view.rerender(panelWithClient(client));
     expect(screen.getByRole("button", { name: "Повторить" })).toBeEnabled();
@@ -136,7 +137,6 @@ it("hides the pending question retry while a chat block is active", () => {
 it("shows and copies the Markdown link of the current page", () => {
   const writeText = vi.fn().mockResolvedValue(undefined);
   vi.stubGlobal("navigator", { clipboard: { writeText } });
-  vi.stubGlobal("matchMedia", () => ({ matches: false }));
   state.messages = [];
   render(
     <MemoryRouter initialEntries={["/calculus/quiz_o_symbols/"]}>
@@ -240,7 +240,7 @@ it.each(["Home", "double click"])("restores the CSS default width with %s", (tri
 it.each([
   ["/", false],
   ["/discrete", false],
-  ["/programs/algebra", true],
+  ["/programs/algebra", false],
   ["/calculus/kr1", true],
   ["/aiya/04_nov24_integer_operations", true],
 ] as const)("shows the chat and scopes selection on %s", async (path, material) => {
@@ -265,7 +265,10 @@ it.each([
   const selection = globalThis.getSelection();
   selection?.removeAllRanges();
   selection?.addRange(range);
+  vi.useFakeTimers();
   fireEvent.mouseUp(document);
+  await act(() => vi.advanceTimersByTimeAsync(300));
+  vi.useRealTimers();
   await waitFor(() => {
     const ask = screen.queryByRole("button", { name: "Спросить в чате, процитировав выделенное" });
     expect(ask !== null).toBe(material);
@@ -283,32 +286,89 @@ const LocationProbe = () => {
   );
 };
 
-it("opens the owning lecture for a historical local-only citation", async () => {
-  const anchor = "thm:lec05:equiv";
-  const client = new QueryClient();
-  client.setQueryData(["labels"], { discrete: { [anchor]: { weekId: "05_equivalence" } } });
+const anchor = "thm:lec05:equiv";
+const openCitation = (client: QueryClient) => {
   state.docContext = parseDocContext("/discrete/06_sets");
   state.messages = [
     {
-      ...makeAssistantMsg(parseDocContext("/discrete/05_equivalence")),
+      ...makeAssistantMsg(parseDocContext("/discrete")),
       status: "done",
       contentTex: `[теорема](#${anchor})`,
     },
   ];
-  vi.stubGlobal("matchMedia", () => ({ matches: false }));
+
+  render(
+    <MemoryRouter initialEntries={["/discrete/06_sets"]}>
+      <QueryClientProvider client={client}>
+        <ChatPanel />
+        <LocationProbe />
+        <Link to="/other">Next</Link>
+      </QueryClientProvider>
+    </MemoryRouter>,
+  );
+  fireEvent.click(screen.getByText("теорема"));
+};
+it("silently cancels a late index failure after navigation", async () => {
+  const client = new QueryClient();
+  const late = Promise.withResolvers<never>();
+  vi.spyOn(client, "query").mockReturnValueOnce(late.promise);
+  openCitation(client);
+  fireEvent.click(screen.getByText("Next"));
+  await screen.findByText("/other");
+  await act(async () => {
+    late.reject(new DataHttpError("index.json", 503));
+    await Promise.resolve();
+  });
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+it("explains a missing historical citation", async () => {
+  const client = new QueryClient();
+  client.setQueryData(["labels"], { discrete: {} });
+  openCitation(client);
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "В этой версии конспекта такой ссылки нет",
+  );
+});
+it("names an index failure and opens the citation on retry", async () => {
+  const client = new QueryClient();
+  client.setQueryData(["labels"], { discrete: { [anchor]: { weekId: "05_equivalence" } } });
+  vi.spyOn(client, "query").mockRejectedValueOnce(new DataHttpError("index.json", 503));
+  openCitation(client);
+  expect(await screen.findByRole("alert")).toHaveTextContent("HTTP 503");
+  fireEvent.click(screen.getByText("теорема"));
+  expect(await screen.findByText(`/discrete/05_equivalence/#${anchor}`)).toBeInTheDocument();
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("clears a failed source jump on a thread change, including a late failure", async () => {
+  HTMLElement.prototype.scrollTo = vi.fn();
+  const client = new QueryClient();
+  const late = Promise.withResolvers<never>();
+  vi.spyOn(client, "query")
+    .mockRejectedValueOnce(new Error("offline"))
+    .mockReturnValueOnce(late.promise);
+  state.activeThreadId = "first";
+  state.docContext = parseDocContext("/discrete");
+  state.messages = [
+    { ...makeAssistantMsg(state.docContext), status: "done", contentTex: "[Источник](#missing)" },
+  ];
   try {
-    render(
-      <MemoryRouter initialEntries={["/discrete/06_sets"]}>
-        <QueryClientProvider client={client}>
-          <ChatPanel />
-          <LocationProbe />
-        </QueryClientProvider>
-      </MemoryRouter>,
-    );
-    fireEvent.click(screen.getByText("теорема"));
-    expect(await screen.findByText(`/discrete/05_equivalence/#${anchor}`)).toBeInTheDocument();
+    const view = render(panelWithClient(client));
+    fireEvent.click(screen.getByText("Источник"));
+    await screen.findByRole("alert");
+    state.activeThreadId = "second";
+    view.rerender(panelWithClient(client));
+    expect(screen.queryByRole("alert")).toBeNull();
+    fireEvent.click(screen.getByText("Источник"));
+    state.activeThreadId = "first";
+    view.rerender(panelWithClient(client));
+    await act(async () => {
+      late.reject(new Error("offline"));
+      await Promise.resolve();
+    });
+    expect(screen.queryByRole("alert")).toBeNull();
   } finally {
-    vi.unstubAllGlobals();
+    delete state.activeThreadId;
   }
 });
 
@@ -323,7 +383,6 @@ it.each(["", "/algebra/exam1"])(
         contentTex: `[об экзамене](${path}#sec:exam1:${encodeURIComponent("об-экзамене")})`,
       },
     ];
-    vi.stubGlobal("matchMedia", () => ({ matches: false }));
     try {
       const view = render(
         <MemoryRouter initialEntries={["/algebra/exam1"]}>
@@ -363,7 +422,6 @@ it("opens the folds around a cited block before scrolling", () => {
       contentTex: `[Источник](${path}#${anchor})`,
     },
   ];
-  vi.stubGlobal("matchMedia", () => ({ matches: false }));
   try {
     const view = render(
       <MemoryRouter initialEntries={[path]}>
@@ -416,7 +474,6 @@ it("shows the account switch caption only for an external account", () => {
 });
 
 it("replaces stale messages with accessible skeletons until history is ready", () => {
-  vi.stubGlobal("matchMedia", () => ({ matches: false }));
   state.messages = [
     { ...makeAssistantMsg(state.docContext), status: "done", contentTex: "Old answer" },
   ];
@@ -459,7 +516,6 @@ const statusPanel = () => (
 
 it("rotates response words every five seconds while browser and background statuses stay fixed", async () => {
   vi.useFakeTimers();
-  vi.stubGlobal("matchMedia", () => ({ matches: false }));
   const random = vi.spyOn(Math, "random").mockReturnValue(0);
   state.messages = [makeAssistantMsg(state.docContext)];
   state.isCheckingBrowser = true;

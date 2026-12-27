@@ -81,7 +81,6 @@ export type ServicePolicy = {
   maxResponseChars: number;
   maxRunDurationMs: number;
   staleRunTimeoutMs: number;
-  allowanceTtlMs: number;
   sessionTtlMs: number;
   archiveAfterDays: number;
   archiveEnabled: boolean;
@@ -158,7 +157,7 @@ export type SessionJwtPayload = {
 };
 
 /**
-Proof that this browser passed Turnstile (`policy.allowanceTtlMs`). It names no account: the chat
+Proof that this browser passed Turnstile (30 minutes). It names no account: the chat
 reads the account from the session token on every request, and the eJudge relay reads nothing but
 `browserId`.
 */
@@ -230,11 +229,6 @@ export type LlmRoundRequest = {
   maxResponseChars: number;
   toolChoice?: "auto" | "none";
   parallelToolCalls?: boolean;
-  /**
-  Routes requests that share a long prefix to the same cache (`prompt_cache_key` in Responses). Without it the
-  static prefix (instructions and tools, ~3k tokens) was never cached across requests (production, 24–26.11.2026).
-  */
-  promptCacheKey?: string;
   signal: AbortSignal;
   onDelta: (delta: string) => void;
 };

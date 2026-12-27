@@ -55,7 +55,7 @@ function windowCount(
   filterBindings: string[] = [],
 ): D1PreparedStatement {
   const bindings = [value, ...filterBindings, cutoff];
-  const where = `${windowIdentity(column, value)}${filter} AND created_at >= ?`;
+  const where = `${windowIdentity(column, value)}${filter} AND created_at > ?`;
   return db
     .prepare(
       `SELECT COUNT(*) AS cnt, (SELECT created_at FROM usage_runs WHERE ${where} ORDER BY created_at DESC LIMIT 1 OFFSET ?) AS oldest FROM usage_runs WHERE ${where}`,
@@ -168,11 +168,40 @@ export async function findExpiredRuns(db: TrackedD1, nowMs: number): Promise<Exp
   return expired.results;
 }
 
-export type RunState = { status: RunStatus; expires_at: number };
+/** `errorCode` tells the finalizers of one status apart: the sweeper writes `run_expired`. */
+export type RunState = { status: RunStatus; expires_at: number; errorCode: null | string };
 
 export async function readRunStateOf(db: TrackedD1, runId: string): Promise<null | RunState> {
   return await db.first<RunState>(
-    db.prepare("SELECT status,expires_at FROM usage_runs WHERE id = ?").bind(runId),
+    db
+      .prepare("SELECT status, expires_at, error_code AS errorCode FROM usage_runs WHERE id = ?")
+      .bind(runId),
+  );
+}
+
+/** After an ambiguous write compare the closing frame with the message still owned by this run.
+A sweep or retry may have stored a different answer even if the run status matches. */
+export async function readFinalization(
+  db: TrackedD1,
+  input: FinalizeRunInput,
+): Promise<null | { status: RunStatus; matched: number }> {
+  return await db.first(
+    db
+      .prepare(`SELECT r.status,
+      (r.status = ? AND r.error_code IS ? AND m.status = ? AND m.content_tex = ?
+       AND m.steps_json IS ? AND m.suggestion IS ? AND m.error_message IS ?) AS matched
+      FROM usage_runs r LEFT JOIN chat_messages m ON m.id = r.assistant_message_id AND m.run_id = r.id
+      WHERE r.id = ?`)
+      .bind(
+        input.finalStatus,
+        input.errorCode ?? null,
+        input.messageStatus,
+        input.contentTex ?? "",
+        input.stepsJson ?? null,
+        input.metadata?.suggestion ?? null,
+        input.errorMessage ?? null,
+        input.runId,
+      ),
   );
 }
 
@@ -488,15 +517,15 @@ export function identityQuotaGuard(
     const bucketFilter = hasSeparateBuckets ? "AND quota_bucket = ?" : "";
     clauses.push(
       `NOT EXISTS (SELECT 1 FROM usage_runs WHERE ${column} = ? AND status = 'running' AND expires_at >= ?)`,
-      `(SELECT COUNT(*) FROM usage_runs WHERE ${identity} AND created_at >= ?) < ?`,
-      `(SELECT COUNT(*) FROM usage_runs WHERE ${identity} ${bucketFilter} AND created_at >= ? AND status != 'error') < ?`,
+      ...(rateLimitPerMinute > 0
+        ? [`(SELECT COUNT(*) FROM usage_runs WHERE ${identity} AND created_at > ?) < ?`]
+        : []),
+      `(SELECT COUNT(*) FROM usage_runs WHERE ${identity} ${bucketFilter} AND created_at > ? AND status != 'error') < ?`,
     );
     bindings.push(
       value,
       nowMs,
-      value,
-      nowMs - 60_000,
-      rateLimitPerMinute,
+      ...(rateLimitPerMinute > 0 ? [value, nowMs - 60_000, rateLimitPerMinute] : []),
       value,
       ...(hasSeparateBuckets ? [bucket] : []),
       nowMs - DAY_MS,

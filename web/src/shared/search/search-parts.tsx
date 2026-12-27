@@ -3,6 +3,7 @@ import { lazy, Suspense, useState } from "react";
 import type { SearchHit } from "#web/domain/search.ts";
 
 import { isChatConfigured } from "#web/api/chat/http.ts";
+import { failureDetail } from "#web/domain/failure.ts";
 import { SparklesIcon } from "#web/shared/chat/icons.tsx";
 import { askInNewChat } from "#web/shared/chat/launch.ts";
 import { reloadSite } from "#web/shared/offline/site-reload.ts";
@@ -140,10 +141,10 @@ export const Popover = ({ children, isOpen }: PopoverProps) => {
   );
 };
 
-/** The list or its formulas did not load. The query is in the address, so a reload brings the search back. */
-const ResultsFailure = () => (
+/** The list or its formulas did not draw. The query is in the address, so a reload brings the search back. */
+const ResultsFailure = ({ error }: { readonly error: Error }) => (
   <div className="flex flex-col items-center gap-3 p-5 text-subhead text-muted">
-    <p role="alert">Не удалось показать результаты</p>
+    <p role="alert">Не удалось показать результаты ({failureDetail(error)})</p>
     <button
       className="min-h-11 cursor-pointer rounded-lg border border-rule bg-card px-3.5 font-semibold text-ink hover:bg-wash"
       onClick={() => {
@@ -193,7 +194,7 @@ export const SearchPanel = ({
       </div>
     )}
     {hits.length > 0 && (
-      <FailureBoundary fallback={<ResultsFailure />}>
+      <FailureBoundary fallback={(error) => <ResultsFailure error={error} />}>
         <Suspense fallback={null}>
           <SearchResults
             active={active}

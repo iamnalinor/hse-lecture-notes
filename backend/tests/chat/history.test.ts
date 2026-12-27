@@ -3,7 +3,6 @@ import { expect, spyOn, test } from "bun:test";
 import type { LlmInputItem, TurnContextSnapshot } from "../../src/types";
 
 import { prepareTurnContext, selectHistoryWindow } from "../../src/chat/history";
-import { buildSystemPrompt } from "../../src/chat/page-context";
 import { TrackedD1 } from "../../src/db";
 import { defined } from "../../src/defined";
 import { SqliteD1Shim } from "../support/d1";
@@ -63,12 +62,6 @@ test("exact character threshold latches low and oversized question is rejected",
   expect(selectHistoryWindow([], current, { maxHistoryChars: n }).limitReached).toBe(true);
   expect(() => selectHistoryWindow([], current, { maxHistoryChars: n - 1 })).toThrow(
     "context_too_large",
-  );
-});
-test("system instructions remain identical across navigation", async () => {
-  const db = new TrackedD1(new SqliteD1Shim().asD1());
-  expect((await buildSystemPrompt(db, "", "")).instructions).toBe(
-    (await buildSystemPrompt(db, "math", "doc")).instructions,
   );
 });
 test("preparation freezes context and preserves original snapshot on retry", async () => {
@@ -287,7 +280,52 @@ test("a long thread hashes only the exchanges that can fit in the window", async
     insert.run(`a${i}`, 2 * i + 2, "assistant", `a${i} `.padEnd(2000, "."), envelope);
   }
   const hash = spyOn(crypto, "sha256Hex");
-  const result = await prepareTurnContext(db, {
+  try {
+    const result = await prepareTurnContext(db, {
+      threadId: "t",
+      course: "",
+      docId: "",
+      questionText: "new",
+      quote: null,
+      createdAt: 1,
+      generatedTitle: null,
+      route,
+      limits: { maxHistoryChars: 20_000 },
+    });
+    const text = JSON.stringify(result.history.items);
+    expect(text).toContain("a89 ");
+    expect(text).not.toContain("q80 ");
+    expect(result.history.limitReached).toBe(true);
+    expect(result.history.trimmed).toBe(true);
+    expect(result.history.serializedChars).toBeLessThanOrEqual(20_000);
+    // About 4 exchanges fit; without the cut-off all 90 would be hashed, some of them twice.
+    expect(hash.mock.calls.length).toBeLessThan(15);
+  } finally {
+    hash.mockRestore();
+  }
+});
+
+test.each([0, 110])("history reads past one page with %i refused exchanges", async (refusals) => {
+  const shim = new SqliteD1Shim();
+  shim.sqlite.run(
+    "INSERT INTO chat_threads(id,title,browser_id,created_at,updated_at) VALUES ('t','T','b',1,1)",
+  );
+  const insert = shim.sqlite.query(
+    "INSERT INTO chat_messages(id,thread_id,seq,role,status,content_tex,course,doc_id,created_at,updated_at) VALUES (?, 't', ?, ?, ?, ?, '', '', 1, 1)",
+  );
+  const refuse = shim.sqlite.query(`INSERT INTO usage_runs
+    (id, owner_key, client_request_id, payload_hash, thread_id, user_message_id, assistant_message_id,
+     created_at, updated_at, expires_at, status, tier, quota_bucket, model, reasoning_effort,
+     browser_id, ip_address, fingerprint, error_code)
+    VALUES (?, '', ?, '', 't', ?, ?, 1, 1, 1, 'error', 'guest', 'low', '', 'low', '', '', '', 'upstream_refusal')`);
+  for (let i = 0; i < 101 + refusals; i++) {
+    insert.run(`u${i}`, 2 * i + 1, "user", "done", `q${i}`);
+    insert.run(`a${i}`, 2 * i + 2, "assistant", i >= 101 ? "error" : "done", `a${i}`);
+    if (i >= 101) {
+      refuse.run(i, i, `u${i}`, `a${i}`);
+    }
+  }
+  const { history } = await prepareTurnContext(new TrackedD1(shim.asD1()), {
     threadId: "t",
     course: "",
     docId: "",
@@ -295,16 +333,11 @@ test("a long thread hashes only the exchanges that can fit in the window", async
     quote: null,
     createdAt: 1,
     generatedTitle: null,
-    route,
-    limits: { maxHistoryChars: 20_000 },
+    route: { provider: "openai", model: "m", effort: "low" },
+    limits: { maxHistoryChars: 50_000 },
   });
-  const text = JSON.stringify(result.history.items);
-  expect(text).toContain("a89 ");
-  expect(text).not.toContain("q80 ");
-  expect(result.history.limitReached).toBe(true);
-  expect(result.history.trimmed).toBe(true);
-  expect(result.history.serializedChars).toBeLessThanOrEqual(20_000);
-  // About 4 exchanges fit; without the cut-off all 90 would be hashed, some of them twice.
-  expect(hash.mock.calls.length).toBeLessThan(15);
-  hash.mockRestore();
+  expect(history.logicalMessages).toBe(203);
+  expect(JSON.stringify(history.items)).toContain("q0");
+  expect(history.limitReached).toBe(false);
+  expect(history.trimmed).toBe(false);
 });

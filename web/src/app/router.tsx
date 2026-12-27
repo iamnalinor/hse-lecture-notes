@@ -11,6 +11,7 @@ import {
 
 import type { Catalog } from "#web/domain/schemas.ts";
 
+import { DataHttpError } from "#web/api/data-client.ts";
 import {
   catalogQuery,
   curriculumQuery,
@@ -23,6 +24,7 @@ import {
   ticketBankQuery,
   useCatalog,
 } from "#web/api/queries.ts";
+import { notFound } from "#web/api/use-course.ts";
 import { type CourseId, findCourse } from "#web/domain/courses.ts";
 import { resolveLecture } from "#web/domain/lectures.ts";
 import { findLegalDoc, LEGAL_SCOPE } from "#web/domain/legal.ts";
@@ -31,7 +33,7 @@ import { PREP_IDS } from "#web/domain/preps.ts";
 import { contestScreens, preloadContestScreens } from "#web/features/contests/routes.ts";
 import { sitePathname } from "#web/shared/site-pathname.ts";
 
-import { AppShell, ShellFallback } from "./app-shell.tsx";
+import { AppShell, ShellFallback, SiteLayout } from "./app-shell.tsx";
 import { LegacyPdfRedirect, LegacyProgramRedirect } from "./legacy-redirect.tsx";
 import { RouteError } from "./route-error.tsx";
 
@@ -156,9 +158,14 @@ const pageData = (queryClient: QueryClient) => {
     },
     extra: async ({ params }: LoaderFunctionArgs) => {
       const { course, docId } = params;
-      return course === undefined || docId === undefined
-        ? null
-        : await doc(`${EXTRA_SCOPE}/${course}`, docId);
+      if (course === undefined || docId === undefined) {
+        return null;
+      }
+      const scope = `${EXTRA_SCOPE}/${course}`;
+      await doc(scope, docId);
+      // No catalog lists these notes: the missing file is what says that there is no such page.
+      const error = queryClient.getQueryState(docMetaQuery(scope, docId).queryKey)?.error;
+      return error instanceof DataHttpError && error.status === 404 ? notFound() : null;
     },
     home: async () => {
       // The study plan is optional and its section already owns the query. A delayed
@@ -224,28 +231,34 @@ export const appRoutes = (queryClient: QueryClient): RouteObject[] => {
   const data = pageData(queryClient);
   return [
     {
-      loader: async () => await loadSharedData(queryClient),
+      Component: SiteLayout,
       children: [
-        { index: true, lazy: async () => await PAGES.home(), loader: data.home },
-        contestsRoute(),
-        page("legal", PAGES.legal),
-        page("programs", PAGES.pudList, data.pudList),
-        page("programs/:pudId", PAGES.pud, data.pud),
-        page("grades", PAGES.grades),
-        page("grades/calculator", PAGES.calculatorCourses, data.pudList),
-        page("grades/calculator/:pudId", PAGES.calculator, data.pud),
-        page("legal/:docId", PAGES.legalDoc, data.legalDoc),
-        page(`${EXTRA_SCOPE}/:course/:docId`, PAGES.extra, data.extra),
-        page(":course", PAGES.course, data.course),
-        page(":course/theory", PAGES.theory, data.courseDoc),
-        { Component: LegacyProgramRedirect, path: ":course/program" },
-        { Component: LegacyPdfRedirect, path: "pdf/:file" },
-        ...PREP_IDS.map((id) => page(`:course/${id}`, PAGES.prep, data.courseDoc)),
-        page(":course/:weekId", PAGES.lecture, data.lecture),
+        {
+          loader: async () => await loadSharedData(queryClient),
+          children: [
+            { index: true, lazy: async () => await PAGES.home(), loader: data.home },
+            contestsRoute(),
+            page("legal", PAGES.legal),
+            page("programs", PAGES.pudList, data.pudList),
+            page("programs/:pudId", PAGES.pud, data.pud),
+            page("grades", PAGES.grades),
+            page("grades/calculator", PAGES.calculatorCourses, data.pudList),
+            page("grades/calculator/:pudId", PAGES.calculator, data.pud),
+            page("legal/:docId", PAGES.legalDoc, data.legalDoc),
+            page(`${EXTRA_SCOPE}/:course/:docId`, PAGES.extra, data.extra),
+            page(":course", PAGES.course, data.course),
+            page(":course/theory", PAGES.theory, data.courseDoc),
+            { Component: LegacyProgramRedirect, path: ":course/program" },
+            { Component: LegacyPdfRedirect, path: "pdf/:file" },
+            ...PREP_IDS.map((id) => page(`:course/${id}`, PAGES.prep, data.courseDoc)),
+            page(":course/:weekId", PAGES.lecture, data.lecture),
+            { path: "*", loader: notFound },
+          ],
+          Component: DocumentRoutes,
+          ErrorBoundary: RouteError,
+          HydrateFallback: ShellFallback,
+        },
       ],
-      Component: DocumentRoutes,
-      ErrorBoundary: RouteError,
-      HydrateFallback: ShellFallback,
     },
   ];
 };

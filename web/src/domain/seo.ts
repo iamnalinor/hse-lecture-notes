@@ -4,15 +4,14 @@ into the shell of every page and writes `sitemap.xml`, `robots.txt` and `llms.tx
 The page copies carry the text of the page; the Markdown sources in the public repository are
 the most exact form of it.
 */
-import { type CourseId, findCourse } from "./courses.ts";
+import { ACADEMIC_YEAR, type CourseId, findCourse } from "./courses.ts";
 
 export const SITE_NAME = "Конспекты ПИ ФКН";
 export const pageTitle = (title?: string, site = SITE_NAME): string =>
   title === undefined ? site : `${title} · ${site}`;
 
 /** The same text is in `index.html`: the shell of the home page. */
-export const SITE_DESCRIPTION =
-  "Конспекты лекций ПИ ФКН ВШЭ 2026/27 по алгебре, матанализу, дискретной математике, АиАЯ и C++: теория, подготовка к КР и коллоквиумам, PDF.";
+export const SITE_DESCRIPTION = `Конспекты лекций ПИ ФКН ВШЭ ${ACADEMIC_YEAR} по алгебре, матанализу, дискретной математике, АиАЯ и C++: теория, подготовка к КР и коллоквиумам, PDF.`;
 /** Bing and Yandex cut a snippet past this length; longer descriptions are trimmed at a word. */
 export const DESCRIPTION_MAX = 160;
 /** Phrases of the home page for the `keywords` meta tag (Yandex may match a page by them): the courses of the description. */
@@ -330,7 +329,7 @@ export const llmsTxt = (summary: string, sections: readonly LlmsSection[]): stri
     "Сайт — одностраничное приложение; HTML каждой страницы содержит и её текст (формулы — LaTeX), но точнее всего Markdown:",
     "добавь `.md` к адресу любой страницы без последнего слеша (`/algebra/theory/` → `/algebra/theory.md`). Исходники:",
     `весь репозиторий — ${REPO_URL}, конспекты лекций — \`content/notes/<курс>/<week_id>.md\`, теория курса — \`content/theory/<курс>.md\`,`,
-    "план учебной дисциплины — `content/pud/<курс>.yaml`, подготовка к контрольным и коллоквиумам — `content/prep/<курс>/<id>.md`,",
+    "программа учебной дисциплины — `content/pud/<курс>.yaml`, подготовка к контрольным и коллоквиумам — `content/prep/<курс>/<id>.md`,",
     "другие конспекты — `content/extra/<курс>/<week_id>.md`.",
     "Формулы — LaTeX, блоки (определения, теоремы, задачи) — fenced divs Pandoc с метками вида `{#thm:lec04:laplace}`.",
     ...sections.flatMap(({ pages, title }) => [

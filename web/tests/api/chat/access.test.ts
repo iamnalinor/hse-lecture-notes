@@ -1,9 +1,19 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import { ensureChatAllowance } from "#web/api/chat/access.ts";
-import { fetchChatRunStatus, fetchChatThread, loginViaTelegram } from "#web/api/chat/client.ts";
+import { ensureBrowserAllowance } from "#web/api/chat/access.ts";
+import {
+  ensureChatAllowance,
+  fetchChatRunStatus,
+  fetchChatThread,
+  loginViaTelegram,
+} from "#web/api/chat/client.ts";
 import { apiJson } from "#web/api/chat/http.ts";
-import { readStoredAuth, readStoredDegraded, saveDegraded } from "#web/api/chat/storage.ts";
+import {
+  readStoredAuth,
+  readStoredDegraded,
+  saveDegraded,
+  storeQuestionLimit,
+} from "#web/api/chat/storage.ts";
 import {
   getBrowserFingerprint,
   openTelegramLoginPopup,
@@ -30,8 +40,6 @@ const response = () => ({
   allowanceExpiresAt: Date.now() + 1_800_000,
   allowanceToken: "allowance",
   browserToken: "browser",
-  tier: "guest",
-  user: null,
 });
 const fetchMock = vi.fn<typeof fetch>();
 
@@ -54,8 +62,8 @@ afterEach(() => {
 
 it("coalesces parallel callers and posts the prepared token with credentials for the relay cookie", async () => {
   const [first, second] = await Promise.all([
-    ensureChatAllowance(hooks),
-    ensureChatAllowance(hooks),
+    ensureBrowserAllowance(hooks),
+    ensureBrowserAllowance(hooks),
   ]);
   expect(first).toEqual(second);
   expect(requestTurnstileToken).toHaveBeenCalledOnce();
@@ -64,7 +72,11 @@ it("coalesces parallel callers and posts the prepared token with credentials for
     "https://api.test/v1/allowance",
     expect.objectContaining({
       credentials: "include",
-      body: JSON.stringify({ fingerprint: "fingerprint", turnstileToken: "turnstile" }),
+      body: JSON.stringify({
+        browserOnly: true,
+        fingerprint: "fingerprint",
+        turnstileToken: "turnstile",
+      }),
     }),
   );
   expect(readStoredAuth().browserToken).toBe("browser");
@@ -77,15 +89,15 @@ it("keeps the last chat state when an older worker includes quota fields in a fr
   fetchMock.mockResolvedValueOnce(
     Response.json({
       ...issued,
+      user: null,
+      tier: "guest",
+      maxQuestionChars: 2500,
       block: { code: "tier_quota_exceeded" },
       degraded: { active: false },
     }),
   );
 
-  await expect(ensureChatAllowance(hooks)).resolves.toEqual({
-    ...issued,
-    maxQuestionChars: 2000,
-  });
+  await expect(ensureBrowserAllowance(hooks)).resolves.toEqual(issued);
   expect(readStoredDegraded()).toEqual(degraded);
 });
 
@@ -93,7 +105,7 @@ it("skips browser verification and its UI state while allowance is valid", async
   seedChatAuth({ browserToken: "browser" });
   seedChatAuth({ allowanceToken: "cached", allowanceExpiresAt: Date.now() + 120_000 });
   const onChecking = vi.fn();
-  await expect(ensureChatAllowance(hooks, { onChecking })).resolves.toMatchObject({
+  await expect(ensureBrowserAllowance(hooks, { onChecking })).resolves.toMatchObject({
     allowanceToken: "cached",
   });
   expect(onChecking).not.toHaveBeenCalled();
@@ -109,7 +121,7 @@ it("rechecks localStorage after acquiring the Web Lock", async () => {
   });
   Object.defineProperty(navigator, "locks", { configurable: true, value: { request } });
   try {
-    const pending = ensureChatAllowance(hooks);
+    const pending = ensureBrowserAllowance(hooks);
     seedChatAuth({ browserToken: "other-tab" });
     seedChatAuth({ allowanceToken: "shared", allowanceExpiresAt: Date.now() + 120_000 });
     acquired.resolve(undefined);
@@ -125,8 +137,8 @@ it("aborts one consumer without cancelling another consumer of the same request"
   const token = Promise.withResolvers<string>();
   vi.mocked(requestTurnstileToken).mockReturnValue(token.promise);
   const controller = new AbortController();
-  const first = ensureChatAllowance(hooks, { signal: controller.signal });
-  const second = ensureChatAllowance(hooks);
+  const first = ensureBrowserAllowance(hooks, { signal: controller.signal });
+  const second = ensureBrowserAllowance(hooks);
   const rejected = captureRejection(first);
   controller.abort(new Error("stopped"));
   expect((await rejected).message).toContain("stopped");
@@ -139,12 +151,14 @@ it("aborts one consumer without cancelling another consumer of the same request"
 it("bounds a stalled verification and allows a later retry", async () => {
   vi.useFakeTimers();
   vi.mocked(requestTurnstileToken).mockReturnValueOnce(new Promise(() => undefined));
-  const pending = ensureChatAllowance(hooks);
+  const pending = ensureBrowserAllowance(hooks);
   const rejected = captureRejection(pending);
   await vi.advanceTimersByTimeAsync(120_000);
   expect((await rejected).message).toContain("timed out");
   expect(fetchMock).not.toHaveBeenCalled();
-  await expect(ensureChatAllowance(hooks)).resolves.toMatchObject({ allowanceToken: "allowance" });
+  await expect(ensureBrowserAllowance(hooks)).resolves.toMatchObject({
+    allowanceToken: "allowance",
+  });
 });
 
 it("releases the Web Lock when fingerprinting stalls after a token is ready", async () => {
@@ -162,12 +176,12 @@ it("releases the Web Lock when fingerprinting stalls after a token is ready", as
   });
   Object.defineProperty(navigator, "locks", { configurable: true, value: { request } });
   try {
-    const rejected = captureRejection(ensureChatAllowance(hooks));
+    const rejected = captureRejection(ensureBrowserAllowance(hooks));
     await vi.advanceTimersByTimeAsync(120_000);
     expect((await rejected).message).toContain("timed out");
     expect(locked.size).toBe(0);
     expect(fetchMock).not.toHaveBeenCalled();
-    await expect(ensureChatAllowance(hooks)).resolves.toMatchObject({
+    await expect(ensureBrowserAllowance(hooks)).resolves.toMatchObject({
       allowanceToken: "allowance",
     });
     expect(
@@ -180,7 +194,7 @@ it("releases the Web Lock when fingerprinting stalls after a token is ready", as
 
 it("cancels a pending action before the widget SDK has loaded", async () => {
   vi.mocked(requestTurnstileToken).mockReturnValueOnce(new Promise(() => undefined));
-  const pending = ensureChatAllowance(hooks);
+  const pending = ensureBrowserAllowance(hooks);
   const rejected = captureRejection(pending);
   vi.mocked(subscribeTurnstileCancellation).mock.calls[0]?.[0]();
   expect((await rejected).message).toContain("Turnstile cancelled");
@@ -190,7 +204,7 @@ it("cancels a pending action before the widget SDK has loaded", async () => {
 it("does not save a late response from a different session", async () => {
   const result = Promise.withResolvers<Response>();
   fetchMock.mockReturnValueOnce(result.promise);
-  const pending = ensureChatAllowance(hooks);
+  const pending = ensureBrowserAllowance(hooks);
   await vi.waitFor(() => {
     expect(fetchMock).toHaveBeenCalledOnce();
   });
@@ -203,8 +217,10 @@ it("does not save a late response from a different session", async () => {
 
 it("exposes an HTTP failure and releases the shared request for retry", async () => {
   fetchMock.mockResolvedValueOnce(Response.json({}, { status: 403 }));
-  await expect(ensureChatAllowance(hooks)).rejects.toThrow("HTTP 403");
-  await expect(ensureChatAllowance(hooks)).resolves.toMatchObject({ allowanceToken: "allowance" });
+  await expect(ensureBrowserAllowance(hooks)).rejects.toThrow("HTTP 403");
+  await expect(ensureBrowserAllowance(hooks)).resolves.toMatchObject({
+    allowanceToken: "allowance",
+  });
 });
 
 it("keeps the first browser allowance when Telegram confirms the same browser", async () => {
@@ -243,7 +259,8 @@ it("keeps the first browser allowance when Telegram confirms the same browser", 
     tier: "student",
     user: { id: 1 },
   });
-  await expect(ensureChatAllowance(hooks)).resolves.toMatchObject({
+  await ensureBrowserAllowance(hooks);
+  expect(readStoredAuth()).toMatchObject({
     allowanceToken: "allowance",
     tier: "student",
     user: { id: 1 },
@@ -316,7 +333,7 @@ it("explains a rate limit with the server's reason and the time to wait", async 
   pastClock();
   try {
     fetchMock.mockResolvedValueOnce(rateLimited(60));
-    const error = await captureRejection(ensureChatAllowance(hooks));
+    const error = await captureRejection(ensureBrowserAllowance(hooks));
     expect(error.message).toBe(
       "Слишком много запросов с этого адреса за минуту. Повтори через 60 с.",
     );
@@ -330,13 +347,13 @@ it("does not ask or run Turnstile again before Retry-After has passed, then reco
   pastClock();
   try {
     fetchMock.mockResolvedValueOnce(rateLimited(60));
-    await expect(ensureChatAllowance(hooks)).rejects.toThrow("Повтори через 60 с");
+    await expect(ensureBrowserAllowance(hooks)).rejects.toThrow("Повтори через 60 с");
     await vi.advanceTimersByTimeAsync(20_000);
-    await expect(ensureChatAllowance(hooks)).rejects.toThrow("Повтори через 40 с");
+    await expect(ensureBrowserAllowance(hooks)).rejects.toThrow("Повтори через 40 с");
     expect(requestTurnstileToken).toHaveBeenCalledOnce();
     expect(fetchMock).toHaveBeenCalledOnce();
     await vi.advanceTimersByTimeAsync(40_000);
-    await expect(ensureChatAllowance(hooks)).resolves.toMatchObject({
+    await expect(ensureBrowserAllowance(hooks)).resolves.toMatchObject({
       allowanceToken: "allowance",
     });
     expect(fetchMock).toHaveBeenCalledTimes(2);
@@ -350,13 +367,13 @@ it("reads the wait from the body when Retry-After is not readable", async () => 
   pastClock();
   try {
     fetchMock.mockResolvedValueOnce(rateLimitedBodyOnly(60));
-    await expect(ensureChatAllowance(hooks)).rejects.toThrow("Повтори через 60 с");
+    await expect(ensureBrowserAllowance(hooks)).rejects.toThrow("Повтори через 60 с");
     await vi.advanceTimersByTimeAsync(20_000);
-    await expect(ensureChatAllowance(hooks)).rejects.toThrow("Повтори через 40 с");
+    await expect(ensureBrowserAllowance(hooks)).rejects.toThrow("Повтори через 40 с");
     expect(requestTurnstileToken).toHaveBeenCalledOnce();
     expect(fetchMock).toHaveBeenCalledOnce();
     await vi.advanceTimersByTimeAsync(40_000);
-    await expect(ensureChatAllowance(hooks)).resolves.toMatchObject({
+    await expect(ensureBrowserAllowance(hooks)).resolves.toMatchObject({
       allowanceToken: "allowance",
     });
     expect(fetchMock).toHaveBeenCalledTimes(2);
@@ -388,7 +405,7 @@ it("prefers the Retry-After header over the body when both are readable", async 
         { status: 429, headers: { "Retry-After": "30" } },
       ),
     );
-    await expect(ensureChatAllowance(hooks)).rejects.toThrow("Повтори через 30 с");
+    await expect(ensureBrowserAllowance(hooks)).rejects.toThrow("Повтори через 30 с");
   } finally {
     vi.useRealTimers();
   }
@@ -399,10 +416,10 @@ it.each([0, -5, 1.5, "60", null])(
   async (retryAfterSec) => {
     fetchMock.mockResolvedValueOnce(rateLimitedBodyOnly(retryAfterSec));
     // The server's reason, and no wait to remember.
-    await expect(ensureChatAllowance(hooks)).rejects.toThrow(
+    await expect(ensureBrowserAllowance(hooks)).rejects.toThrow(
       /^Слишком много запросов с этого адреса за минуту\.$/u,
     );
-    await expect(ensureChatAllowance(hooks)).resolves.toMatchObject({
+    await expect(ensureBrowserAllowance(hooks)).resolves.toMatchObject({
       allowanceToken: "allowance",
     });
     expect(fetchMock).toHaveBeenCalledTimes(2);
@@ -421,10 +438,10 @@ it.each(UNUSABLE_WAITS)(
       new Response("{}", { status: 429, headers: { "Retry-After": header } }),
     );
     // A number a page cannot count down to must not become a cooldown that never ends.
-    await expect(ensureChatAllowance(hooks)).rejects.toThrow(
+    await expect(ensureBrowserAllowance(hooks)).rejects.toThrow(
       /^Сервер ответил ошибкой \(HTTP 429\)$/u,
     );
-    await expect(ensureChatAllowance(hooks)).resolves.toMatchObject({
+    await expect(ensureBrowserAllowance(hooks)).resolves.toMatchObject({
       allowanceToken: "allowance",
     });
     expect(fetchMock).toHaveBeenCalledTimes(2);
@@ -433,8 +450,10 @@ it.each(UNUSABLE_WAITS)(
 
 it("names a rate limit without Retry-After by its status and asks again right away", async () => {
   fetchMock.mockResolvedValueOnce(rateLimited(null));
-  await expect(ensureChatAllowance(hooks)).rejects.toThrow("Сервер ответил ошибкой (HTTP 429)");
-  await expect(ensureChatAllowance(hooks)).resolves.toMatchObject({ allowanceToken: "allowance" });
+  await expect(ensureBrowserAllowance(hooks)).rejects.toThrow("Сервер ответил ошибкой (HTTP 429)");
+  await expect(ensureBrowserAllowance(hooks)).resolves.toMatchObject({
+    allowanceToken: "allowance",
+  });
   expect(fetchMock).toHaveBeenCalledTimes(2);
 });
 
@@ -442,16 +461,16 @@ it("keeps using a cached allowance during the wait after a rate limit", async ()
   pastClock();
   try {
     fetchMock.mockResolvedValueOnce(rateLimited(60));
-    await expect(ensureChatAllowance(hooks)).rejects.toThrow("Повтори через 60 с");
+    await expect(ensureBrowserAllowance(hooks)).rejects.toThrow("Повтори через 60 с");
     seedChatAuth({
       allowanceToken: "cached",
       allowanceExpiresAt: Date.now() + 120_000,
       browserToken: "browser",
     });
-    await expect(ensureChatAllowance(hooks)).resolves.toMatchObject({
+    await expect(ensureBrowserAllowance(hooks)).resolves.toMatchObject({
       allowanceToken: "cached",
     });
-    await expect(ensureChatAllowance(hooks, { refreshFor: "cached" })).rejects.toThrow(
+    await expect(ensureBrowserAllowance(hooks, { refreshFor: "cached" })).rejects.toThrow(
       "Повтори через 60 с",
     );
     expect(requestTurnstileToken).toHaveBeenCalledOnce();
@@ -469,15 +488,15 @@ it("shares a conditional refresh, preserves newer tokens and limits challenges f
   });
   const options = { refreshFor: "cached" };
   const [first, second] = await Promise.all([
-    ensureChatAllowance(hooks, options),
-    ensureChatAllowance(hooks, options),
+    ensureBrowserAllowance(hooks, options),
+    ensureBrowserAllowance(hooks, options),
   ]);
   expect(first).toEqual(second);
   expect(first.allowanceToken).toBe("allowance");
-  await expect(ensureChatAllowance(hooks, options)).resolves.toMatchObject({
+  await expect(ensureBrowserAllowance(hooks, options)).resolves.toMatchObject({
     allowanceToken: "allowance",
   });
-  await expect(ensureChatAllowance(hooks, { refreshFor: "allowance" })).rejects.toThrow(
+  await expect(ensureBrowserAllowance(hooks, { refreshFor: "allowance" })).rejects.toThrow(
     "Relay cookie unavailable",
   );
   expect(requestTurnstileToken).toHaveBeenCalledOnce();
@@ -517,7 +536,7 @@ it("shows the server's explanation, code and detail instead of a bare status (D1
       { status: 503 },
     ),
   );
-  const error = await captureRejection(ensureChatAllowance(hooks));
+  const error = await captureRejection(ensureBrowserAllowance(hooks));
   expect(error.message).toBe(
     "Хранилище сайта исчерпало дневной лимит Cloudflare D1. (storage_quota_exceeded, HTTP 503: D1_ERROR: daily row read limit)",
   );
@@ -643,13 +662,18 @@ it("serializes guest login exchanges so both tabs keep the account that claimed 
   }
 });
 
-it("drops an expired account when the server grants guest access and rejects its pending action", async () => {
+it("drops an expired account only on an explicit refusal and keeps the browser proof", async () => {
   seedChatAuth({
     browserToken: "browser",
     sessionToken: "expired",
     user: { id: 12, name: "Expired" },
     tier: "extended",
   });
+  fetchMock
+    .mockResolvedValueOnce(Response.json(response()))
+    .mockResolvedValueOnce(Response.json({ code: "session_expired" }, { status: 401 }));
+  await ensureBrowserAllowance(hooks);
+  expect(readStoredAuth().sessionToken).toBe("expired");
   await expect(ensureChatAllowance(hooks)).rejects.toThrow("session changed");
   expect(readStoredAuth()).toMatchObject({
     browserToken: "browser",
@@ -657,15 +681,20 @@ it("drops an expired account when the server grants guest access and rejects its
     user: null,
     tier: "guest",
   });
-  await expect(ensureChatAllowance(hooks)).resolves.toMatchObject({ tier: "guest" });
-  expect(fetchMock).toHaveBeenCalledOnce();
+  await expect(ensureBrowserAllowance(hooks)).resolves.toMatchObject({
+    allowanceToken: "allowance",
+  });
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+  expect(requestTurnstileToken).toHaveBeenCalledOnce();
 });
 
 it("retains the active question limit on cached allowances", async () => {
-  fetchMock.mockResolvedValueOnce(Response.json({ ...response(), maxQuestionChars: 3650 }));
+  fetchMock
+    .mockResolvedValueOnce(Response.json(response()))
+    .mockResolvedValueOnce(Response.json({ tier: "guest", user: null, maxQuestionChars: 3650 }));
   await ensureChatAllowance(hooks);
   expect(await ensureChatAllowance(hooks)).toMatchObject({ maxQuestionChars: 3650 });
-  expect(fetchMock).toHaveBeenCalledOnce();
+  expect(fetchMock).toHaveBeenCalledTimes(2);
 });
 
 it.each([() => Response.json({}), () => new Response("<html></html>")])(
@@ -674,15 +703,15 @@ it.each([() => Response.json({}), () => new Response("<html></html>")])(
     seedChatAuth({ browserToken: "existing-browser", sessionToken: "existing-session" });
     const saved = readStoredAuth();
     fetchMock.mockResolvedValueOnce(response());
-    await expect(ensureChatAllowance(hooks)).rejects.toThrow();
+    await expect(ensureBrowserAllowance(hooks)).rejects.toThrow();
     expect(readStoredAuth()).toEqual(saved);
   },
 );
 
-it("treats malformed history and mismatched run status as unavailable", async () => {
+it("fails on a malformed history and treats a mismatched run status as unavailable", async () => {
   seedChatAuth({ browserToken: "existing-browser" });
   fetchMock.mockResolvedValueOnce(Response.json({ thread: { messages: "broken" } }));
-  await expect(fetchChatThread("t")).resolves.toBeNull();
+  await expect(fetchChatThread("t")).rejects.toThrow("Invalid input");
   fetchMock.mockResolvedValueOnce(
     Response.json({
       runId: "different",
@@ -701,5 +730,75 @@ it.each([401, 403, 404])(
     seedChatAuth({ browserToken: "existing-browser" });
     fetchMock.mockResolvedValueOnce(Response.json({}, { status }));
     await expect(fetchChatRunStatus("r")).resolves.toBe("refresh-history");
+  },
+);
+
+it("shares one challenge between relay and guest chat and keeps a correction from admission", async () => {
+  const issued = {
+    browserToken: "browser",
+    allowanceToken: "shared",
+    allowanceExpiresAt: Date.now() + 1_800_000,
+  };
+  fetchMock
+    .mockResolvedValueOnce(Response.json(issued))
+    .mockResolvedValueOnce(Response.json({ user: null, tier: "guest", maxQuestionChars: 3600 }));
+  await ensureBrowserAllowance(hooks);
+  expect(fetchMock).toHaveBeenCalledOnce();
+  expect(await ensureChatAllowance(hooks)).toMatchObject({
+    ...issued,
+    tier: "guest",
+    maxQuestionChars: 3600,
+  });
+  await storeQuestionLimit(1200);
+  expect(await ensureChatAllowance(hooks)).toMatchObject({ maxQuestionChars: 1200 });
+  expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+    "https://api.test/v1/allowance",
+    "https://api.test/v1/account",
+  ]);
+  expect(requestTurnstileToken).toHaveBeenCalledOnce();
+});
+
+it("does not apply a late account read after a new session takes over", async () => {
+  previousAccount();
+  const pending = Promise.withResolvers<Response>();
+  fetchMock.mockReturnValueOnce(pending.promise);
+  const result = captureRejection(ensureChatAllowance(hooks));
+  await vi.waitFor(() => {
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+  seedChatAuth({ sessionToken: "new", tier: "default", user: { id: 2, name: "New" } });
+  pending.resolve(
+    Response.json({ user: { id: 1, name: "Old" }, tier: "extended", maxQuestionChars: 4200 }),
+  );
+  expect((await result).message).toContain("session changed");
+  expect(readStoredAuth()).toMatchObject({ tier: "default", user: { id: 2 } });
+});
+
+it.each([404, 429, 503, 401, 0])(
+  "keeps a sign-in after account lookup failure %i even with an older Worker",
+  async (status) => {
+    previousAccount();
+    seedChatAuth({ allowanceExpiresAt: 0 });
+    fetchMock.mockResolvedValueOnce(
+      Response.json({ ...response(), tier: "guest", user: null, maxQuestionChars: 3500 }),
+    );
+    if (status === 0) {
+      fetchMock.mockRejectedValueOnce(new Error("offline"));
+    } else {
+      fetchMock.mockResolvedValueOnce(
+        Response.json(
+          { code: status === 401 ? "allowance_expired" : "session_expired" },
+          { status },
+        ),
+      );
+    }
+    expect(await ensureChatAllowance(hooks)).toMatchObject({
+      user: { id: 1 },
+      tier: "student",
+      maxQuestionChars: 2000,
+    });
+    expect(readStoredAuth().sessionToken).toBe("old");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(requestTurnstileToken).toHaveBeenCalledOnce();
   },
 );

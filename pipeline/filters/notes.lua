@@ -10,34 +10,28 @@ Metadata provided by pipeline/build.py:
   notes_config path to pipeline/templates/courses.json
   week_id      document filename without its extension
   kind         notes | theory | prep | legal | extra
-  site_url     optional base URL for cross-lecture links in PDFs
+  site_url     base URL of the links from a PDF to other lectures
 ]]
 
 local stringify = pandoc.utils.stringify
 
 -- Keep inline math delimited for KaTeX in headings, reference text, and search data.
 local function text_with_math(inlines)
-  local out = {}
-  for _, il in ipairs(inlines) do
-    if il.t == 'Math' then
-      table.insert(out, '$' .. il.text .. '$')
-    else
-      table.insert(out, stringify(il))
-    end
-  end
-  return table.concat(out)
+  return stringify(pandoc.Inlines(inlines):walk {
+    Math = function(m) return pandoc.Str('$' .. m.text .. '$') end,
+  })
 end
 
 local BLOCKS = {
-  definition  = { name = 'Определение', prefix = 'def',  style = 'definition' },
-  axiom       = { name = 'Аксиома',     prefix = 'ax',   style = 'definition' },
-  theorem     = { name = 'Теорема',     prefix = 'thm',  style = 'theorem' },
-  lemma       = { name = 'Лемма',       prefix = 'lem',  style = 'theorem' },
-  proposition = { name = 'Утверждение', prefix = 'prop', style = 'theorem' },
-  corollary   = { name = 'Следствие',   prefix = 'cor',  style = 'theorem' },
-  example     = { name = 'Пример',      prefix = 'ex',   style = 'example' },
-  remark      = { name = 'Замечание',   prefix = 'rem',  style = 'remark' },
-  problem     = { name = 'Задача',      prefix = 'prob', style = 'problem' },
+  definition  = { name = 'Определение', style = 'definition' },
+  axiom       = { name = 'Аксиома', style = 'definition' },
+  theorem     = { name = 'Теорема', style = 'theorem' },
+  lemma       = { name = 'Лемма', style = 'theorem' },
+  proposition = { name = 'Утверждение', style = 'theorem' },
+  corollary   = { name = 'Следствие', style = 'theorem' },
+  example     = { name = 'Пример', style = 'example' },
+  remark      = { name = 'Замечание', style = 'remark' },
+  problem     = { name = 'Задача', style = 'problem' },
 }
 
 local TAGS = {
@@ -151,7 +145,6 @@ local S = {
   labels = {},
   label_order = {},
   index = {},               -- course -> label ID -> entry
-  lectures_index = {},      -- course -> lecture list
   toc = {},
   figures = {},
 }
@@ -461,10 +454,8 @@ local function render_proof_like(div, name)
   local label = name
   if title and title ~= '' then label = name .. ' ' .. title end
   if FORMAT_LATEX then
-    -- Babel breaks hyperlinks in the proof environment's optional argument.
-    local plain = md_inlines_resolved(label):walk { Link = function(l) return l.content end }
-    return wrap_raw('latex', '\\begin{nbproof}{' .. inlines_to('latex', plain) .. '}', with_end_mark(div.content),
-      '\\end{nbproof}')
+    return wrap_raw('latex', '\\begin{nbproof}{' .. inlines_to('latex', md_inlines_resolved(label)) .. '}',
+      with_end_mark(div.content), '\\end{nbproof}')
   end
   local blocks = pandoc.Blocks(div.content)
   local is_proof = has_class(div, 'proof')
@@ -721,9 +712,8 @@ end
 
 local function set_template_meta(doc, config)
   local meta = doc.meta
-  local course_cfg = (config.courses or {})[S.course or ''] or {}
-  -- Extra notes have no entry in courses.json and name their course in the front matter.
-  local course_name = course_cfg.name or meta_str(meta, 'course_name') or (S.course or '')
+  -- The build passes the name of a catalog course; extra notes have theirs in the front matter.
+  local course_name = meta_str(meta, 'course_name') or (S.course or '')
   meta['course_name'] = pandoc.MetaString(course_name)
   meta['program'] = pandoc.MetaString(config.program or '')
   local date = meta_str(meta, 'date')
@@ -820,7 +810,6 @@ function Pandoc(doc)
   local index_path = meta_str(meta, 'notes_index')
   local idx = index_path and read_json(index_path) or {}
   S.index = idx.labels or {}
-  S.lectures_index = idx.lectures or {}
 
   doc = render(doc)
   if FORMAT_HTML then doc = doc:walk { Inlines = glue_punctuation } end

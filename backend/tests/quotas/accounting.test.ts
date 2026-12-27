@@ -82,6 +82,16 @@ function fixture(globalLimit = 20_000, guestLimit = 20_000) {
   return { shim, db, admit, finish: didFinish, checkpoint, policy, checkQuota };
 }
 
+test("a zero weekly budget blocks without a percentage warning", async () => {
+  const { checkQuota } = fixture(0);
+  const result = await checkQuota(
+    { tier: "guest", telegramId: null, browserId: "b", ipAddress: "i", fingerprint: "" },
+    now,
+  );
+  expect(result.block?.code).toBe("global_budget_exceeded");
+  expect(result.weeklyWarnTriggered).toBe(false);
+});
+
 for (const limit of ["global", "guest"] as const) {
   test(`concurrent admissions reserve only the remaining ${limit} budget`, async () => {
     const { shim, db, admit } = limit === "global" ? fixture(5000) : fixture(20_000, 5000);
@@ -418,7 +428,7 @@ for (const winner of ["completed", "extended"] as const) {
         guestReserved: 0,
       });
     } else {
-      expect(committed).toEqual({ status: "running", expires_at: at + 1000 });
+      expect(committed).toEqual({ status: "running", expires_at: at + 1000, errorCode: null });
       expect(await readBudgetSnapshot(db, at)).toMatchObject({
         guestActual24h: 0,
         guestReserved: 5000,
@@ -672,4 +682,32 @@ test("checkpointRound tops up reserve when actual spend approaches initial reser
   expect(cp.updatedReservedMicros).toBeGreaterThan(adm.reserveMicros);
   const snap = await readBudgetSnapshot(db, ts + 2000);
   expect(snap.globalReserved).toBe(cp.updatedReservedMicros);
+});
+
+test("a budget alert holds up neither the question nor its refusal", async () => {
+  const never = spyOn(globalThis, "fetch").mockImplementation(
+    (async () => await new Promise<never>(() => undefined)) as unknown as typeof fetch,
+  );
+  try {
+    // One reserve of 5000 is over the warning threshold of 80%.
+    const { admit } = fixture(6000);
+    const deferred: Promise<void>[] = [];
+    const params = {
+      env: { TELEGRAM_BOT_TOKEN: "test", OWNER_TELEGRAM_ID: "1" },
+      defer: (work: Promise<void>) => {
+        deferred.push(work);
+      },
+    };
+    expect((await admit("a", params)).kind).toBe("admitted");
+    expect((await admit("b", params)).kind).toBe("blocked");
+    expect(deferred.length).toBeGreaterThan(0);
+  } finally {
+    never.mockRestore();
+  }
+});
+
+test("zero disables the minute limit at both evaluation and atomic admission", async () => {
+  const { policy, admit } = fixture();
+  policy.rateLimitPerMinute = 0;
+  expect((await admit("first")).kind).toBe("admitted");
 });

@@ -1,18 +1,20 @@
 # Git hooks (installed by `bun install` via the `prepare` script).
-# Same checks as CI, so problems surface before a push, not after.
+# Fast local checks. Run bun run lint separately to apply fixes.
 pre-commit:
   jobs:
     - name: lint
       root: web/
       glob: "web/**"
-      run: bun run lint
-      # `bun lint` auto-fixes (formatting, sortable imports): stage those fixes.
-      stage_fixed: true
+      run: >-
+        bunx --no-install biome format . &&
+        bunx --no-install eslint src --max-warnings 0 --cache --cache-location .cache/eslint/ &&
+        bunx --no-install eslint . --ignore-pattern src/ --ignore-pattern tests/ --max-warnings 0 --cache --cache-location .cache/eslint/ &&
+        bunx --no-install eslint tests --ignore-pattern tests/e2e/ --max-warnings 0 --cache --cache-location .cache/eslint/ &&
+        bunx --no-install eslint tests/e2e --max-warnings 0 --cache --cache-location .cache/eslint/
     - name: lint backend
       root: backend/
       glob: "backend/**"
-      run: bun run lint
-      stage_fixed: true
+      run: bun run lint:ci
 
 pre-push:
   jobs:
@@ -20,3 +22,7 @@ pre-push:
       root: web/
       glob: "web/**"
       run: bun run test
+    - name: backend unit tests
+      root: backend/
+      glob: "backend/**"
+      run: bun test

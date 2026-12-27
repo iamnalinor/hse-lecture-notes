@@ -3,15 +3,18 @@ import json
 import os
 import re
 import subprocess
+from collections import Counter
 from pathlib import Path
+from types import SimpleNamespace
 
 import pymupdf
 import pypandoc
 import pytest
 
+from notes_build import common
 from notes_build.common import CONFIG, FILTER, pdf_env, updated_date
 from search_index.site import search_entries
-from tests.support import HAS_TEX, build
+from tests.support import HAS_TEX, HAS_TIKZ, build
 
 
 def test_index_single_counter(demo: Path):
@@ -53,7 +56,7 @@ $$a = a.$$ {#eq:lec02:inside}
 """
 
 
-@pytest.mark.skipif(not HAS_TEX, reason="нужен TeX для TikZ → SVG")
+@pytest.mark.skipif(not HAS_TIKZ, reason="needs xelatex and dvisvgm for figures")
 def test_single_counter_for_blocks_figures_equations(demo: Path):
     # Indexing and rendering must visit the nested and unnumbered blocks in the same order.
     note = demo / "notes" / "algebra" / "02_sep09_gauss.md"
@@ -81,8 +84,12 @@ def test_single_counter_for_blocks_figures_equations(demo: Path):
         assert f'data-number="{number}"' in tag.split(">", 1)[0], key
 
 
-@pytest.mark.skipif(not HAS_TEX, reason="нужен TeX для TikZ → SVG")
+@pytest.mark.skipif(not HAS_TIKZ, reason="needs xelatex and dvisvgm for figures")
 def test_html_blocks_and_refs(demo: Path):
+    # Exercise status placement independently of the proof in the demo lecture.
+    theory = demo / "theory/algebra.md"
+    ref = 'ref="thm:lec01:assoc"'
+    theory.write_text(theory.read_text().replace(ref, ref + ' status="на лекции не доказывалось"'))
     res = build(demo, "--no-pdf")
     assert res.returncode == 0, res.stderr
     site = demo / "build" / "site-data"
@@ -192,6 +199,8 @@ def filter_args(demo: Path, week_id: str) -> list[str]:
         f"week_id={week_id}",
         "-M",
         f"notes_config={CONFIG}",
+        "-M",
+        "course=algebra",
     ]
 
 
@@ -221,6 +230,35 @@ def test_latex_blocks(demo: Path):
         for mark in ("\\nbhead{Теорема~1.3", "\\tag{1.4}", "\\nbhead{Замечание~1.5", "\\nbfigcaption{1.6}")
     ]
     assert order == sorted(order)
+
+
+def test_math_inside_emphasis_keeps_its_delimiters(demo: Path):
+    note = demo / "notes" / "algebra" / "02_sep09_gauss.md"
+    text = note.read_text(encoding="utf-8")
+    note.write_text(text.replace("Ранг матрицы $A^T$ и", "Ранг *матрицы $A^T$* и"), encoding="utf-8")
+    assert build(demo, "--no-pdf", "--no-html").returncode == 0
+    labels = json.loads((demo / "build" / "index.json").read_text(encoding="utf-8"))["labels"]["algebra"]
+    assert labels["sec:lec02:rank"]["title"] == "Ранг матрицы $A^T$ и строки $\\varepsilon$"
+    out = to_latex(demo, "02_sep09_gauss")
+    assert "«Ранг матрицы \\(A^T\\) и" in " ".join(out.split())
+
+
+@pytest.mark.skipif(not HAS_TEX, reason="needs TeX")
+def test_pdf_links_to_other_lectures_and_from_proof_headings(demo: Path):
+    note = demo / "notes" / "algebra" / "02_sep09_gauss.md"
+    heading = "теоремы [-@thm:lec01:assoc] по определению [-@def:lec02:elem]"
+    proof = f'::: {{.proof title="{heading}"}}\nСледует из определения.\n:::\n\n# Практика'
+    text = note.read_text(encoding="utf-8")
+    note.write_text(text.replace("# Практика", proof, 1), encoding="utf-8")
+    res = build(demo, "--no-html", "--strict", "--only", "notes/algebra/02_sep09_gauss.md")
+    assert res.returncode == 0, res.stderr
+    lecture = "https://hse.nalinor.dev/algebra/01_sep03_matrices/#"
+    with pymupdf.open(demo / "build" / "pdf" / "algebra" / "02_sep09_gauss.pdf") as pdf:
+        links = [link for page in pdf for link in page.get_links()]
+    outer = Counter(link["uri"] for link in links if "uri" in link)
+    assert outer == {f"{lecture}thm:lec01:assoc": 2, f"{lecture}def:lec01:matrix": 1}
+    # The section and the definition of this lecture: links inside the PDF.
+    assert sum("uri" not in link for link in links) == 2
 
 
 def test_unresolved_ref_fails(demo: Path):
@@ -279,7 +317,7 @@ def test_shallow_pdf_keeps_the_callers_epoch(dated_demo: Path, monkeypatch: pyte
     assert pdf_env(note)["SOURCE_DATE_EPOCH"] == "1700000000"
 
 
-@pytest.mark.skipif(not HAS_TEX, reason="нужен TeX")
+@pytest.mark.skipif(not HAS_TEX, reason="needs TeX")
 def test_pdf_builds(dated_demo: Path):
     res = build(dated_demo, "--no-html", "--strict")
     assert res.returncode == 0, res.stderr + res.stdout
@@ -293,7 +331,7 @@ def test_pdf_builds(dated_demo: Path):
             assert document.metadata["creationDate"].startswith(expected), pdf
 
 
-@pytest.mark.skipif(not HAS_TEX, reason="нужен TeX для TikZ → SVG")
+@pytest.mark.skipif(not HAS_TIKZ, reason="needs xelatex and dvisvgm for figures")
 @pytest.mark.parametrize(
     "value,expected,status",
     [
@@ -333,7 +371,7 @@ def test_synced_reaches_site_and_title_not_header(demo: Path, value, expected, s
     assert ast["meta"].get("status_line", {}).get("c", "") == status
 
 
-@pytest.mark.skipif(not HAS_TEX, reason="нужен TeX")
+@pytest.mark.skipif(not HAS_TEX, reason="needs TeX")
 def test_pdf_inline_code_preserves_quote_comma(demo: Path):
     note = demo / "notes" / "algebra" / "01_sep03_matrices.md"
     note.write_text(
@@ -347,7 +385,7 @@ def test_pdf_inline_code_preserves_quote_comma(demo: Path):
     assert 'printf("%d", x)' in text, text
 
 
-def test_updated_date_comes_from_git(tmp_path: Path):
+def test_updated_date_comes_from_git(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     outside = tmp_path.parent / f"{tmp_path.name}-plain"
     outside.mkdir()
     assert updated_date(outside / "note.md") is None  # not a checkout
@@ -358,7 +396,10 @@ def test_updated_date_comes_from_git(tmp_path: Path):
     _git(tmp_path, "commit", "-qm", "first")
     assert updated_date(note) == "2026-11-18"
     note.write_text("b", encoding="utf-8")
-    assert updated_date(note) == datetime.date.today().isoformat()
+    # A real day could change between the two calls at midnight.
+    today = SimpleNamespace(today=lambda day=datetime.date(2026, 11, 25): day)
+    monkeypatch.setattr(common.datetime, "date", today)
+    assert updated_date(note) == "2026-11-25"
 
 
 def test_updated_date_counts_merge_resolution(dated_demo: Path):

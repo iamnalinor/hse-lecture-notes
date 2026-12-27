@@ -1,12 +1,17 @@
 import { DurableObject } from "cloudflare:workers";
 
-import type { Env } from "../types";
+import type { Env, FetchLike } from "../types";
 
+import { TrackedD1 } from "../db";
 import { logEvent } from "../logger";
+import { alertFailingGroups } from "./alert";
 import { contestSolutions } from "./contest-solutions/client";
+import { GROUPS } from "./source";
 import { synchronize } from "./sync";
 
 export const HOMEWORK_CRON = "1,6,11,16,21,26,31,36,41,46,51,56 * * * *";
+
+const fetcher: FetchLike = async (input, init) => await fetch(input, init);
 
 export class HomeworkSync extends DurableObject<Env> {
   private busy = false;
@@ -25,6 +30,17 @@ export class HomeworkSync extends DurableObject<Env> {
     logEvent(shouldWarn ? "warn" : "info", "aiya_database_size", { size, daily, daysLeft });
     await this.ctx.storage.put("sizes", [...week, { day, size }]);
   }
+
+  private async synchronize(now: number): Promise<number | undefined> {
+    const { failed, size } = await synchronize(this.env.DB, contestSolutions(fetcher));
+    const owner = { db: new TrackedD1(this.env.DB), env: this.env, storage: this.ctx.storage };
+    await alertFailingGroups(owner, failed, { fetcher, now });
+    if (failed.length === GROUPS.length) {
+      throw new Error("No AIYA group pages available");
+    }
+    return size;
+  }
+
   async poll(scheduledTime: number): Promise<void> {
     if (this.busy) {
       return;
@@ -35,8 +51,7 @@ export class HomeworkSync extends DurableObject<Env> {
       if (lastRun !== undefined && scheduledTime <= lastRun) {
         return;
       }
-      const source = contestSolutions(async (input, init) => await fetch(input, init));
-      const size = await synchronize(this.env.DB, source);
+      const size = await this.synchronize(scheduledTime);
       if (size !== undefined) {
         await this.recordSize(scheduledTime, size);
       }

@@ -1,69 +1,120 @@
 import { useQuery } from "@tanstack/react-query";
-import { type CSSProperties, useEffect, useId, useRef, useState } from "react";
+import { useId, useState } from "react";
+
+import type { Curriculum } from "#web/domain/curriculum.ts";
 
 import { curriculumQuery } from "#web/api/queries.ts";
+import { failureDetail } from "#web/domain/failure.ts";
 import { pudBlocks, type PudIndexEntry } from "#web/domain/pud.ts";
-import { ChevronIcon } from "#web/shared/ui/icons.tsx";
+import { BUTTON_SECONDARY } from "#web/shared/ui/button.ts";
+import { ChevronIcon, RotateCwIcon } from "#web/shared/ui/icons.tsx";
+import { MenuDialog, useMenuDialog } from "#web/shared/ui/menu-dialog.tsx";
+import { Spinner } from "#web/shared/ui/spinner.tsx";
 
 import { CourseDirectory } from "./course-directory.tsx";
 
 type Props = {
-  readonly courses: readonly PudIndexEntry[];
+  readonly courses: readonly PudIndexEntry[] | undefined;
+  readonly error: Error | null;
+  readonly isLoading: boolean;
   /** Another course has been picked since the page opened: its title fades in. */
   readonly isSwitched: boolean;
+  readonly onRetry: () => void;
   readonly picked: Pick<PudIndexEntry, "id" | "title">;
 };
 
-/** The menu's dialog: where it opens, whether it is open, and how it closes. */
-const useMenu = () => {
-  const dialogRef = useRef<HTMLDialogElement>(null);
-  const buttonRef = useRef<HTMLButtonElement>(null);
-  // Read only by the menu of a wide screen: a phone turned while the list is open keeps its sheet in place.
-  const [place, setPlace] = useState<CSSProperties & Record<`--${string}`, string>>({});
-  const [isOpen, setIsOpen] = useState(false);
-  // Once opened the list stays: without it the dialog would collapse while it fades out.
-  const [hasList, setHasList] = useState(false);
+type MenuState =
+  | { readonly courses: readonly PudIndexEntry[]; readonly kind: "ready" }
+  | { readonly error: Error; readonly isLoading: boolean; readonly kind: "error" }
+  | { readonly kind: "loading" };
 
-  // Focus goes to the open course, as in a native list.
-  useEffect(() => {
-    if (isOpen) {
-      dialogRef.current?.querySelector<HTMLElement>('[aria-current="page"]')?.focus();
-    }
-  }, [isOpen]);
+const menuStateOf = (
+  courses: readonly PudIndexEntry[] | undefined,
+  error: Error | null,
+  isLoading: boolean,
+): MenuState => {
+  if (courses !== undefined) {
+    return { courses, kind: "ready" };
+  }
+  return error === null ? { kind: "loading" } : { error, isLoading, kind: "error" };
+};
 
-  const open = () => {
-    const box = buttonRef.current?.getBoundingClientRect();
-    if (box !== undefined) {
-      setPlace({
-        "--menu-left": `${String(box.left - 9)}px`,
-        "--menu-top": `${String(box.bottom + 6)}px`,
-      });
-    }
-    setIsOpen(true);
-    setHasList(true);
-    dialogRef.current?.removeAttribute("data-picked");
-    dialogRef.current?.showModal();
-  };
-  const close = () => dialogRef.current?.close();
-  // Read by the styles on the spot, before `close()` starts the exit: a pick closes the menu without a fade.
-  const pick = () => {
-    dialogRef.current?.setAttribute("data-picked", "");
-    close();
-  };
-  const onClosed = () => {
-    setIsOpen(false);
-  };
-  return { buttonRef, close, dialogRef, hasList, isOpen, onClosed, open, pick, place };
+const MenuBody = ({
+  curriculum,
+  onPick,
+  onRetry,
+  pickedId,
+  state,
+}: {
+  readonly curriculum: Curriculum | undefined;
+  readonly onPick: () => void;
+  readonly onRetry: () => void;
+  readonly pickedId: string;
+  readonly state: MenuState;
+}) => {
+  if (state.kind === "ready") {
+    return (
+      <CourseDirectory
+        blocks={pudBlocks(state.courses, curriculum)}
+        onPick={onPick}
+        pickedId={pickedId}
+        place="menu"
+      />
+    );
+  }
+  if (state.kind === "error") {
+    return (
+      <div className="space-y-3 p-3" role="alert">
+        <div>
+          <p className="text-subhead font-semibold text-ink">Не удалось загрузить список курсов</p>
+          <p className="mt-0.5 text-footnote text-pretty wrap-anywhere text-muted">
+            {failureDetail(state.error)}
+          </p>
+        </div>
+        {/* `aria-disabled`, not `disabled`: the focus stays on the button if the retry fails again. */}
+        <button
+          aria-busy={state.isLoading}
+          aria-disabled={state.isLoading}
+          className={BUTTON_SECONDARY}
+          onClick={state.isLoading ? undefined : onRetry}
+          type="button"
+        >
+          {state.isLoading ? <Spinner size={16} /> : <RotateCwIcon size={16} />}
+          Повторить
+        </button>
+      </div>
+    );
+  }
+  return (
+    <p className="flex items-center gap-2 px-3 py-2.5 text-subhead text-muted" role="status">
+      <Spinner />
+      Загружаем список курсов…
+    </p>
+  );
+};
+
+/** A retry without data clears the error of the query: the menu keeps showing the last one until the courses arrive. */
+const useLastError = (error: Error | null): Error | null => {
+  const [lastError, setLastError] = useState(error);
+  if (error !== null && error !== lastError) {
+    setLastError(error);
+  }
+  return error ?? lastError;
 };
 
 /**
-The course is the title of the calculator: a tap on it opens the other courses. On a laptop they drop under the
-title, on a phone they rise as a sheet from the bottom, within reach of the thumb.
+The course is the title of the calculator: a tap on it opens the other courses.
 */
-export const CoursePicker = ({ courses, isSwitched, picked }: Props) => {
+export const CoursePicker = ({ courses, error, isLoading, isSwitched, onRetry, picked }: Props) => {
   // Without the study plan the courses are listed in one block.
   const { data: curriculum } = useQuery({ ...curriculumQuery, throwOnError: false });
-  const { buttonRef, close, dialogRef, hasList, isOpen, onClosed, open, pick, place } = useMenu();
+  const state = menuStateOf(courses, useLastError(error), isLoading);
+  const { buttonRef, dialogRef, isOpen, onClosed, open, pick } = useMenuDialog(
+    "title",
+    '[aria-current="page"], button',
+    // The study plan regroups the courses: the link with the focus may be mounted again.
+    `${state.kind}:${curriculum === undefined ? "flat" : "grouped"}`,
+  );
   const dialogId = useId();
   return (
     <>
@@ -87,33 +138,15 @@ export const CoursePicker = ({ courses, isSwitched, picked }: Props) => {
           </span>
         </button>
       </h1>
-      {/* The padding is on the inner box: a click on the dialog element itself is the backdrop. A scrollbar would push
-          the rows off the middle. */}
-      <dialog
-        aria-label="Курсы"
-        className="scrollbar-none overflow-y-auto overscroll-contain border border-rule bg-card p-0 text-ink shadow-[0_12px_32px_-16px_rgba(0,0,0,0.35)] max-sm:mx-0 max-sm:mt-auto max-sm:mb-0 max-sm:max-h-[78dvh] max-sm:w-full max-sm:max-w-none max-sm:rounded-t-xl max-sm:border-x-0 max-sm:border-b-0 sm:top-(--menu-top) sm:left-(--menu-left) sm:m-0 sm:max-h-[calc(100dvh-13rem)] sm:w-96 sm:rounded-xl"
-        data-sheet="menu"
-        id={dialogId}
-        onClick={(event) => {
-          if (event.target === event.currentTarget) {
-            close();
-          }
-        }}
-        onClose={onClosed}
-        ref={dialogRef}
-        style={place}
-      >
-        <div className="px-2 pt-0.5 pb-[max(0.125rem,env(safe-area-inset-bottom))] max-sm:pt-2">
-          {hasList && (
-            <CourseDirectory
-              blocks={pudBlocks(courses, curriculum)}
-              onPick={pick}
-              pickedId={picked.id}
-              place="menu"
-            />
-          )}
-        </div>
-      </dialog>
+      <MenuDialog dialogRef={dialogRef} id={dialogId} label="Курсы" onClosed={onClosed}>
+        <MenuBody
+          curriculum={curriculum}
+          onPick={pick}
+          onRetry={onRetry}
+          pickedId={picked.id}
+          state={state}
+        />
+      </MenuDialog>
     </>
   );
 };

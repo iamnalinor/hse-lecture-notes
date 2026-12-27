@@ -7,11 +7,13 @@ import pytest
 from notes_build import prep_event
 from notes_build.common import PREP_IDS
 from notes_build.site_data import prep_entries
+from notes_lint import prep
+from notes_lint.common import Report
 from search_index.site import prep_search_entry
-from tests.support import HAS_TEX, ROOT, build, lint, make_colloq
+from tests.support import HAS_TEX, HAS_TIKZ, ROOT, build, lint, make_colloq
 
 
-@pytest.mark.skipif(not HAS_TEX, reason="нужен TeX")
+@pytest.mark.skipif(not HAS_TEX, reason="needs TeX")
 def test_cheatsheet_page_count(demo: Path):
     sheet = demo / "prep" / "algebra" / "cheatsheet" / "kr1-cheatsheet-1side.tex"
     sheet.write_text(
@@ -23,7 +25,7 @@ def test_cheatsheet_page_count(demo: Path):
     assert "2 pages, but variant 1side must be exactly 1" in res.stderr
 
 
-@pytest.mark.skipif(not HAS_TEX, reason="нужен TeX")
+@pytest.mark.skipif(not HAS_TEX, reason="needs TeX")
 @pytest.mark.parametrize("layout", ["cards", "columns", "table"])
 def test_cheatsheet_layout_needs_two_pages(demo: Path, layout: str):
     cheatsheet = demo / "prep" / "algebra" / "cheatsheet"
@@ -95,7 +97,7 @@ def set_exam_time(demo: Path, when: str) -> None:
     syllabus.write_text(text.replace("{ date: 2026-11-07 }", when), encoding="utf-8")
 
 
-@pytest.mark.skipif(not HAS_TEX, reason="нужен TeX для TikZ → SVG")
+@pytest.mark.skipif(not HAS_TIKZ, reason="needs xelatex and dvisvgm for figures")
 @pytest.mark.parametrize(
     "when,days,label",
     [
@@ -293,6 +295,7 @@ def test_archived_page_keeps_its_old_scheme(demo: Path):
     assert "archived must be a boolean" in lint(demo).stdout
 
 
+@pytest.mark.skipif(not HAS_TIKZ, reason="needs xelatex and dvisvgm for figures in the full catalog")
 def test_colloq_builds(demo: Path):
     make_colloq(demo)
     res = lint(demo)
@@ -349,7 +352,7 @@ def test_prep_unknown_name(demo: Path, name: str):
     assert build(demo, "--no-pdf", "--no-html").returncode != 0
 
 
-@pytest.mark.skipif(not HAS_TEX, reason="нужен TeX")
+@pytest.mark.skipif(not HAS_TEX, reason="needs TeX")
 def test_archived_colloq_pdf(demo: Path):
     page = make_colloq(demo)
     page.write_text(
@@ -395,6 +398,7 @@ def test_quiz_number_required_for_quiz_only(demo: Path):
     assert res.returncode != 0 and "quiz_number" in res.stdout
 
 
+@pytest.mark.skipif(not HAS_TIKZ, reason="needs xelatex and dvisvgm for figures in the full catalog")
 def test_quiz_builds(demo: Path):
     make_quiz(demo)
     res = lint(demo)
@@ -462,10 +466,11 @@ def test_quiz_unknown_name(demo: Path, name: str):
 def test_prep_ids_match_site():
     ts = (ROOT / "web" / "src" / "domain" / "preps.ts").read_text(encoding="utf-8")
     m = re.search(r"export const PREP_IDS = \[([^\]]*)\]", ts)
-    assert m, "PREP_IDS не найден в preps.ts"
+    assert m, "no PREP_IDS in preps.ts"
     assert tuple(re.findall(r'"([^"]+)"', m.group(1))) == PREP_IDS
 
 
+@pytest.mark.skipif(not HAS_TIKZ, reason="needs xelatex and dvisvgm for figures in the full catalog")
 def test_exam_without_pdf_next_to_an_archived_test(demo: Path):
     pud = demo / "pud" / "algebra.yaml"
     idz = "- { name: ИДЗ, weight: 0.4, when: { deadline: 2026-12-25 } }"
@@ -492,3 +497,16 @@ def test_exam_without_pdf_next_to_an_archived_test(demo: Path):
     preps = json.loads((site / "courses.json").read_text(encoding="utf-8"))["preps"]["algebra"]
     flags = {prep["id"]: (prep.get("archived"), prep.get("pdf")) for prep in preps}
     assert flags == {"kr1": (True, None), "exam1": (None, False)}
+
+
+@pytest.mark.parametrize("day", ["31 февраля 2027", "31 февраля", "31.02.2027", "29 февраля"])
+def test_impossible_day_inside_a_syllabus_window(day: str):
+    report = Report()
+    prep._check_days_in_text(
+        report,
+        "kr",
+        {"date": "2027-02-27", "active_until": "2027-03-02"},
+        [{"t": "Para", "c": [{"t": "Str", "c": f"Контрольная {day}"}]}],
+    )
+    assert report.errors
+    assert prep._is_within("02-29", "2027-03-01", "2029-01-01")

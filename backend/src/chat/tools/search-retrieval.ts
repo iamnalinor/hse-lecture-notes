@@ -34,7 +34,16 @@ const FULL_TEXT_ONLY_KINDS = new Set(searchPolicy.fullTextOnlyKinds);
 const isSyllabusScope = ({ course, docKind }: BlockScope): boolean =>
   course === "programs" || docKind === "program";
 
-/** FTS5 search; a malformed query yields no rows. Retries with OR when AND matches nothing. */
+/**
+What SQLite says about a query FTS5 cannot parse. A missing column is never that: every token of the query is
+quoted, so such an error means a broken schema and is reported.
+*/
+const MALFORMED_QUERY = /fts5: syntax error near |malformed MATCH expression:/iu;
+
+/**
+FTS5 search; a malformed query yields no rows. Retries with OR when AND matches nothing. A storage failure is an error:
+"nothing found" would tell the student that the material does not exist.
+*/
 export async function searchFts(
   ctx: ToolExecutionContext,
   query: string,
@@ -52,9 +61,11 @@ export async function searchFts(
     if (rows.length === 0 && ftsQuery.includes(" AND ")) {
       rows.push(...(await search(buildFtsMatchQuery(query, "OR"))));
     }
-  } catch {
+  } catch (error) {
     ctx.signal?.throwIfAborted();
-    // Malformed FTS query fallback: continue cleanly
+    if (!(error instanceof Error && MALFORMED_QUERY.test(error.message))) {
+      throw error;
+    }
   }
   return rows;
 }

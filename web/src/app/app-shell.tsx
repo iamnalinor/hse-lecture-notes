@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { type ReactNode, Suspense, useLayoutEffect } from "react";
+import { type ReactNode, Suspense, useLayoutEffect, useState } from "react";
 import { Outlet, ScrollRestoration, useLocation } from "react-router";
 
 import { catalogQuery } from "#web/api/queries.ts";
@@ -17,6 +17,7 @@ import { PageSkeleton } from "#web/shared/ui/page-skeleton.tsx";
 import { useHasChanged } from "#web/shared/ui/use-has-changed.ts";
 
 import { ContestLoading } from "./contest-loading.tsx";
+import { GreekHint } from "./greek-hint.tsx";
 import { LazyChat } from "./lazy-chat.tsx";
 import { SCROLL_POSITIONS_KEY } from "./scroll-restoration.ts";
 
@@ -27,6 +28,20 @@ const Skeleton = ({ pathname }: { readonly pathname: string }) => {
     <ContestLoading pathname={pathname} />
   ) : (
     <PageSkeleton kind={skeletonKind(pathname, catalog?.preps)} />
+  );
+};
+
+/** A pending question and its browser verification survive loading and route errors. */
+export const SiteLayout = () => {
+  const [isError, setIsError] = useState(false);
+  const { key } = useLocation();
+  return (
+    <>
+      <Outlet context={setIsError} />
+      <CaptchaHost />
+      <LazyChat general={isError} />
+      <GreekHint key={key} />
+    </>
   );
 };
 
@@ -48,11 +63,6 @@ export const ShellFallback = () => {
         </main>
       )}
       {!isContests && <SiteFooter />}
-      <CaptchaHost />
-      {/* The header's chat button works meanwhile, so its panel must be here too. When the page mounts, this
-    panel unmounts: drafts, the open panel and its thread survive (module stores); sending a question the server has
-    not acknowledged yet stops, and it waits in the chat for a repeat (context/debt.md). */}
-      <LazyChat />
     </div>
   );
 };
@@ -142,8 +152,6 @@ export const AppShell = () => {
           <BackBar />
         </>
       )}
-      <CaptchaHost />
-      <LazyChat />
       <ScrollRestoration storageKey={SCROLL_POSITIONS_KEY} />
     </div>
   );

@@ -15,6 +15,8 @@ import yaml
 
 from schemas import check
 
+from .course_names import NAMES
+
 DIR = Path("pud")
 SCHEMA = "pud"
 THRESHOLD = 0.35
@@ -50,6 +52,8 @@ def _check_stage(stage: dict, where: str) -> list[str]:
     errors = [e for el in elements for e in [*_check_name(el, where), *_check_when(el, where)]]
     errors += _check_times(stage, where)
     names = [el["name"] for el in elements] + ([EXAM] if "optional_exam" in stage else [])
+    # The calculator keys its fields like this (`markKey` in `web/src/domain/pud-calculator.ts`).
+    names += [f"{el['name']}/{part['name']}" for el in elements for part in el.get("parts", [])]
     errors += [
         f"{where}: element {n!r} is listed twice" for n in sorted({n for n in names if names.count(n) > 1})
     ]
@@ -115,6 +119,9 @@ def validate(data: object, file_name: str) -> list[str]:
         return errors
     if f"{data['id']}.yaml" != file_name:
         errors.append(f"id {data['id']!r} does not match the file name {file_name}")
+    official = NAMES.get(data["id"])
+    if official and data["title"] != official["name"]:
+        errors.append(f"title {data['title']!r} is not {official['name']!r} of course-names.json")
     errors += _check_spans(data)
     for stage in data.get("grading", []):
         errors += _check_stage(stage, f"grading (modules {stage['modules'][0]}–{stage['modules'][1]})")

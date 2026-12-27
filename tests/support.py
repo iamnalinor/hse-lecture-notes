@@ -3,10 +3,18 @@ import subprocess
 import sys
 from pathlib import Path
 
-from notes_build.common import TINYTEX_BIN
+from notes_build.common import tex_env
 
 ROOT = Path(__file__).resolve().parents[1]
-HAS_TEX = shutil.which("xelatex") is not None or (TINYTEX_BIN / "xelatex").exists()
+
+
+def _has_tools(*names: str) -> bool:
+    path = tex_env()["PATH"]
+    return all(shutil.which(name, path=path) for name in names)
+
+
+HAS_TEX = _has_tools("latexmk", "xelatex")  # PDF
+HAS_TIKZ = _has_tools("xelatex", "dvisvgm")  # figures of the site
 
 
 def run(script: str, *args: str) -> subprocess.CompletedProcess[str]:
@@ -96,6 +104,15 @@ $(AB)C = A(BC)$.
 def make_colloq(demo: Path, name: str = "colloq1") -> Path:
     """A page of the current scheme with its bank, made from the archived kr1.md."""
     src = (demo / "prep" / "algebra" / "kr1.md").read_text(encoding="utf-8")
+    for part in (
+        ":kr1:",
+        "archived: true\n",
+        "# О контрольной\n",
+        "Подготовка к КР-1",
+        "work: КР-1 }",
+        "\n# Задачи\n",
+    ):
+        assert part in src, f"kr1.md of the demo has no {part!r} to replace"
     text = (
         src.replace(":kr1:", f":{name}:")
         .replace("archived: true\n", "pdf: false\n")

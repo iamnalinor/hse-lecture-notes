@@ -8,8 +8,10 @@ import { isNonEmpty } from "../text";
 export type AlertKey =
   | "lastFrontendDispatchErrorAt"
   | "lastFrontendFailureAt"
+  | "lastFrontendStuckAt"
   | "lastGradeSourceErrorAt"
   | "lastGuestExceededAt"
+  | "lastHomeworkSourceErrorAt"
   | "lastWeeklyExceededAt"
   | "lastWeeklyWarnAt";
 

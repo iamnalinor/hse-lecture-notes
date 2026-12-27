@@ -7,7 +7,11 @@ on:
     branches: [main]
     paths:
       - "backend/**"
+      - "content/program/course-names.json"
       - "content/pud/**"
+      - "content/prep/**/*-bank.yaml"
+      - "web/src/domain/chat/blockquote.ts"
+      - "web/src/domain/contest-solutions/**"
       - "web/src/domain/hash.ts"
       - "web/src/shared/chat/messages/**"
       - "web/tests/support/chat-markdown-links.json"
@@ -17,7 +21,11 @@ on:
       # Worker timeout detection is tested against the verification job's execution limit.
       - ".github/workflows/verify-frontend-deploy.yml"
       - "backend/**"
+      - "content/program/course-names.json"
       - "content/pud/**"
+      - "content/prep/**/*-bank.yaml"
+      - "web/src/domain/chat/blockquote.ts"
+      - "web/src/domain/contest-solutions/**"
       - "web/src/domain/hash.ts"
       - "web/src/shared/chat/messages/**"
       - "web/tests/support/chat-markdown-links.json"
@@ -76,6 +84,17 @@ jobs:
       - name: Install dependencies
         working-directory: backend
         run: bun install --frozen-lockfile
+      - name: Reject a superseded backend before migration
+        env:
+          # Everything the Worker bundles. The triggers list the same paths, so a change in any of them
+          # starts a newer run in place of the one rejected here.
+          BUNDLED: backend content/program/course-names.json web/src/domain/chat/blockquote.ts web/src/domain/contest-solutions web/src/domain/hash.ts web/src/shared/chat/messages
+        run: |
+          git fetch --no-tags --depth=1 origin refs/heads/main
+          for path in $BUNDLED; do
+            [[ "$(git rev-parse "HEAD:$path")" == "$(git rev-parse "FETCH_HEAD:$path")" ]] ||
+              { echo "::error::$path changed on main. Run Backend API on the current main."; exit 1; }
+          done
       - name: Initialize D1 schema and model routes
         working-directory: backend
         env:

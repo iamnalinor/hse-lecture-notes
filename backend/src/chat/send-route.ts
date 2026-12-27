@@ -14,6 +14,11 @@ import { validateNewSend } from "./send-validation";
 
 type Admitted = Extract<AdmitRunResult, { kind: "admitted" }>;
 type Duplicate = Extract<AdmitRunResult, { kind: "duplicate" }>;
+export type SendContext = {
+  readonly db: TrackedD1;
+  /** Keeps background work alive past the response (`waitUntil`). */
+  readonly defer: (work: Promise<void>) => void;
+};
 export type AcceptedMessage = {
   admit: Admitted;
   policy: ServicePolicy;
@@ -100,7 +105,7 @@ function admissionRefusalResponse(
 /** Reserves quota and records the question; validation failures and context overflow become responses. */
 async function admitSend(
   env: Env,
-  db: TrackedD1,
+  { db, defer }: SendContext,
   r: SendRequest,
 ): Promise<{ admit: AdmitRunResult } | { response: Response }> {
   try {
@@ -125,6 +130,7 @@ async function admitSend(
         docId: r.docId,
         questionText: r.questionText,
         quote: r.quote,
+        defer,
         // Only a question needs a model key, and only the key of its route's connection, so this
         // is checked here and not for every request of the Worker.
         validateConnection: (connection) => {
@@ -157,7 +163,11 @@ async function admitSend(
   }
 }
 
-export async function postMessage(env: Env, db: TrackedD1, request: Request): Promise<Response> {
+export async function postMessage(
+  env: Env,
+  { db, defer }: SendContext,
+  request: Request,
+): Promise<Response> {
   const parsed = await readSendRequest(env, db, request);
   if ("response" in parsed) {
     return parsed.response;
@@ -165,7 +175,7 @@ export async function postMessage(env: Env, db: TrackedD1, request: Request): Pr
   const r = parsed.value;
   const tier = r.identity.tier;
 
-  const admission = await admitSend(env, db, r);
+  const admission = await admitSend(env, { db, defer }, r);
   if ("response" in admission) {
     return admission.response;
   }

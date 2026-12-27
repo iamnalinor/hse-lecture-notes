@@ -791,3 +791,40 @@ describe("relay recovery", () => {
     },
   );
 });
+
+it("gets relay access without loading account hints for a signed-in browser", async () => {
+  vi.stubEnv("VITE_CHAT_API_URL", "https://api.test");
+  const user = { id: 1, name: "One" };
+  seedChatAuth({
+    browserToken: "browser",
+    sessionToken: "session",
+    user,
+    tier: "student",
+    maxQuestionChars: 4400,
+  });
+  const spy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+    Response.json({
+      browserToken: "browser",
+      allowanceToken: "shared",
+      allowanceExpiresAt: Date.now() + 1_800_000,
+    }),
+  );
+  const resolve = createHseRelayUrlResolver({
+    hooks: { getContainer: () => null, onInteractiveClose: vi.fn(), onInteractiveOpen: vi.fn() },
+  });
+  expect(await resolve()).toBe("wss://api.test/v1/ejudge/ws/");
+  expect(spy).toHaveBeenCalledExactlyOnceWith(
+    "https://api.test/v1/allowance",
+    expect.objectContaining({ method: "POST" }),
+  );
+  expect(spy.mock.calls[0]?.[1]?.body).toContain('"browserOnly":true');
+  expect(spy.mock.calls[0]?.[1]?.body).not.toContain("sessionToken");
+  expect(new Headers(spy.mock.calls[0]?.[1]?.headers).has("X-Session-Token")).toBe(false);
+  expect(readStoredAuth()).toMatchObject({
+    sessionToken: "session",
+    tier: "student",
+    user,
+    allowanceToken: "shared",
+  });
+  expect(readStoredAuth().maxQuestionChars).toBeUndefined();
+});

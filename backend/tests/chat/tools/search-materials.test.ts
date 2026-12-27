@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 
 import type { Env } from "../../../src/types";
 
-import { buildSystemPrompt } from "../../../src/chat/page-context";
+import { buildPageContext } from "../../../src/chat/page-context";
 import { isValidCourseQuote, normalizeQuoteText } from "../../../src/chat/quote-validation";
 import { AgentToolRunner } from "../../../src/chat/tools/runner";
 import { TrackedD1 } from "../../../src/db";
@@ -486,10 +486,10 @@ test("BM25 ranks title match above proof match, caches repeated tool calls, and 
   ]);
 
   const calls = db.telemetry.dbCalls;
-  const home = await buildSystemPrompt(db, "", "");
+  const home = await buildPageContext(db, "", "");
   expect(home.context).toContain("Курс и документ не выбраны");
   expect(db.telemetry.dbCalls).toBe(calls);
-  const course = await buildSystemPrompt(db, "discrete", "");
+  const course = await buildPageContext(db, "discrete", "");
   expect(course.context).toContain("на странице курса discrete");
   expect(course.outline).toContain("Простые числа и ОТА");
   expect(course.outline).not.toContain("МЫ ЗДЕСЬ");
@@ -516,20 +516,6 @@ test("BM25 ranks title match above proof match, caches repeated tool calls, and 
   expect(r2.fromCache).toBe(true);
   expect(db.telemetry.dbCalls).toBe(callsBefore);
 
-  const limited = new AgentToolRunner({
-    env,
-    db,
-    currentCourse: "discrete",
-    currentDocId: "",
-    currentDocOrder: 0,
-    maxToolOutputChars: 40,
-    maxTotalToolOutputChars: 45,
-  });
-  const first = await limited.execute("unknown", "{}");
-  const cached = await limited.execute("unknown", "{}");
-  const invalid = await limited.execute("unknown", "{");
-  expect(cached.fromCache).toBe(true);
-  expect(first.output.length + cached.output.length + invalid.output.length).toBe(45);
   expect(r1.step.links?.[0]).toBe("/discrete/07_oct16_primes#thm:lec07:fta");
 
   // Quote validation: LaTeX formula + cross-block prose passes; spoofed quote fails

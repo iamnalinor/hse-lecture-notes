@@ -1,10 +1,15 @@
+import http.server
+import io
 import json
 import os
 import re
 import subprocess
+import threading
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
+from PIL import Image
 
 from notes_build import photos, pud, pud_text
 from notes_build.common import CONTENT, ROOT, BuildPaths
@@ -53,6 +58,28 @@ def test_optional_exam_makes_the_elements_an_accumulated_grade():
     assert load_text(text)["grading"][0]["optional_exam"]["weight"] == 0.7
     errors = errors_of(text.replace("weight: 0.61", "weight: 0.71"))
     assert any("accumulated grade add up to 1.1, not 1" in e for e in errors), errors
+
+
+def test_web_marks_keep_their_limits_and_weights():
+    page = pud.load(CONTENT / "pud" / "nis-web.yaml")
+    stage = pud_text.site_page(page, {})["grading"][0]
+    assert [(work["weight"], work.get("input_max", 10)) for work in stage["elements"]] == [
+        (0.4, 10),
+        (0.5, 8),
+        (0.1, 10),
+    ]
+    exam = stage["optional_exam"]
+    assert (exam["weight"], exam["input_max"]) == (0.6, 8)
+    assert "Экзамен (по желанию; максимум 8)" in pud_text.markdown(page)
+
+
+def test_every_calculator_field_has_its_own_key():
+    text = MINIMAL.replace("name: ИДЗ-2", "name: ИДЗ-1")
+    assert any("'ИДЗ/ИДЗ-1' is listed twice" in e for e in errors_of(text))
+
+
+def test_a_weight_is_a_finite_number():
+    assert any("not a finite number" in e for e in errors_of(MINIMAL.replace("0.27", ".nan")))
 
 
 def test_a_name_off_the_standard_list_is_marked():
@@ -105,6 +132,7 @@ def test_weights_above_one_are_allowed():
         (("  - modules: [1, 2]", "  - modules: [1, 2]\n    rounding: up"), "rounding"),
         (("status: обязательный", "status: сам"), "status"),
         (("title: Алгебра", 'title: НИС "Алгебра"'), "without quotes"),
+        (("title: Алгебра", "title: Линейная алгебра"), "course-names.json"),
         (("when: { modules: [1, 1] }", "when: { modules: [2, 1] }"), "goes backwards"),
         (("credits: 8", "credits: 8\ncolor: red"), "'color' was unexpected"),
         (("id: algebra", "id: calculus"), "file name"),
@@ -150,7 +178,8 @@ def put(demo: Path, text: str = MINIMAL) -> None:
     (demo / pud.DIR / "algebra.yaml").write_text(text, encoding="utf-8")
 
 
-def test_build_writes_index_and_pages(demo: Path):
+def test_build_writes_index_and_pages(demo_without_figures: Path):
+    demo = demo_without_figures
     put(demo)
     res = build(demo, "--no-pdf")
     assert res.returncode == 0, res.stderr
@@ -171,7 +200,7 @@ def test_build_writes_index_and_pages(demo: Path):
     assert page["grading"][0]["rounding_mode"] == "arithmetic"
     assert page["grading"][0]["rounding_by_default"]
     text = (out / "algebra.md").read_text(encoding="utf-8")
-    assert text.startswith('---\ntitle: "Алгебра: план учебной дисциплины"\n')
+    assert text.startswith('---\ntitle: "Алгебра: программа учебной дисциплины"\n')
     hits = json.loads((out.parent / "search.json").read_text(encoding="utf-8"))
     hit = next(h for h in hits if h["course"] == "programs" and h["anchor"] == "grading")
     assert (hit["doc"], hit["course_name"]) == ("algebra", "Алгебра")
@@ -215,6 +244,22 @@ def test_marks_in_grade_points_have_weights_in_percent():
     assert "Оценка = 27 % · КР-1 + 12 % · ИДЗ + 61 % · Экзамен" in markdown
 
 
+def test_markdown_tells_that_the_sheet_rounds_the_sum_first():
+    """6.491 is a 7 by the sheet and a 6 by plain rounding."""
+    text = MINIMAL.replace("  - modules: [1, 2]\n", "  - modules: [1, 2]\n    sum_rounded_up: true\n")
+    assert "вверх до сотых" in pud_text.markdown(load_text(text))
+    assert "вверх до сотых" not in pud_text.markdown(load_text(MINIMAL))
+
+
+def test_works_rounded_on_their_own_are_marked_in_the_table():
+    text = MINIMAL.replace("weight: 0.27,", "weight: 0.27, rounded: true,")
+    assert "| КР-1 (округляется до целого) |" in pud_text.markdown(load_text(text))
+    stage = pud_text.site_page(load_text(text), {})["grading"][0]
+    assert stage["rounding"] == "Арифметическое"
+    assert stage["elements"][0]["rounded"] is True
+    assert "округляется до целого" not in pud_text.markdown(load_text(MINIMAL))
+
+
 def test_the_site_and_the_markdown_count_the_grade_alike():
     """The formula is built twice: in Python for the Markdown and the chat, in TypeScript for the page."""
     pages = pud.load_all(CONTENT)
@@ -228,7 +273,10 @@ def test_the_site_and_the_markdown_count_the_grade_alike():
         const stages = {json.dumps(stages, ensure_ascii=False)};
         console.log(JSON.stringify(stages.map((stage) => ({{
           formulas: [false, true].map((isTaken) => formulaText(gradeFormula(stage, isTaken))),
-          weights: gradeRows(stage, false).flatMap((row) => [row, ...row.parts].map((r) => formatWeight(r.weight))),
+          weights: [
+            ...gradeRows(stage, false).flatMap((row) => [row, ...row.parts].map((r) => formatWeight(r.weight))),
+            ...(stage.optional_exam ? [formatWeight(stage.optional_exam.weight)] : []),
+          ],
         }}))));
     """
     run = subprocess.run(["bun", "-e", script], cwd=ROOT, capture_output=True, text=True, check=True)
@@ -241,8 +289,9 @@ def test_the_site_and_the_markdown_count_the_grade_alike():
             formulas = [formula.replace(pud_text.NBSP, " ") for formula in site["formulas"]]
             assert all(f"ценка = {formula}" in sections["grading"] for formula in formulas), page["id"]
             weights += [weight.replace(pud_text.NBSP, " ") for weight in site["weights"]]
-        rows = [row for row in sections.get("grading", "").splitlines() if "(по желанию)" not in row]
-        assert re.findall(r"\| ([\d,]+ %) \|$", "\n".join(rows), re.MULTILINE) == weights, page["id"]
+        assert re.findall(r"\| ([\d,]+ %) \|$", sections.get("grading", ""), re.MULTILINE) == weights, page[
+            "id"
+        ]
 
 
 def test_the_site_reads_the_data_of_every_syllabus(tmp_path: Path):
@@ -317,6 +366,12 @@ def test_lecturers_come_first():
     assert names == ["Дашков", "Михайлец"]
 
 
+def _photo(fmt: str, color: str = "white") -> bytes:
+    data = io.BytesIO()
+    Image.new("RGB", (4, 4), color).save(data, format=fmt)
+    return data.getvalue()
+
+
 def test_photos_are_served_with_the_site(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     url = "https://www.hse.ru/org/persons/cimage"
     fetched = []
@@ -325,7 +380,7 @@ def test_photos_are_served_with_the_site(tmp_path: Path, monkeypatch: pytest.Mon
         fetched.append(address)
         if address.endswith("/3"):
             raise TimeoutError("hse.ru is down")
-        return b"\xff\xd8\xff photo" if address.endswith("/1") else b"<html>"
+        return _photo("JPEG") if address.endswith("/1") else b"<html>"
 
     monkeypatch.setattr(photos, "DIR", tmp_path / "cache")
     monkeypatch.setattr(photos, "fetch", fetch)
@@ -340,7 +395,7 @@ def test_photos_are_served_with_the_site(tmp_path: Path, monkeypatch: pytest.Mon
     out = paths.site / "pud"
     page = json.loads((out / "algebra.json").read_text(encoding="utf-8"))
     assert [t.get("photo") for t in page["teachers"]] == ["pud/photos/1.jpg", None, None]
-    assert (out / "photos" / "1.jpg").read_bytes() == b"\xff\xd8\xff photo"
+    assert (out / "photos" / "1.jpg").read_bytes() == _photo("JPEG")
 
     fetched.clear()
     export_pud(paths, pud.load_all(src))
@@ -351,7 +406,7 @@ def test_an_old_photo_is_fetched_again_and_kept_when_that_fails(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
     url = "https://www.hse.ru/org/persons/cimage/1"
-    answers = [b"\xff\xd8\xff old", TimeoutError("hse.ru is down"), b"\x89PNG new"]
+    answers = [_photo("JPEG"), TimeoutError("hse.ru is down"), _photo("PNG")]
 
     def fetch(address: str) -> bytes:
         answer = answers.pop(0)
@@ -368,3 +423,90 @@ def test_an_old_photo_is_fetched_again_and_kept_when_that_fails(
     assert photos.export([url], out) == {url: "1.png"}
     assert photos.export([url], out) == {url: "1.png"}
     assert [path.name for path in (tmp_path / "cache").iterdir()] == ["1.png"]
+
+
+@pytest.fixture
+def photo_server() -> Iterator[tuple[str, dict[str, tuple[bytes, int | None]]]]:
+    """An address and what it answers with: the body by path and the length it announces."""
+    answers: dict[str, tuple[bytes, int | None]] = {}
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            body, length = answers[self.path]
+            self.send_response(200)
+            if length is not None:
+                self.send_header("Content-Length", str(length))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, format: str, *args: object) -> None:
+            pass
+
+    with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+        thread = threading.Thread(target=server.serve_forever)
+        thread.start()
+        yield f"http://127.0.0.1:{server.server_address[1]}", answers
+        server.shutdown()
+        thread.join()
+
+
+def test_a_broken_photo_does_not_replace_the_cached_one(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    photo_server: tuple[str, dict[str, tuple[bytes, int | None]]],
+):
+    host, answers = photo_server
+    monkeypatch.setattr(photos, "DIR", tmp_path / "cache")
+    old, new = _photo("JPEG"), _photo("JPEG", "black")
+    monkeypatch.setattr(photos, "MAX_BYTES", max(len(old), len(new)))
+    cached = tmp_path / "cache" / "1.jpg"
+    for body, length, kept in [
+        (old, len(old), old),
+        (new[:12], len(new), old),
+        (new + b"x" * 200, len(new) + 200, old),
+        (b"\xff\xd8\xff", None, old),
+        (b"\x89PNG", None, old),
+        (new, None, new),
+    ]:
+        answers["/1"] = (body, length)
+        photos.export([f"{host}/1"], tmp_path / "out")
+        assert cached.read_bytes() == kept
+        os.utime(cached, (0, 0))
+
+
+def test_an_interrupted_write_keeps_the_cached_photo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(photos, "DIR", tmp_path)
+    monkeypatch.setattr(photos, "fetch", lambda _url: _photo("PNG"))
+    (tmp_path / "1.jpg").write_bytes(_photo("JPEG"))
+    os.utime(tmp_path / "1.jpg", (0, 0))
+
+    def fail(path: Path, data: bytes) -> int:
+        with path.open("wb") as f:
+            f.write(data[:3])
+        raise OSError("no space left")
+
+    monkeypatch.setattr(Path, "write_bytes", fail)
+    with pytest.raises(OSError, match="no space left"):
+        photos.export(["https://www.hse.ru/org/persons/cimage/1"], tmp_path / "out")
+    assert [(p.name, p.read_bytes()) for p in tmp_path.glob("*.*")] == [("1.jpg", _photo("JPEG"))]
+
+
+def test_a_full_build_drops_removed_pages(demo_without_figures: Path):
+    """A second build into the same directory must not leave data that the sources no longer have."""
+    demo = demo_without_figures
+    put(demo, MINIMAL)
+    extra = demo / "extra" / "algebra" / "02_sep09_extra.md"
+    extra.parent.mkdir(parents=True)
+    note = (demo / "notes" / "algebra" / "02_sep09_gauss.md").read_text(encoding="utf-8")
+    extra.write_text(note.replace("title:", "course_name: Алгебра\ntitle:", 1), encoding="utf-8")
+    site = demo / "build" / "site-data"
+    assert build(demo, "--no-pdf").returncode == 0
+    page = site / "extra" / "algebra" / "02_sep09_extra"
+    assert page.is_dir() and (site / "pud" / "algebra.json").is_file()
+    extra.unlink()
+    (demo / pud.DIR / "algebra.yaml").unlink()
+    assert build(demo, "--no-pdf", "--only", "notes/algebra/02_sep09_gauss.md").returncode == 0
+    assert page.is_dir() and (site / "pud" / "algebra.json").is_file()
+    res = build(demo, "--no-pdf")
+    assert res.returncode == 0, res.stderr
+    assert not page.exists() and not (site / "pud").exists()

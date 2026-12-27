@@ -33,6 +33,27 @@ for (const bucket of ["high", "low"] as const) {
   }
 }
 
+/**
+The smallest values the service works with; `pipeline/schemas/policy.schema.json` repeats them for the default
+file. A limit that only turns something off (`maxQuoteChars`, `rateLimitPerMinute`) has no floor.
+*/
+export const MINIMUMS: Readonly<Record<string, number>> = {
+  maxQuestionChars: 1,
+  // Leave room for the signed browser, allowance and session tokens on a short question.
+  maxBodyBytes: 2048,
+  // A turn without history spends about 500 characters on its page context and the question.
+  maxHistoryChars: 2000,
+  maxResponseChars: 1,
+  // A fresh chat spends its first round setting the topic.
+  maxToolRounds: 2,
+  // Less than a second, and a run ends before the model answers its first round.
+  maxRunDurationMs: 1000,
+  staleRunTimeoutMs: 1000,
+  // `exp` counts whole seconds: a shorter life is over at the moment it is issued.
+  sessionTtlMs: 1000,
+  threadsPageSize: 1,
+};
+
 type Validation = { path: string; isPatch: boolean };
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -83,7 +104,7 @@ function validateObject(
   for (const [key, item] of Object.entries(value)) {
     // JSON merge patch: null deletes the field, including one the schema no longer knows.
     // The merged policy is then validated in full, so a required field cannot go missing.
-    if (isPatch && item === null) {
+    if ((isPatch && item === null) || (path === "policy" && key === "allowanceTtlMs")) {
       continue;
     }
     const isOptional = Object.hasOwn(options, key);
@@ -118,21 +139,46 @@ function validatePriorityBuckets(value: unknown): void {
   }
 }
 
-/**
-Fields the Worker no longer reads but a stored policy may still hold. `set-policy` drops them from
-the merged policy, so a later patch validates (`maxHistoryMessages`: removed 30.11.2026, the
-history window is bounded by size alone).
-*/
-const RETIRED_FIELDS = new Set(["maxHistoryMessages"]);
-
-export function withoutRetiredFields<T extends object>(policy: T): T {
+// The Worker fixes allowance lifetime in code. Ignore old exports, but keep the stored
+// lifetime for rollback. The retired history count can be removed unconditionally.
+function withoutRetiredFields<T extends object>(policy: T): T {
   return Object.fromEntries(
-    Object.entries(policy).filter(([key]) => !RETIRED_FIELDS.has(key)),
+    Object.entries(policy).filter(
+      ([key]) => key !== "maxHistoryMessages" && key !== "allowanceTtlMs",
+    ),
   ) as T;
 }
 
+export function applyPolicyPatch(current: unknown, patch: Record<string, unknown>): ServicePolicy {
+  const merged = mergePatch(current, withoutRetiredFields(patch)) as ServicePolicy & {
+    maxHistoryMessages?: unknown;
+  };
+  delete merged.maxHistoryMessages;
+  validatePolicy(merged);
+  return merged;
+}
+
+/** JSON merge patch (RFC 7396): null deletes a field, an object is merged, anything else replaces the value. */
+export function mergePatch(target: unknown, patch: unknown): unknown {
+  if (!isObject(patch)) {
+    return patch;
+  }
+  const merged = new Map(Object.entries(isObject(target) ? target : {}));
+  for (const [key, value] of Object.entries(patch)) {
+    if (value === null) {
+      merged.delete(key);
+    } else {
+      merged.set(key, mergePatch(merged.get(key), value));
+    }
+  }
+  return Object.fromEntries(merged);
+}
+
 export function validatePolicyPatch(value: unknown): void {
-  validateObject(value, defaults, { path: "policy", isPatch: true });
+  validateObject(isObject(value) ? withoutRetiredFields(value) : value, defaults, {
+    path: "policy",
+    isPatch: true,
+  });
 }
 
 function validateRoute(route: BucketModel): void {
@@ -150,9 +196,10 @@ function validateRoute(route: BucketModel): void {
 
 export function validatePolicy(value: ServicePolicy): void {
   validateObject(value, defaults, { path: "policy", isPatch: false });
-  // A fresh chat spends its first round setting the topic.
-  if (value.maxToolRounds < 2) {
-    throw new Error("policy.maxToolRounds must be at least 2");
+  for (const [name, minimum] of Object.entries(MINIMUMS)) {
+    if (Number(value[name as keyof ServicePolicy]) < minimum) {
+      throw new Error(`policy.${name} must be at least ${minimum}`);
+    }
   }
   if (value.staleRunTimeoutMs <= value.maxRunDurationMs) {
     throw new Error("staleRunTimeoutMs must leave time to finalize after maxRunDurationMs");

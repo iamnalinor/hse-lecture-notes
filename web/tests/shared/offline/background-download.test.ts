@@ -218,9 +218,9 @@ describe("whenPageSettled", () => {
   it("starts in an idle period a few seconds after load", () => {
     const start = vi.fn();
     whenPageSettled(start);
-    vi.advanceTimersByTime(4000);
-    expect(idle.callback).toBeUndefined();
     vi.advanceTimersByTime(1000);
+    expect(idle.callback).toBeUndefined();
+    vi.advanceTimersByTime(9000);
     expect(start).not.toHaveBeenCalled();
     idle.callback?.();
     expect(start).toHaveBeenCalledOnce();

@@ -126,6 +126,11 @@ test("the group stands only in the first row of its students", () => {
 
 const read = (text: string) => () => readSheet(parseCsv(text), LAYOUTS.intro_se_group, "261");
 
+test("a sheet that names no group anywhere is an error", () => {
+  const rows = parseCsv("ФИО,ДЗ 1 (оценка),ДЗ 2 (оценка),Экзамен\nПримеров Афанасий,9,,");
+  expect(() => readSheet(rows, LAYOUTS.intro_se_group, null)).toThrow("no column with groups");
+});
+
 test("a missing column or an empty sheet is an error, not empty marks", () => {
   const headings = "ФИО,ДЗ 1 (тема),ДЗ 1 (оценка),ДЗ 2 (оценка),Экзамен";
   expect(read("Имя,Оценка\nа,1")).toThrow(SheetLayoutError);

@@ -18,7 +18,12 @@ export async function checkpointRound(
   db: TrackedD1,
   policy: ServicePolicy,
   params: CheckpointRoundParams,
-): Promise<{ updatedReservedMicros: number; canContinueToolRounds: boolean }> {
+): Promise<{
+  updatedReservedMicros: number;
+  canContinueToolRounds: boolean;
+  /** The run is still going, but the budget has no room for its next round. */
+  isOutOfBudget: boolean;
+}> {
   const roundBuffer = Math.ceil(reserveFor(policy, params.bucket) / 2);
   const target = params.cumulativeActualMicros + roundBuffer;
 
@@ -35,8 +40,11 @@ export async function checkpointRound(
     status: string;
   }>(stmts);
   const run = results.at(-1)?.results[0];
+  const isRunning = run?.status === "running";
+  const hasReserve = (run?.reserved_cost_micros ?? 0) >= target;
   return {
     updatedReservedMicros: run?.reserved_cost_micros ?? 0,
-    canContinueToolRounds: run?.status === "running" && run.reserved_cost_micros >= target,
+    canContinueToolRounds: isRunning && hasReserve,
+    isOutOfBudget: isRunning && !hasReserve,
   };
 }

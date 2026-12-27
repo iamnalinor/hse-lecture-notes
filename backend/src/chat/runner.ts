@@ -15,6 +15,9 @@ const encoder = new TextEncoder();
 /** Name of the object that runs the daily archive; every other object runs one chat message. */
 export const DAILY_ARCHIVER = "daily-archiver";
 
+/** Storage key of a stop that came before the run was handed to its object. */
+const STOP_REQUESTED = "stopRequested";
+
 export class ChatRunner extends DurableObject<Env> {
   private active: AbortController | null = null;
   private pendingRun: (() => Promise<void>) | null = null;
@@ -35,7 +38,6 @@ export class ChatRunner extends DurableObject<Env> {
         policy,
         tier,
         ...admit.question,
-        requestTitle: admit.requestTitle,
         generatedTitle: admit.generatedTitle,
         preparedContext: admit.preparedContext,
         contextLimited: admit.contextLimited,
@@ -127,7 +129,8 @@ export class ChatRunner extends DurableObject<Env> {
     const abort = new AbortController();
     this.active = abort;
     // A replay can expose the run ID while the original request is handing it off.
-    if (this.stopRequested) {
+    // The object may have been replaced since the stop, so its storage is asked too.
+    if (this.stopRequested || (await this.ctx.storage.get(STOP_REQUESTED)) === true) {
       abort.abort("user_stop");
     }
     let sink: null | ReadableByteStreamController = null;
@@ -161,6 +164,7 @@ export class ChatRunner extends DurableObject<Env> {
       } finally {
         this.active = null;
         sink?.close();
+        await this.ctx.storage.delete(STOP_REQUESTED);
       }
     };
     try {
@@ -174,8 +178,10 @@ export class ChatRunner extends DurableObject<Env> {
     return stream;
   }
 
-  stopMessage(): void {
+  /** Resolves once the stop would survive a restart of the object. */
+  async stopMessage(): Promise<void> {
     this.stopRequested = true;
     this.active?.abort("user_stop");
+    await this.ctx.storage.put(STOP_REQUESTED, true);
   }
 }
