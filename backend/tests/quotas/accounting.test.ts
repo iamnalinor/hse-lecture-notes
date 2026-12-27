@@ -695,3 +695,9 @@ test("a budget alert holds up neither the question nor its refusal", async () =>
     never.mockRestore();
   }
 });
+
+test("zero disables the minute limit at both evaluation and atomic admission", async () => {
+  const { policy, admit } = fixture();
+  policy.rateLimitPerMinute = 0;
+  expect((await admit("first")).kind).toBe("admitted");
+});

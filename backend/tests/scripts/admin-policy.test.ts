@@ -127,3 +127,30 @@ test("the automatic search is switched by an optional boolean in the policy", ()
     validatePolicyPatch({ autoSearch: "yes" });
   }).toThrow();
 });
+
+test.each(["maxBodyBytes", "maxHistoryChars", "allowanceTtlMs", "sessionTtlMs"])(
+  "%s must hold a usable request or lifetime",
+  (field) => {
+    expect(() => {
+      validatePolicy({ ...defaults, [field]: 1 });
+    }).toThrow(field);
+  },
+);
+
+test("init-db refuses invalid defaults before invoking Wrangler", () => {
+  const result = Bun.spawnSync(
+    [
+      process.execPath,
+      "-e",
+      `
+    import policy from "./policy.json";
+    policy.maxBodyBytes = 0;
+    process.argv = ["bun", "admin.ts", "init-db"];
+    await import("./scripts/admin.ts");
+  `,
+    ],
+    { env: { PATH: "" } },
+  );
+  expect(result.exitCode).toBe(1);
+  expect(result.stderr.toString()).toContain("policy.maxBodyBytes");
+});

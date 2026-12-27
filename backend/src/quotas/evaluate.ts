@@ -278,7 +278,7 @@ export async function evaluateQuotasAndBudgets(
   options: EvaluationOptions = {},
 ): Promise<QuotaEvaluation> {
   const shouldCheckConcurrency = options.checkConcurrency ?? true;
-  const shouldCheckRateLimit = options.checkRateLimit ?? true;
+  const shouldCheckRateLimit = policy.rateLimitPerMinute > 0 && (options.checkRateLimit ?? true);
   const isGuest = isGuestAxes(identity);
 
   if (isGuest && policy.requireLoginWithoutFingerprint && !isNonEmpty(identity.fingerprint)) {

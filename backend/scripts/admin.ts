@@ -71,6 +71,7 @@ function readPolicy(isRemote: boolean): null | string {
 }
 
 function initializeDatabase(isRemote: boolean): void {
+  validatePolicy(initialPolicy);
   wranglerD1(["migrations", "apply", DB_NAME], isRemote, "inherit");
   writeD1(
     `INSERT INTO service_config (key, value_json, updated_at)

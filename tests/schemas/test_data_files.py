@@ -80,3 +80,11 @@ def test_policy_minimums_agree_with_the_admin_tool():
     schema = json.loads((check.DIR / "policy.schema.json").read_text(encoding="utf-8"))["properties"]
     for name, minimum in typescript.items():
         assert schema[name].get("minimum") == int(minimum), name
+
+
+def test_zero_disables_only_the_minute_limit():
+    data = json.loads(KINDS["policy"][0].read_text(encoding="utf-8"))
+    data["rateLimitPerMinute"] = 0
+    assert check.validate("policy", data) == []
+    data["rateLimitPerMinute"] = -1
+    assert check.validate("policy", data)

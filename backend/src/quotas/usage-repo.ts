@@ -517,15 +517,15 @@ export function identityQuotaGuard(
     const bucketFilter = hasSeparateBuckets ? "AND quota_bucket = ?" : "";
     clauses.push(
       `NOT EXISTS (SELECT 1 FROM usage_runs WHERE ${column} = ? AND status = 'running' AND expires_at >= ?)`,
-      `(SELECT COUNT(*) FROM usage_runs WHERE ${identity} AND created_at > ?) < ?`,
+      ...(rateLimitPerMinute > 0
+        ? [`(SELECT COUNT(*) FROM usage_runs WHERE ${identity} AND created_at > ?) < ?`]
+        : []),
       `(SELECT COUNT(*) FROM usage_runs WHERE ${identity} ${bucketFilter} AND created_at > ? AND status != 'error') < ?`,
     );
     bindings.push(
       value,
       nowMs,
-      value,
-      nowMs - 60_000,
-      rateLimitPerMinute,
+      ...(rateLimitPerMinute > 0 ? [value, nowMs - 60_000, rateLimitPerMinute] : []),
       value,
       ...(hasSeparateBuckets ? [bucket] : []),
       nowMs - DAY_MS,
