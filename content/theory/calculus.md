@@ -224,7 +224,7 @@ $$\forall a\ \exists \varepsilon > 0\ \forall N\ \exists n > N\colon |a_n - a| \
 ::: {.proposition ref="prop:lec03:finitely-many" status="доказательство — на семинаре"}
 $a_n \to a \Leftrightarrow$ для любого $\varepsilon > 0$ вне $U_\varepsilon(a)$ лишь конечное число членов (номеров).
 
-*Идея:* номера вне окрестности не больше $N(\varepsilon)$; обратно, $N$ — наибольший из них.
+*Идея:* номера вне окрестности не больше $N(\varepsilon)$; обратно, $N$ — наибольший из них (если таких номеров нет, как у постоянной последовательности, годится $N = 1$).
 :::
 
 ::: {.proposition ref="prop:lec03:finite-change" status="доказательство — на семинаре"}
@@ -464,7 +464,7 @@ $\left(1 + \frac kn\right)^n \to e^k$, $\left(1 - \frac kn\right)^n \to e^{-k}$,
 ::: {.proposition ref="prop:lec05:root"}
 Если $y_n \ge 0$, $y_n \to y$, то $\sqrt[k]{y_n} \to \sqrt[k]{y}$.
 
-*Идея:* $\left|\sqrt[k]{y_n} - \sqrt[k]{y}\right| \le \frac{|y_n - y|}{(\sqrt[k]{y})^{k-1}}$ при $y > 0$.
+*Идея:* $\left|\sqrt[k]{y_n} - \sqrt[k]{y}\right| \le \frac{|y_n - y|}{(\sqrt[k]{y})^{k-1}}$ при $y > 0$; при $y = 0$ — $\sqrt[k]{y_n} < \varepsilon$, как только $y_n < \varepsilon^k$.
 :::
 
 # 6. Критерий Коши и частичные пределы
@@ -616,7 +616,7 @@ $$\forall \varepsilon > 0\ \exists \delta = \delta(\varepsilon) > 0\ \forall x \
 :::
 
 ::: {.corollary ref="cor:lec07:two-sequences"}
-Если на двух последовательностях Гейне значения $f$ стремятся к разным числам или на одной расходятся, то предела в точке $x_0$ нет.
+Если на двух последовательностях Гейне значения $f$ стремятся к разным числам или на одной расходятся, то конечного предела в точке $x_0$ нет (бесконечный может быть: у $\frac{1}{x^2}$ в нуле $f(x_n) \to +\infty$).
 :::
 
 # 8. Замечательные пределы
@@ -651,7 +651,7 @@ $\lim\limits_{x \to 0} \dfrac{\sin x}{x} = 1$ (угол в радианах).
 2. $\frac{\operatorname{tg} x}{x} \to 1$;
 3. $\frac{1 - \cos x}{x^2} \to \frac12$.
 
-*Идея:* замена $y = kx$ (условие 2 теоремы о сложной функции), $1 - \cos x = 2\sin^2\frac x2$.
+*Идея:* при $k = 0$ функция равна нулю, при $k \ne 0$ — замена $y = kx$ (условие 2 теоремы о сложной функции); $1 - \cos x = 2\sin^2\frac x2$.
 :::
 
 ::: {.definition ref="def:lec08:local"}
@@ -724,7 +724,7 @@ $\lim\limits_{x \to \infty} \left(1 + \dfrac1x\right)^x = e$.
 ::: {.corollary ref="cor:lec08:e-alpha"}
 $\left(1 + \frac\alpha x\right)^x \to e^\alpha$ при $x \to \infty$ для любого $\alpha \in \R$.
 
-*Идея:* $\left(\left(1 + \frac{1}{x/\alpha}\right)^{x/\alpha}\right)^\alpha$, замена $t = \frac x\alpha$.
+*Идея:* при $\alpha = 0$ выражение равно $1$; при $\alpha \ne 0$ — $\left(\left(1 + \frac{1}{x/\alpha}\right)^{x/\alpha}\right)^\alpha$, замена $t = \frac x\alpha$.
 :::
 
 ::: {.corollary ref="cor:lec08:e-zero"}
@@ -748,7 +748,7 @@ $\frac{e^x - 1}{x} \to 1$ при $x \to 0$.
 ::: {.corollary ref="cor:lec08:power"}
 $\frac{(1 + x)^\alpha - 1}{x} \to \alpha$ при $x \to 0$, $\alpha \in \R$.
 
-*Идея:* $(1 + x)^\alpha = e^{\alpha \ln(1 + x)}$; разделить и умножить на $\alpha \ln(1 + x)$ и применить следствия 3 и 4.
+*Идея:* при $\alpha = 0$ числитель равен нулю; при $\alpha \ne 0$ — $(1 + x)^\alpha = e^{\alpha \ln(1 + x)}$, разделить и умножить на $\alpha \ln(1 + x)$ и применить следствия 3 и 4.
 :::
 
 ::: {.proposition ref="prop:lec08:roots" status="на лекции не доказывалось"}
@@ -758,7 +758,7 @@ $\frac{(1 + x)^\alpha - 1}{x} \to \alpha$ при $x \to 0$, $\alpha \in \R$.
 *Идея:*
 
 1. $|\sqrt x - \sqrt{x_0}| \le \frac{|x - x_0|}{\sqrt{x_0}}$.
-2. Для кубического корня $a^2 + ab + b^2 \ge \frac34 b^2$.
+2. Для кубического корня при $x_0 \ne 0$ — $a^2 + ab + b^2 \ge \frac34 b^2$; при $x_0 = 0$ — $|\sqrt[3]{x}| < \varepsilon$ при $|x| < \varepsilon^3$.
 :::
 
 # 9. О-символика и непрерывность
@@ -1184,7 +1184,7 @@ $f$ непрерывна на $[a;\ b]$, дифференцируема на $(a
 :::
 
 ::: {.corollary ref="cor:lec13:roots"}
-Между корнями функции лежит корень производной; если $f'$ имеет не больше $k$ корней на интервале, то $f$ — не больше $k + 1$.
+Пусть $f$ дифференцируема на интервале. Тогда между корнями $f$ лежит корень $f'$; если $f'$ имеет на этом интервале не больше $k$ корней, то $f$ — не больше $k + 1$.
 :::
 
 ::: {.corollary ref="cor:lec13:constant"}
@@ -1224,13 +1224,13 @@ $f$ непрерывна в $x_0$, дифференцируема в проко�
 :::
 
 ::: {.theorem ref="thm:lec13:cauchy"}
-$f$, $g$ непрерывны на $[a;\ b]$, дифференцируемы на $(a;\ b)$, $g' \ne 0$ $\Rightarrow$ $\frac{f(b) - f(a)}{g(b) - g(a)} = \frac{f'(c)}{g'(c)}$.
+$f$, $g$ непрерывны на $[a;\ b]$, дифференцируемы на $(a;\ b)$, $g' \ne 0$ на $(a;\ b)$ $\Rightarrow$ $g(b) \ne g(a)$ и $\frac{f(b) - f(a)}{g(b) - g(a)} = \frac{f'(c)}{g'(c)}$ для некоторого $c \in (a;\ b)$.
 
-*Идея:* Ролль для $f - Kg$; точка $c$ общая (Лагранж для $f$ и $g$ по отдельности дает разные точки).
+*Идея:* Ролль для $f - Kg$; точка $c$ общая (Лагранж для $f$ и $g$ по отдельности может дать разные точки).
 :::
 
 ::: {.proposition ref="prop:lec13:parametric"}
-$x = \varphi(t)$, $y = \psi(t)$, $\varphi$ непрерывна, строго монотонна, $\varphi'(t_0) \ne 0$ $\Rightarrow$ $y'_x = \frac{\psi'(t_0)}{\varphi'(t_0)}$.
+$x = \varphi(t)$, $y = \psi(t)$ на промежутке $T$, $\varphi$ непрерывна и строго монотонна на $T$, $t_0$ — внутренняя точка $T$, $\varphi$ и $\psi$ дифференцируемы в $t_0$, $\varphi'(t_0) \ne 0$ $\Rightarrow$ $y'_x = \frac{\psi'(t_0)}{\varphi'(t_0)}$.
 
 *Идея:* производная обратной + сложной функции.
 :::
@@ -1293,7 +1293,7 @@ $$[x_1, x] \le [x_1, x_2] \le [x, x_2].$$
 
 - $e^x \ge 1 + x$;
 - $\ln x \le x - 1$;
-- $(1 + x)^\alpha \ge 1 + \alpha x$ при $\alpha \ge 1$.
+- $(1 + x)^\alpha \ge 1 + \alpha x$ при $x > -1$, $\alpha \ge 1$.
 :::
 
 # 14. Точки перегиба, правило Лопиталя
@@ -1768,13 +1768,13 @@ $$\int_a^b f\,dx = \int_a^c f\,dx + \int_c^b f\,dx.$$
 :::
 
 ::: {.proposition ref="prop:lec21:strict"}
-Если $f$ непрерывна и неотрицательна на $[a;\ b]$ и $f(x_0) > 0$ хотя бы в одной точке, то $\int_a^b f\,dx > 0$.
+Пусть $a < b$. Если $f$ непрерывна и неотрицательна на $[a;\ b]$ и $f(x_0) > 0$ хотя бы в одной точке, то $\int_a^b f\,dx > 0$.
 
 *Идея:* по непрерывности $f > \frac{f(x_0)}{2}$ на отрезке положительной длины около $x_0$.
 :::
 
 ::: {.theorem ref="thm:lec21:mean-value"}
-Если $f$ непрерывна на $[a;\ b]$, то $\int_a^b f\,dx = f(c)(b - a)$ для некоторого $c \in [a;\ b]$. Число $\frac{1}{b - a}\int_a^b f\,dx$ — среднее значение $f$ на $[a;\ b]$.
+Если $a < b$ и $f$ непрерывна на $[a;\ b]$, то $\int_a^b f\,dx = f(c)(b - a)$ для некоторого $c \in [a;\ b]$. Число $\frac{1}{b - a}\int_a^b f\,dx$ — среднее значение $f$ на $[a;\ b]$.
 
 *Идея:* среднее значение лежит между наименьшим и наибольшим значениями $f$, дальше теорема о промежуточном значении.
 :::

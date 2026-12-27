@@ -69,7 +69,9 @@ questions:
   - id: claim-pascal
     kind: claim
     topic: binomial
-    text: Докажите, что $C_n^k = C_n^{n-k}$ и $C_n^k = C_{n-1}^k + C_{n-1}^{k-1}$ (правило Паскаля).
+    text: >-
+      Докажи, что $C_n^k = C_n^{n-k}$ при $0 \le k \le n$ и $C_n^k = C_{n-1}^k + C_{n-1}^{k-1}$ при
+      $1 \le k \le n - 1$ (правило Паскаля).
     refs: [prop:lec02:pascal, rem:colloq1:proof-pascal]
   - id: proof-uniqueness
     kind: proof
@@ -212,7 +214,7 @@ questions:
   - id: claim-binomial-sum
     kind: claim
     topic: binomial
-    text: Докажите, что $\sum\limits_{k=0}^{n} C_n^k = 2^n$ и $\sum\limits_{k=0}^{n} (-1)^k C_n^k = 0$.
+    text: Докажи, что $\sum\limits_{k=0}^{n} C_n^k = 2^n$ и $\sum\limits_{k=0}^{n} (-1)^k C_n^k = 0$ при $n \in \N$.
     refs: [cor:lec02:sum]
   - id: claim-bounded-abs
     kind: claim
@@ -622,7 +624,7 @@ questions:
     kind: definition
     topic: binomial
     text: Перестановки и размещения; формулы для $P_n$ и $A_n^k$.
-    refs: [def:lec02:permutation, def:lec02:arrangement, prop:lec02:arrangements]
+    refs: [def:lec02:permutation, prop:lec02:permutations, def:lec02:arrangement, prop:lec02:arrangements]
   - id: def-combination
     kind: definition
     topic: binomial
@@ -637,7 +639,7 @@ questions:
     kind: definition
     topic: limit
     text: Что такое последовательность? Чем она отличается от множества своих значений?
-    refs: [def:lec02:sequence]
+    refs: [def:lec02:sequence, rem:lec02:not-a-set]
   - id: def-bounded
     kind: definition
     topic: classes
@@ -905,9 +907,13 @@ questions:
   - id: prob-sup-sets
     kind: problem
     topic: sup
-    text: >-
-      Найдите $\sup$ и $\inf$ множеств и выясните, достигаются ли они: $\left\{\frac{3 + (-1)^n}{n} \mid n \in
-      \N\right\}$ и $\left\{\frac{n}{2n + m} \mid m, n \in \N\right\}$. В ответе это пункты (а) и (б) задачи.
+    text: |-
+      Найди $\sup$ и $\inf$ множеств и выясни, достигаются ли они:
+
+      - (а) $\left\{\frac{3 + (-1)^n}{n} \mid n \in \N\right\}$;
+      - (б) $\left\{\frac{n}{2n + m} \mid m, n \in \N\right\}$;
+      - (в) $\left\{\frac{2m + 1}{3n + 2} \mid m, n \in \N,\ m \le n\right\}$;
+      - (г) $\left\{\frac{m + 2}{2n + 1} \mid m, n \in \N,\ m \le n\right\}$.
     refs: [prob:lec05:sup-sets]
   - id: extra-recurrent-sqrt
     kind: extra
