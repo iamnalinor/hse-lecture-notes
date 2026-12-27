@@ -1,17 +1,4 @@
-const months = [
-  "января",
-  "февраля",
-  "марта",
-  "апреля",
-  "мая",
-  "июня",
-  "июля",
-  "августа",
-  "сентября",
-  "октября",
-  "ноября",
-  "декабря",
-];
+import { MONTHS } from "#web/domain/dates.ts";
 
 const moscowOffsetMs = 3 * 60 * 60 * 1000;
 
@@ -25,7 +12,7 @@ export function parseMoscowDeadline(label: string): null | number {
   if (hour > 23) {
     return null;
   }
-  const monthNumber = months.indexOf(month.toLowerCase()) + 1;
+  const monthNumber = MONTHS.indexOf(month.toLowerCase()) + 1;
   if (monthNumber === 0) {
     return null;
   }

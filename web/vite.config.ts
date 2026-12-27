@@ -122,6 +122,7 @@ const runnerParts = (): Plugin => ({
   name: "contests-runner-parts",
 });
 
+// Not in deploy.env: only the production HTML written here reads it, the app and its checks never do.
 const GA_ID = "G-0FYSMRT6KK";
 
 // SSR and hydration need the same timetable day, even when the two builds cross midnight.

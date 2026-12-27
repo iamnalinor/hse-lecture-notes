@@ -1,4 +1,5 @@
 import {
+  ACADEMIC_YEAR,
   type CourseInfo,
   COURSES,
   type CourseSymbol,
@@ -28,7 +29,7 @@ const courseCard = (course: CourseInfo): Card => ({
 });
 
 const siteCard: Card = {
-  brandNote: "1 курс 2026/27",
+  brandNote: `1 курс ${ACADEMIC_YEAR}`,
   note: COURSES.map((course) => course.name).join(" · "),
   title: "Конспекты лекций",
 };

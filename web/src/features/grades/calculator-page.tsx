@@ -56,6 +56,7 @@ type Setting = {
 
 const Weight = ({ weight }: { readonly weight: number }) => (
   <span className="text-right text-footnote font-normal whitespace-nowrap text-muted tabular-nums">
+    <span className="sr-only">вес </span>
     {formatWeight(weight)}
   </span>
 );
@@ -89,6 +90,7 @@ const Work = ({
           className={`text-right text-subhead tabular-nums ${mark === undefined ? "text-faint" : "text-ink"}`}
           title="Вклад в итог"
         >
+          <span className="sr-only">вклад в итог </span>
           {formatTotal(pointsOf(field, mark ?? 0))}
         </span>
       </>

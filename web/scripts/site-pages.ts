@@ -1,4 +1,3 @@
-import type { CourseId, CourseInfo } from "../src/domain/courses.ts";
 import type { Catalog, LectureEntry, PrepEntry } from "../src/domain/schemas.ts";
 import type { LlmsSection, SitePage } from "../src/domain/seo.ts";
 
@@ -8,6 +7,7 @@ import {
   type CourseDocId,
   courseDocTitle,
 } from "../src/domain/course-docs.ts";
+import { ACADEMIC_YEAR, type CourseId, type CourseInfo } from "../src/domain/courses.ts";
 import { GRADES_SECTION } from "../src/domain/grades.ts";
 import { LEGAL_CRUMB, LEGAL_DESCRIPTION, LEGAL_SCOPE, LEGAL_TITLE } from "../src/domain/legal.ts";
 import { EXTRA_SCOPE, pdfFile } from "../src/domain/paths.ts";
@@ -161,7 +161,7 @@ export const coursePages = (
   const { id: course, name, short, summary } = courseInfo;
   const coursePage: SitePage = {
     crumbs: [],
-    description: `Конспекты лекций по курсу «${name}», ПИ ФКН ВШЭ 2026/27. ${summary}`,
+    description: `Конспекты лекций по курсу «${name}», ПИ ФКН ВШЭ ${ACADEMIC_YEAR}. ${summary}`,
     image: course,
     keywords: pageKeywords(name, short, "конспекты лекций", "ПИ ФКН ВШЭ"),
     name,

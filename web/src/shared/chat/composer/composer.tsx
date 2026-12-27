@@ -213,7 +213,7 @@ const ComposerBox = ({
         </div>
       )}
       <div className="ai-row">
-        <label className="ai-sr" htmlFor="ai-input">
+        <label className="sr-only" htmlFor="ai-input">
           Сообщение в чат
         </label>
         <textarea

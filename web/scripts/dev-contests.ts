@@ -60,11 +60,29 @@ const waitFor = async (what: string, isUp: () => boolean | Promise<boolean>): Pr
   throw new Error(`${what} did not come up in ${String(WAIT_SECONDS)} s`);
 };
 
-const readPids = (): number[] =>
-  existsSync(PIDS) ? (JSON.parse(readFileSync(PIDS, "utf8")) as number[]) : [];
+type Started = { readonly pid: number; readonly startTicks: string | undefined };
+
+/** Field 22 of `/proc/<pid>/stat`: a pid taken again by another process, after a reboot say, starts at another time. */
+const startTicks = (pid: number): string | undefined => {
+  const file = `/proc/${String(pid)}/stat`;
+  // The command name before it is in parentheses and may hold spaces.
+  return existsSync(file)
+    ? readFileSync(file, "utf8").split(") ").at(-1)?.split(" ", 20)[19]
+    : undefined;
+};
+
+const readStarted = (): Started[] =>
+  existsSync(PIDS) ? (JSON.parse(readFileSync(PIDS, "utf8")) as Started[]) : [];
+
+const remember = (pid: number): void => {
+  writeFileSync(PIDS, JSON.stringify([...readStarted(), { pid, startTicks: startTicks(pid) }]));
+};
 
 const stopProcesses = (): void => {
-  for (const pid of readPids()) {
+  for (const { pid, startTicks: recorded } of readStarted()) {
+    if (recorded !== startTicks(pid)) {
+      continue;
+    }
     try {
       process.kill(-pid, "SIGTERM");
     } catch {
@@ -172,7 +190,7 @@ const startRelay = async (): Promise<number> => {
     log: "relay",
     vars: {},
   });
-  writeFileSync(PIDS, JSON.stringify([...readPids(), pid]));
+  remember(pid);
   await waitFor("the relay", async () => {
     const health = await fetch(`${API}/v1/health`);
     return health.ok;
@@ -197,7 +215,7 @@ const startSite = async (): Promise<number> => {
       VITE_TURNSTILE_SITE_KEY: TURNSTILE_SITE_KEY,
     },
   });
-  writeFileSync(PIDS, JSON.stringify([...readPids(), pid]));
+  remember(pid);
   await waitFor("the site", async () => {
     const page = await fetch(`${SITE}/`);
     return page.ok;

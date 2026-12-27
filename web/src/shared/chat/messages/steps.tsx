@@ -2,27 +2,13 @@ import { type JSX, useState } from "react";
 
 import type { ChatStep } from "#web/domain/chat/model.ts";
 
+import { plural } from "#web/domain/text.ts";
 import { TexText } from "#web/shared/reader/tex-text.tsx";
 
 import { ChevronIcon, ReadStepIcon, SearchStepIcon } from "../icons.tsx";
 import { isMaterialLink } from "./markdown-parse.ts";
 import { ChatResponseStatus } from "./response-status.tsx";
 import { SourceLink } from "./source-link.tsx";
-
-const plural = (n: number, [one, few, many]: readonly [string, string, string]): string => {
-  const abs = Math.abs(n) % 100;
-  if (abs >= 11 && abs <= 19) {
-    return many;
-  }
-  const last = abs % 10;
-  if (last === 1) {
-    return one;
-  }
-  if (last >= 2 && last <= 4) {
-    return few;
-  }
-  return many;
-};
 
 const pluralSteps = (n: number): string => plural(n, ["шаг", "шага", "шагов"]);
 

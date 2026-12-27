@@ -84,8 +84,8 @@ describe("grade calculator page", () => {
     set("КР-1", "7.4");
     expect(result()).toBe(failed("Итог2,96"));
     expect(screen.getAllByTitle("Вклад в итог").map((cell) => cell.textContent)).toEqual([
-      "2,96",
-      "0,00",
+      "вклад в итог 2,96",
+      "вклад в итог 0,00",
     ]);
     set("ДЗ", "8");
     expect(result()).toBe("Итог7,76");

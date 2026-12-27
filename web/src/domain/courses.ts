@@ -1,3 +1,6 @@
+/** The year the notes are written in: page titles, descriptions, covers and the current sources. */
+export const ACADEMIC_YEAR = "2026/27";
+
 export type CourseId = "aiya" | "algebra" | "calculus" | "cpp" | "discrete";
 
 export const COURSE_SYMBOLS = {

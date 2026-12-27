@@ -3,6 +3,8 @@ import type { LegalCatalog, LegalDocEntry } from "./schemas.ts";
 import { MONTHS } from "./dates.ts";
 
 export const LEGAL_SCOPE = "legal";
+/** The clause of POPATKUS about rounding, linked from the programs. */
+export const ROUNDING_CLAUSE = { anchor: "p_14", slug: "popatkus" } as const;
 export const LEGAL_CRUMB = "Документы";
 export const LEGAL_TITLE = "Правовые документы";
 export const LEGAL_DESCRIPTION =

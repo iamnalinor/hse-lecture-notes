@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 
 import { Link } from "react-router";
 
+import { ACADEMIC_YEAR } from "#web/domain/courses.ts";
 import { paths } from "#web/domain/paths.ts";
 import { ChatToggleButton } from "#web/shared/chat/panel/toggle-button.tsx";
 import { HeaderSearch } from "#web/shared/search/header-search.tsx";
@@ -33,7 +34,7 @@ const SiteLink = ({ isCompact }: { readonly isCompact: boolean }) => (
         className="sr-only @min-[78rem]:not-sr-only @min-[78rem]:whitespace-nowrap"
         data-morph="site-name"
       >
-        Конспекты ПИ ФКН <span className="font-normal text-faint">2026/27</span>
+        Конспекты ПИ ФКН <span className="font-normal text-faint">{ACADEMIC_YEAR}</span>
       </span>
     )}
   </Link>

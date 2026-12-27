@@ -26,7 +26,7 @@ const Photo = ({ isLecturer, teacher }: Props) => {
       {teacher.photo !== undefined && !isBroken && (
         <img
           alt=""
-          className="absolute inset-0 size-full object-cover transition-transform duration-300 ease-out group-hover/teacher:scale-108"
+          className="absolute inset-0 size-full object-cover"
           loading="lazy"
           onError={() => {
             setIsBroken(true);
@@ -58,7 +58,7 @@ const Teacher = ({ isLecturer, teacher }: Props) => {
     <div className={ROW}>{content}</div>
   ) : (
     <a
-      className={`${ROW} group/teacher rounded-md text-ink transition-colors duration-300 ease-out hover:text-def`}
+      className={`${ROW} rounded-md text-ink transition-colors duration-300 ease-out hover:text-def`}
       href={teacher.url}
       rel="noreferrer"
       target="_blank"

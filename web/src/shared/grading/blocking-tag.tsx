@@ -10,8 +10,12 @@ const BLOCKING_HINT = "Ниже порога — неуд за семестр";
 export const BlockingLock = ({ threshold }: { readonly threshold: number }) => {
   const hint = `Блокирующий, порог ${thresholdText(threshold)}`;
   return (
-    <span className="self-center text-red" title={hint}>
+    <span
+      className="inline-flex items-center gap-1 self-center text-footnote text-red"
+      title={hint}
+    >
       <LockIcon isFilled size={15} />
+      <span aria-hidden="true">{thresholdText(threshold)}</span>
       <span className="sr-only">{hint}</span>
     </span>
   );

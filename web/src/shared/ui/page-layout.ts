@@ -10,7 +10,7 @@ export const DOC_GRID =
   "ai-grid mx-auto grid max-w-page gap-14 px-4 min-[1100px]:grid-cols-[17rem_minmax(0,1fr)] sm:px-8";
 
 export const DOC_ASIDE =
-  "ai-toc sticky top-6 hidden max-h-[calc(100vh-3rem)] self-start overflow-y-auto pt-14 min-[1100px]:block";
+  "ai-toc sticky top-6 hidden self-start overflow-y-auto pt-14 min-[1100px]:block";
 
 export const HOME_INTRO =
   "grid items-center gap-6 pt-8 pb-10 sm:pt-12 sm:pb-16 lg:@min-[1008px]/reader:grid-cols-[minmax(0,1fr)_minmax(0,520px)] lg:@min-[1008px]/reader:gap-16 lg:@min-[1008px]/reader:pt-19 lg:@min-[1008px]/reader:pb-0";

@@ -3,6 +3,7 @@ import { Link } from "react-router";
 
 import type { PudPage, PudStage } from "#web/domain/pud.ts";
 
+import { ROUNDING_CLAUSE } from "#web/domain/legal.ts";
 import { paths } from "#web/domain/paths.ts";
 import {
   formatWeight,
@@ -101,7 +102,7 @@ const Facts = ({ page, stage }: { readonly page: PudPage; readonly stage: PudSta
             {" ("}
             <Link
               className="whitespace-nowrap underline decoration-current/30 underline-offset-3"
-              to={paths.legalDoc("popatkus", "p_14")}
+              to={paths.legalDoc(ROUNDING_CLAUSE.slug, ROUNDING_CLAUSE.anchor)}
             >
               по ПОПАТКУС
             </Link>

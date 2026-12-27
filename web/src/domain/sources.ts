@@ -1,4 +1,4 @@
-import type { CourseId } from "./courses.ts";
+import { ACADEMIC_YEAR, type CourseId } from "./courses.ts";
 
 /**
 A material the notes of a course were written from, listed on the course page. The full list with
@@ -20,7 +20,7 @@ export const SOURCES: Readonly<Record<CourseId, readonly Source[]>> = {
     {
       author: "Е. В. Михайлец",
       note: "записи на YouTube",
-      title: "Лекции по алгебре, ПИ 2026/27",
+      title: `Лекции по алгебре, ПИ ${ACADEMIC_YEAR}`,
       url: "https://www.youtube.com/playlist?list=PLaRUkmFktq1E",
     },
     {
@@ -34,7 +34,7 @@ export const SOURCES: Readonly<Record<CourseId, readonly Source[]>> = {
       url: "https://wiki.cs.hse.ru/Алгебра_ПИ_2026-2027",
     },
     {
-      title: "Программа дисциплины 2026/27",
+      title: `Программа дисциплины ${ACADEMIC_YEAR}`,
       url: "https://www.hse.ru/ba/se/courses/1163594066.html",
     },
     {
@@ -54,21 +54,21 @@ export const SOURCES: Readonly<Record<CourseId, readonly Source[]>> = {
     {
       author: "И. С. Бельдиев",
       note: "записи на YouTube",
-      title: "Лекции по математическому анализу, ПИ 2026/27",
+      title: `Лекции по математическому анализу, ПИ ${ACADEMIC_YEAR}`,
       url: "https://www.youtube.com/playlist?list=PLJlA4dg2M_qc",
     },
     {
       note: "задачи практики, подготовка к КР1",
-      title: "Семинарские листки и демоверсия КР1 2026/27",
+      title: `Семинарские листки и демоверсия КР1 ${ACADEMIC_YEAR}`,
       url: "https://drive.google.com/drive/folders/1tbsAlQ9jFL4w7WTh7vY1r6hlBR52hn4y",
     },
     { title: "Wiki курса", url: "https://wiki.cs.hse.ru/Математический_анализ_26/27" },
     {
-      title: "График курса 2026/27",
+      title: `График курса ${ACADEMIC_YEAR}`,
       url: "https://docs.google.com/spreadsheets/d/1fM1nTgaJxgM4roeqF3VLv9_5qhn5tGHn-wrTtyqoxvQ/edit",
     },
     {
-      title: "Программа дисциплины 2026/27",
+      title: `Программа дисциплины ${ACADEMIC_YEAR}`,
       url: "https://dp.hse.ru/#/summary?implementationId=16281525898",
     },
     { note: "канал курса", title: "Программа коллоквиума 1" },
@@ -84,7 +84,7 @@ export const SOURCES: Readonly<Record<CourseId, readonly Source[]>> = {
     },
   ],
   discrete: [
-    { author: "Е. В. Дашков", title: "Лекции по дискретной математике, ПИ 2026/27" },
+    { author: "Е. В. Дашков", title: `Лекции по дискретной математике, ПИ ${ACADEMIC_YEAR}` },
     {
       author: "E. Dashkov",
       note: "конспект лекций курса: конспекты идут по его главам, часть примеров взята оттуда",
@@ -98,12 +98,12 @@ export const SOURCES: Readonly<Record<CourseId, readonly Source[]>> = {
     },
     {
       note: "задачи практики",
-      title: "Материалы лектора: ДЗ и семинарские листки 2026/27",
+      title: `Материалы лектора: ДЗ и семинарские листки ${ACADEMIC_YEAR}`,
       url: "https://drive.google.com/drive/folders/1vJQkWLMxA-3_T9pb3EelOCd_3wsUvcXC",
     },
     { title: "Wiki курса", url: "https://wiki.cs.hse.ru/Дискретная_математика_26/27" },
     {
-      title: "Программа дисциплины 2026/27",
+      title: `Программа дисциплины ${ACADEMIC_YEAR}`,
       url: "https://www.hse.ru/ba/se/courses/1163594128.html",
     },
     {
@@ -117,10 +117,10 @@ export const SOURCES: Readonly<Record<CourseId, readonly Source[]>> = {
     {
       author: "А. А. Белеванцев",
       note: "лекции и слайды",
-      title: "Лекции по алгоритмам и алгоритмическим языкам, ПИ 2026/27",
+      title: `Лекции по алгоритмам и алгоритмическим языкам, ПИ ${ACADEMIC_YEAR}`,
     },
     {
-      title: "Страница курса 2026/27",
+      title: `Страница курса ${ACADEMIC_YEAR}`,
       url: "https://www.hse.ru/ba/se/courses/1189303730.html",
     },
     {
@@ -137,7 +137,7 @@ export const SOURCES: Readonly<Record<CourseId, readonly Source[]>> = {
   ],
   cpp: [
     {
-      title: "Программа дисциплины 2026/27",
+      title: `Программа дисциплины ${ACADEMIC_YEAR}`,
       url: "https://www.hse.ru/ba/se/courses/1163594210.html",
     },
     {

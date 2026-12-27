@@ -5,6 +5,7 @@ import {
   type ChatBlock,
   type ChatPlateCopy,
   type ChatTier,
+  formatCountdown,
   formatDegradedCaption,
 } from "#web/domain/chat/model.ts";
 import { RotateCwIcon } from "#web/shared/ui/icons.tsx";
@@ -247,7 +248,7 @@ export const BottomCaption = ({ mode, nowMs, rateRemainSec }: CaptionProps): JSX
           <InfoIcon />
           <span>
             Слишком много вопросов подряд. Отправить можно через{" "}
-            <time>{`0:${String(rateRemainSec).padStart(2, "0")}`}</time>
+            <time dateTime={`PT${String(rateRemainSec)}S`}>{formatCountdown(rateRemainSec)}</time>
           </span>
         </p>
       );

@@ -3,7 +3,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { TurnstileHooks } from "#web/api/chat/widgets.ts";
 
 import { type ChatAccess, getChatEnvConfig } from "#web/api/chat/client.ts";
-import { invalidateAllowance, readStoredAuth } from "#web/api/chat/storage.ts";
+import {
+  invalidateAllowance,
+  KEY_AUTH,
+  readStoredAuth,
+  SESSION_EXPIRED_EVENT,
+} from "#web/api/chat/storage.ts";
 import {
   type ActiveChatStream,
   type ChatStreamCallbacks,
@@ -242,18 +247,18 @@ const checkSendAllowance = async (
     }
   };
   const onStorage = (event: StorageEvent) => {
-    if (event.key === "hse_chat_auth") {
+    if (event.key === KEY_AUTH) {
       checkExpiration();
     }
   };
-  globalThis.addEventListener("hse-chat-session-expired", onExpired, { signal: context.signal });
+  globalThis.addEventListener(SESSION_EXPIRED_EVENT, onExpired, { signal: context.signal });
   globalThis.addEventListener("storage", onStorage, { capture: true, signal: context.signal });
   try {
     return await fetchAllowanceOutcome(turnstileHooks, setters, context);
   } finally {
     // The new value may be visible before the browser delivers the cross-tab storage event.
     checkExpiration();
-    globalThis.removeEventListener("hse-chat-session-expired", onExpired);
+    globalThis.removeEventListener(SESSION_EXPIRED_EVENT, onExpired);
     globalThis.removeEventListener("storage", onStorage, true);
   }
 };
