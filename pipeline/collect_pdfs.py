@@ -26,6 +26,10 @@ def collect(src: Path, pdf: Path, dest: Path) -> None:
     dest.mkdir(parents=True, exist_ok=True)
     for flat, source in targets.items():
         shutil.copyfile(source, dest / flat)
+    # A note without a PDF any more, or one that is gone, would be served from the previous copy.
+    for stale in dest.iterdir():
+        if stale.is_file() and stale.name not in targets:
+            stale.unlink()
 
 
 if __name__ == "__main__":

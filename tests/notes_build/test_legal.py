@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 
+from notes_build.legal import legal_asset_problems
 from tests.support import build, lint
 
 MANIFEST = """\
@@ -42,6 +43,19 @@ def put_legal(demo: Path, manifest: str = MANIFEST) -> None:
         "external_appendices": [],
     }
     (legal / "lock.json").write_text(json.dumps({"documents": {"rules": record}}), encoding="utf-8")
+
+
+def test_an_image_is_checked_by_whatever_name_it_is_called(tmp_path: Path):
+    assets = tmp_path / "assets" / "doc"
+    assets.mkdir(parents=True)
+    data = b"the image"
+    stored = f"{hashlib.sha1(data).hexdigest()[:12]}.png"
+    (assets / stored).write_bytes(data)
+    assert legal_asset_problems(tmp_path, "doc", f"![a](fig/{stored})") == []
+    (assets / stored).unlink()
+    assert legal_asset_problems(tmp_path, "doc", "![a](fig/missing.png)") == [
+        "missing image assets/doc/missing.png"
+    ]
 
 
 def test_lint_accepts_valid_manifest(demo: Path):

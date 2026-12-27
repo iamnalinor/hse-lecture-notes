@@ -117,7 +117,13 @@ def test_a_mass_deletion_needs_a_confirmation(tmp_path: Path) -> None:
 
 
 def content_copy(root: Path) -> None:
-    for path in ["notes/algebra/a.md", "theory/algebra.md", "prep/algebra/kr1.md", "pud/algebra.yaml"]:
+    for path in [
+        "notes/algebra/a.md",
+        "theory/algebra.md",
+        "prep/algebra/kr1.md",
+        "pud/algebra.yaml",
+        "extra/vvpi/a.md",
+    ]:
         (root / path).parent.mkdir(parents=True, exist_ok=True)
         (root / path).write_text("", encoding="utf-8")
     (root / "legal").mkdir()
@@ -135,6 +141,7 @@ def content_copy(root: Path) -> None:
         "theory/algebra.md",
         "prep/algebra/kr1.md",
         "pud/algebra.yaml",
+        "extra/vvpi/a.md",
         "legal/pud.md",
     ],
 )

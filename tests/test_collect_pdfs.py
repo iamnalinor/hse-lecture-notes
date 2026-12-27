@@ -11,6 +11,7 @@ def test_collect_checks_targets_before_replacing_previous_copy(tmp_path: Path):
     dest = tmp_path / "public"
     dest.mkdir()
     (dest / "a_theory.pdf").write_bytes(b"old")
+    (dest / "a_gone.pdf").write_bytes(b"stale")
     (src / "theory").mkdir(parents=True)
     (src / "theory/a.md").write_text("---\ncourse: a\n---\n")
     (src / "prep/a").mkdir(parents=True)
@@ -20,8 +21,10 @@ def test_collect_checks_targets_before_replacing_previous_copy(tmp_path: Path):
     assert (dest / "a_theory.pdf").read_bytes() == b"old"
     (pdf / "a").mkdir(parents=True)
     (pdf / "a/theory.pdf").write_bytes(b"new")
+    assert (dest / "a_gone.pdf").exists()
     collect(src, pdf, dest)
     assert (dest / "a_theory.pdf").read_bytes() == b"new"
+    assert not (dest / "a_gone.pdf").exists()
 
 
 def test_rejects_flattened_collisions(tmp_path):

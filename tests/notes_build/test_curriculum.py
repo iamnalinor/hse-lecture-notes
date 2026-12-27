@@ -155,6 +155,15 @@ def test_a_module_without_study_days_is_an_error():
     assert curriculum.check_spans(data) == ["module_spans: module 1 has no study days"]
 
 
+def test_modules_are_listed_in_their_order():
+    first = {"module": 1, "from": "2026-09-01", "study_to": "2026-09-14", "to": "2026-09-20"}
+    second = {"module": 2, "from": "2026-09-21", "study_to": "2026-10-04", "to": "2026-10-10"}
+    assert curriculum.check_spans({"module_spans": [first, second]}) == []
+    assert curriculum.check_spans({"module_spans": [second, first]}) == [
+        "module_spans: module 1 comes after module 2"
+    ]
+
+
 def test_dates_of_some_modules_may_be_unknown():
     assert curriculum.check_spans(spans_data()) == []
     assert curriculum.check_spans({"module_spans": []}) == []

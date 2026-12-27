@@ -25,9 +25,18 @@ class _Loader(yaml.SafeLoader):
     """Safe loader for data that goes to JSON: dates stay strings, repeated keys and NaN are errors."""
 
     def construct_mapping(self, node: yaml.MappingNode, deep: bool = False) -> dict:
+        self._reject_repeated_keys(node)
+        return super().construct_mapping(node, deep=deep)
+
+    def _reject_repeated_keys(self, node: yaml.MappingNode) -> None:
+        """One name per mapping, in each merge source too; a merged key may repeat only to be overridden."""
         seen = set()
-        for key, _ in node.value:
+        for key, value in node.value:
             if key.tag == "tag:yaml.org,2002:merge":
+                sources = value.value if isinstance(value, yaml.SequenceNode) else [value]
+                for source in sources:
+                    if isinstance(source, yaml.MappingNode):
+                        self._reject_repeated_keys(source)
                 continue
             name = self.construct_object(key, deep=True)
             if not isinstance(name, Hashable):
@@ -37,7 +46,6 @@ class _Loader(yaml.SafeLoader):
                     "while constructing a mapping", node.start_mark, f"repeated key {name!r}", key.start_mark
                 )
             seen.add(name)
-        return super().construct_mapping(node, deep=deep)
 
     def construct_finite_float(self, node: yaml.ScalarNode) -> float:
         value = self.construct_yaml_float(node)

@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Study plan of a year: content/program/curriculum-<year>-y<N>.yaml",
-  "description": "Unique discipline and category ids, known categories, attestations in modules with hours, one span per module in order and without overlaps, breaks inside study days and the hour totals are checked by pipeline/notes_build/curriculum.py.",
+  "description": "Unique discipline and category ids, known categories, attestations in modules with hours, at most one span per listed module, in module order and without overlaps, breaks inside study days and the hour totals are checked by pipeline/notes_build/curriculum.py.",
   "type": "object",
   "additionalProperties": false,
   "required": ["title", "plan_totals", "categories", "module_spans", "disciplines", "excluded"],

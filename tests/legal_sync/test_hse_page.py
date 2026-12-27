@@ -33,6 +33,11 @@ def test_expired_in_the_title_and_explicitly_active() -> None:
     assert status("<dt>Статус</dt><dd>Действует</dd>") == "active"
 
 
+@pytest.mark.parametrize("line", ["Документ действует до 31.12.2026", "Действует с 01.09.2025"])
+def test_active_with_a_date(line: str) -> None:
+    assert status(f"<p>{line}</p>") == "active"
+
+
 @pytest.mark.parametrize(
     "body",
     [

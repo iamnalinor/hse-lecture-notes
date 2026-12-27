@@ -540,15 +540,10 @@ def _clean_legal_text(text: str) -> str:
 
 def missing_sources(root: Path) -> list[str]:
     """What a full checkout of `content/` has and this directory lacks: syncing it would delete good blocks."""
+    # Every source layout and the syllabi: a folder without a single document is a partial copy.
+    layouts = [(folder, pattern) for folder, pattern, _, _ in _SOURCE_LAYOUT] + [("pud", "*.yaml")]
     missing = [
-        f"no {folder}/{pattern}"
-        for folder, pattern in [
-            ("notes", "*/*.md"),
-            ("theory", "*.md"),
-            ("prep", "*/*.md"),
-            ("pud", "*.yaml"),
-        ]
-        if not any((root / folder).glob(pattern))
+        f"no {folder}/{pattern}" for folder, pattern in layouts if not any((root / folder).glob(pattern))
     ]
     legal = [f"legal/{entry['slug']}.md" for entry in load_legal_manifest(root).get("documents") or []]
     if not legal:

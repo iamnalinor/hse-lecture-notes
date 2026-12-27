@@ -51,6 +51,12 @@ def check_spans(data: dict) -> list[str]:
         if not s["from"] <= s["study_to"] <= s["to"]
     ]
     errors += [f"module_spans: module {m} is listed twice" for m in _repeated([s["module"] for s in spans])]
+    # The site shows the spans in this order, so it has to be the order of the modules.
+    errors += [
+        f"module_spans: module {b['module']} comes after module {a['module']}"
+        for a, b in itertools.pairwise(spans)
+        if b["module"] <= a["module"]
+    ]
     if errors:
         return errors
     for b in data.get("breaks", []):
@@ -60,7 +66,7 @@ def check_spans(data: dict) -> list[str]:
             errors.append(f"breaks: {b!r} — outside module study days (from…study_to of one module)")
     errors += [
         f"module_spans: module {b['module']} must start after module {a['module']} ends"
-        for a, b in itertools.pairwise(sorted(spans, key=lambda s: s["module"]))
+        for a, b in itertools.pairwise(spans)
         if b["from"] <= a["to"]
     ]
     weeks = module_weeks(data)

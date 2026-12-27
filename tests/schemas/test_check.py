@@ -32,7 +32,17 @@ def test_dates_stay_strings():
     assert check.load_yaml("date: 2026-12-25") == {"date": "2026-12-25"}
 
 
-@pytest.mark.parametrize("text", ["weight: .nan", "weight: .inf", "a: 1\nb: 2\na: 3", "x: [{a: 1, a: 2}]"])
+@pytest.mark.parametrize(
+    "text",
+    [
+        "weight: .nan",
+        "weight: .inf",
+        "a: 1\nb: 2\na: 3",
+        "x: [{a: 1, a: 2}]",
+        "x: {<<: {a: 1, a: 2}}",
+        "a: &a {x: 1, x: 2}\nb: {<<: *a}",
+    ],
+)
 def test_yaml_that_json_cannot_hold_is_rejected(text: str):
     with pytest.raises(yaml.YAMLError):
         check.load_yaml(text)
@@ -40,6 +50,8 @@ def test_yaml_that_json_cannot_hold_is_rejected(text: str):
 
 def test_a_key_may_override_a_merged_one():
     assert check.load_yaml("a: &a {x: 1, y: 2}\nb: {<<: *a, x: 3}")["b"] == {"x": 3, "y": 2}
+    # The first source of a list wins where two sources share a key.
+    assert check.load_yaml("b: {<<: [{x: 1, y: 1}, {x: 2}]}")["b"] == {"x": 1, "y": 1}
 
 
 @pytest.mark.usefixtures("schema")

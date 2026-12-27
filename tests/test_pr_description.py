@@ -16,6 +16,15 @@ def test_replacing_sync_report_preserves_the_preview():
     assert "Intro" in updated and OLD in updated
 
 
+def test_a_sync_pr_older_than_the_markers_gets_its_report_replaced():
+    legacy = f"## Обновление документов ВШЭ\n\nOld report\n\n{OLD}"
+    updated = pr.with_report(legacy, "New report")
+    assert updated == f"{pr.REPORT_START}\nNew report\n{pr.REPORT_END}\n\n{OLD}"
+    assert pr.with_report("## Обновление документов ВШЭ\n\nOld report", "New report\n") == (
+        f"{pr.REPORT_START}\nNew report\n{pr.REPORT_END}"
+    )
+
+
 def test_rereads_before_retrying_after_a_concurrent_edit_and_failed_patch(monkeypatch):
     bodies = iter(["Old", "Edited", "Edited again", "Edited again", "After timeout", "After timeout"])
     writes = []

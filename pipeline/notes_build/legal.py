@@ -180,7 +180,8 @@ def legal_asset_problems(legal_dir: Path, slug: str, markdown: str) -> list[str]
     The sync names an image after its SHA-1, so a damaged file is found without a separate list of hashes.
     """
     assets_dir = legal_dir / "assets" / slug
-    shown = set(re.findall(r"\bfig/([0-9a-f]{12}\.\w+)", markdown))
+    # Every local image by whatever name it is called: one that is not stored is reported, hash or not.
+    shown = set(re.findall(r"\bfig/([^\s()\"'<>]+)", markdown))
     stored = {path.name for path in assets_dir.iterdir()} if assets_dir.is_dir() else set()
     problems = [f"missing image assets/{slug}/{name}" for name in sorted(shown - stored)]
     problems += [f"unused image assets/{slug}/{name}" for name in sorted(stored - shown)]

@@ -17,6 +17,7 @@ END = "<!-- site-preview:end -->"
 REPORT_START = "<!-- legal-sync:start -->"
 REPORT_END = "<!-- legal-sync:end -->"
 REPORT = re.compile(f"{REPORT_START}.*?{REPORT_END}", re.DOTALL)
+REPORT_TITLE = "## Обновление документов ВШЭ"
 PREVIEW = re.compile(f"{START}.*?{END}", re.DOTALL)
 DUPLICATE = re.compile(r"(?:\r?\n){0,2}" + PREVIEW.pattern, re.DOTALL)
 MAX_ATTEMPTS = 4
@@ -86,10 +87,17 @@ def with_preview(body: str, block: str) -> str:
 
 
 def with_report(body: str, report: str) -> str:
-    """Replace only the marked report: the rest of the description belongs to people and the preview."""
+    """Replace only the marked report: the rest of the description belongs to people and the preview.
+
+    A sync PR older than the markers has the report for its whole description, the preview after it;
+    the report is known by its first line.
+    """
     block = f"{REPORT_START}\n{report.strip()}\n{REPORT_END}"
     if first := REPORT.search(body):
         return body[: first.start()] + block + body[first.end() :]
+    if body.lstrip().startswith(REPORT_TITLE):
+        preview = PREVIEW.search(body)
+        return f"{block}\n\n{preview[0]}" if preview else block
     return append_block(body, block)
 
 
