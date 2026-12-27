@@ -173,7 +173,7 @@ export const ChatPanelHeader = ({
 };
 
 export const ChatEmptyView = (): JSX.Element => {
-  const { docContext, draft, quote, send } = useChat();
+  const { block, docContext, draft, quote, send } = useChat();
   const { course, docId } = docContext;
   const suggestions = useMemo(() => getChatSuggestions({ course, docId }), [course, docId]);
   let title = "Чат по конспектам";
@@ -194,6 +194,7 @@ export const ChatEmptyView = (): JSX.Element => {
         <div className="ai-sugg">
           {suggestions.map((prompt) => (
             <button
+              disabled={block !== null}
               key={prompt}
               onClick={() => {
                 void send(prompt);

@@ -1,9 +1,11 @@
-import { type Dispatch, type SetStateAction, useCallback, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 
 import type { ChatMessage } from "#web/domain/chat/model.ts";
 
 import { fetchChatThread } from "#web/api/chat/client.ts";
 import { failureDetail } from "#web/domain/failure.ts";
+
+import type { PageState } from "./use-page-state.ts";
 
 type Messages = readonly ChatMessage[];
 
@@ -23,8 +25,7 @@ const readEarlier = async (threadId: string, cursor: number) => {
   return response.thread;
 };
 
-export const useEarlierMessages = (setMessages: Dispatch<SetStateAction<Messages>>) => {
-  const [cursor, setCursor] = useState<null | number>(null);
+export const useEarlierMessages = ({ cursor, setPage }: PageState) => {
   const [status, setStatus] = useState<"error" | "idle" | "loading">("idle");
   const [error, setError] = useState<null | string>(null);
   const pendingRef = useRef<null | symbol>(null);
@@ -49,8 +50,10 @@ export const useEarlierMessages = (setMessages: Dispatch<SetStateAction<Messages
       if (pendingRef.current !== request) {
         return;
       }
-      setMessages((current) => mergeEarlier(thread.messages, current));
-      setCursor(thread.beforeSeq ?? null);
+      setPage(({ messages }) => ({
+        messages: mergeEarlier(thread.messages, messages),
+        cursor: thread.beforeSeq ?? null,
+      }));
       cancelEarlier();
     } catch (error) {
       if (pendingRef.current === request) {
@@ -58,5 +61,5 @@ export const useEarlierMessages = (setMessages: Dispatch<SetStateAction<Messages
       }
     }
   };
-  return { cursor, setCursor, status, error, cancelEarlier, load };
+  return { status, error, cancelEarlier, load };
 };

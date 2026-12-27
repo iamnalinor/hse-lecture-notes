@@ -122,6 +122,7 @@ it("hides the pending question retry while a chat block is active", () => {
     state.block = { code: "rate_limited" };
     const view = render(panelWithClient(client));
     expect(screen.queryByRole("button", { name: "Повторить" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Ответить заново" })).toBeNull();
     state.block = null;
     view.rerender(panelWithClient(client));
     expect(screen.getByRole("button", { name: "Повторить" })).toBeEnabled();
@@ -237,7 +238,7 @@ it.each(["Home", "double click"])("restores the CSS default width with %s", (tri
 it.each([
   ["/", false],
   ["/discrete", false],
-  ["/programs/algebra", true],
+  ["/programs/algebra", false],
   ["/calculus/kr1", true],
   ["/aiya/04_nov24_integer_operations", true],
 ] as const)("shows the chat and scopes selection on %s", async (path, material) => {
@@ -262,7 +263,10 @@ it.each([
   const selection = globalThis.getSelection();
   selection?.removeAllRanges();
   selection?.addRange(range);
+  vi.useFakeTimers();
   fireEvent.mouseUp(document);
+  await act(() => vi.advanceTimersByTimeAsync(300));
+  vi.useRealTimers();
   await waitFor(() => {
     const ask = screen.queryByRole("button", { name: "Спросить в чате, процитировав выделенное" });
     expect(ask !== null).toBe(material);
@@ -280,33 +284,44 @@ const LocationProbe = () => {
   );
 };
 
-it("opens the owning lecture for a historical local-only citation", async () => {
-  const anchor = "thm:lec05:equiv";
-  const client = new QueryClient();
-  client.setQueryData(["labels"], { discrete: { [anchor]: { weekId: "05_equivalence" } } });
-  state.docContext = parseDocContext("/discrete/06_sets");
-  state.messages = [
-    {
-      ...makeAssistantMsg(parseDocContext("/discrete/05_equivalence")),
-      status: "done",
-      contentTex: `[теорема](#${anchor})`,
-    },
-  ];
-  try {
-    render(
-      <MemoryRouter initialEntries={["/discrete/06_sets"]}>
-        <QueryClientProvider client={client}>
-          <ChatPanel />
-          <LocationProbe />
-        </QueryClientProvider>
-      </MemoryRouter>,
-    );
-    fireEvent.click(screen.getByText("теорема"));
-    expect(await screen.findByText(`/discrete/05_equivalence/#${anchor}`)).toBeInTheDocument();
-  } finally {
-    vi.unstubAllGlobals();
-  }
-});
+it.each([false, true])(
+  "opens a historical local citation after index failure: %s",
+  async (fails) => {
+    const anchor = "thm:lec05:equiv";
+    const client = new QueryClient();
+    client.setQueryData(["labels"], { discrete: { [anchor]: { weekId: "05_equivalence" } } });
+    if (fails) {
+      vi.spyOn(client, "query").mockRejectedValueOnce(new Error("offline"));
+    }
+    state.docContext = parseDocContext("/discrete/06_sets");
+    state.messages = [
+      {
+        ...makeAssistantMsg(parseDocContext("/discrete")),
+        status: "done",
+        contentTex: `[теорема](#${anchor})`,
+      },
+    ];
+    try {
+      render(
+        <MemoryRouter initialEntries={["/discrete/06_sets"]}>
+          <QueryClientProvider client={client}>
+            <ChatPanel />
+            <LocationProbe />
+          </QueryClientProvider>
+        </MemoryRouter>,
+      );
+      fireEvent.click(screen.getByText("теорема"));
+      if (fails) {
+        await screen.findByText(/Не удалось открыть источник/u);
+        fireEvent.click(screen.getByText("теорема"));
+      }
+      expect(await screen.findByText(`/discrete/05_equivalence/#${anchor}`)).toBeInTheDocument();
+      expect(screen.queryByRole("alert")).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  },
+);
 
 it.each(["", "/algebra/exam1"])(
   "opens the exam overview from a saved citation with path %s",

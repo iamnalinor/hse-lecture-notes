@@ -6,12 +6,18 @@ import { ChatEmptyView } from "#web/shared/chat/panel/parts.tsx";
 
 const NOTES = { course: "algebra", docId: "02_sep09_gauss_method" };
 const { state } = vi.hoisted(() => ({
-  state: { docContext: { course: "", docId: "" }, draft: "", quote: null, send: vi.fn() },
+  state: {
+    block: null,
+    docContext: { course: "", docId: "" },
+    draft: "",
+    quote: null,
+    send: vi.fn(),
+  },
 }));
 vi.mock("#web/shared/chat/session/context.tsx", () => ({ useChat: () => state }));
 
 beforeEach(() => {
-  Object.assign(state, { docContext: NOTES, draft: "" });
+  Object.assign(state, { block: null, docContext: NOTES, draft: "" });
 });
 
 const view = () =>
@@ -41,4 +47,10 @@ it("offers suggestions only while nothing is typed: a suggestion would replace i
   state.draft = "Мой вопрос";
   view();
   expect(suggestions()).toHaveLength(0);
+});
+
+it("disables suggested questions during a rate limit", () => {
+  Object.assign(state, { block: { code: "rate_limited", retryAfterSec: 60 } });
+  view();
+  expect(suggestions().item(0)).toBeDisabled();
 });

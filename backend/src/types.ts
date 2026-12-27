@@ -81,7 +81,6 @@ export type ServicePolicy = {
   maxResponseChars: number;
   maxRunDurationMs: number;
   staleRunTimeoutMs: number;
-  allowanceTtlMs: number;
   sessionTtlMs: number;
   archiveAfterDays: number;
   archiveEnabled: boolean;
@@ -158,7 +157,7 @@ export type SessionJwtPayload = {
 };
 
 /**
-Proof that this browser passed Turnstile (`policy.allowanceTtlMs`). It names no account: the chat
+Proof that this browser passed Turnstile (30 minutes). It names no account: the chat
 reads the account from the session token on every request, and the eJudge relay reads nothing but
 `browserId`.
 */

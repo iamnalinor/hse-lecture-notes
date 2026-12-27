@@ -268,3 +268,16 @@ describe("grade calculator", () => {
     expect(calculateGrade(stage, false, { ДЗ: 5.5, КР: 3 })?.value).toBe(8.5);
   });
 });
+
+it("caps seminars at eight while keeping the ten-point scale", () => {
+  const stage = stageOf({
+    elements: [
+      { name: "Семинары", weight: 0.5, input_max: 8 },
+      { name: "Экзамен", weight: 0.5 },
+    ],
+  });
+  const fields = gradeRows(stage, false).flatMap((row) => markFields(stage, row));
+  expect(fields[0]).toMatchObject({ inputMax: 8, max: 10 });
+  expect(calculateGrade(stage, false, { Семинары: 8 })?.value).toBe(4);
+  expect(calculateGrade(stage, false, { Семинары: 10, Экзамен: 10 })?.value).toBe(9);
+});

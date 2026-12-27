@@ -1,21 +1,16 @@
-import type { ChatTier, ChatUser } from "#web/domain/chat/model.ts";
-
 import { failureDetail } from "#web/domain/failure.ts";
 
 import { type ApiResult, describeApiFailure } from "./http.ts";
 import { readAllowanceRetry, readStoredAuth, saveAllowanceRetry } from "./storage.ts";
 import { TurnstileError } from "./turnstile.ts";
 
-export type ChatAccess = {
+export type BrowserAccess = {
   readonly allowanceExpiresAt: number;
   readonly allowanceToken: string;
-  readonly maxQuestionChars?: number | undefined;
   readonly browserToken: string;
-  readonly tier: ChatTier;
-  readonly user: ChatUser | null;
 };
 
-export const readCachedAccess = (): ChatAccess | null => {
+export const readCachedAccess = (): BrowserAccess | null => {
   const cached = readStoredAuth();
   if (
     cached.allowanceToken === null ||
@@ -27,10 +22,7 @@ export const readCachedAccess = (): ChatAccess | null => {
   return {
     allowanceExpiresAt: cached.allowanceExpiresAt,
     allowanceToken: cached.allowanceToken,
-    maxQuestionChars: cached.maxQuestionChars,
     browserToken: cached.browserToken,
-    tier: cached.tier,
-    user: cached.user,
   };
 };
 

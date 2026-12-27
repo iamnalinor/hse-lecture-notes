@@ -1,6 +1,6 @@
 import { type JSX, useEffect, useState } from "react";
 
-import type { ChatQuote } from "#web/domain/chat/model.ts";
+import { canQuotePage, type ChatQuote } from "#web/domain/chat/model.ts";
 
 import { SparklesIcon } from "../icons.tsx";
 import { useChat } from "../session/context.tsx";
@@ -216,7 +216,7 @@ export const SelectionAskButton = ({
   const chat = useChat();
   const [pill, setPill] = useState<FloatingPill | null>(null);
   const { docId } = chat.docContext;
-  const canQuoteMaterial = docId !== "";
+  const canQuoteMaterial = canQuotePage(chat.docContext);
   const canQuoteAnswer = chat.isOpen && !chat.isThreadLoading && chat.activeThreadId !== null;
   const isActive = chat.isConfigured && (canQuoteMaterial || canQuoteAnswer);
 

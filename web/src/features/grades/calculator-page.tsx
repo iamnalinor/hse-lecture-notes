@@ -10,6 +10,7 @@ import { paths } from "#web/domain/paths.ts";
 import {
   type CalculatedGrade,
   calculateGrade,
+  fieldMark,
   type MarkField,
   markFields,
   type Marks,
@@ -39,9 +40,9 @@ import { MarkControl } from "./mark-control.tsx";
 /** Works counted in points have maximums of their own: «из 2,9». */
 const Max = ({ field }: { readonly field: MarkField | undefined }) =>
   field !== undefined &&
-  field.max !== 10 && (
+  field.inputMax !== 10 && (
     <span className="text-footnote font-normal whitespace-nowrap text-muted">
-      из {formatFieldMark(field.max)}
+      из {formatFieldMark(field.inputMax)}
     </span>
   );
 
@@ -78,13 +79,15 @@ const Work = ({
     if (field === undefined) {
       return null;
     }
-    const mark = marks[field.key];
+    const mark = fieldMark(field, marks);
     return (
       <>
         <MarkControl
-          label={field.max === 10 ? label : `${label}, максимум ${formatFieldMark(field.max)}`}
+          label={
+            field.inputMax === 10 ? label : `${label}, максимум ${formatFieldMark(field.inputMax)}`
+          }
           mark={mark}
-          max={field.max}
+          max={field.inputMax}
           onSet={(next) => {
             onSet(field.key, next);
           }}
@@ -141,9 +144,18 @@ const colorOf = ({ isFailed, rounded }: CalculatedGrade): string => {
 };
 
 /** The sum under the column of points. Stays at the bottom of the screen while the works scroll. */
-const Result = ({ grade }: { readonly grade: CalculatedGrade | undefined }) => (
+const Result = ({
+  grade,
+  note,
+}: {
+  readonly note: string | undefined;
+  readonly grade: CalculatedGrade | undefined;
+}) => (
   <output className="sticky bottom-0 flex min-h-16 items-center justify-between gap-4 border-t-2 border-ink bg-paper py-3">
-    <span className="text-title3 font-semibold text-ink">Итог</span>
+    <span>
+      <span className="text-title3 font-semibold text-ink">Итог</span>
+      {note !== undefined && <span className="block text-footnote text-muted">{note}</span>}
+    </span>
     <span
       className={`text-title1 font-bold tracking-tight tabular-nums ${grade === undefined ? "text-ink" : colorOf(grade)}`}
     >
@@ -180,7 +192,7 @@ const Calculator = ({ page }: { readonly page: PudPage }) => {
           <Work key={row.name} marks={marks} onSet={onSet} row={row} stage={stage} />
         ))}
       </ul>
-      <Result grade={calculateGrade(stage, isExamTaken, marks)} />
+      <Result grade={calculateGrade(stage, isExamTaken, marks)} note={stage.calculator_note} />
     </>
   );
 };

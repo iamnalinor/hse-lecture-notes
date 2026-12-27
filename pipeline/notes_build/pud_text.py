@@ -12,8 +12,11 @@ import math
 import re
 from collections.abc import Mapping
 
+from .common import CONTENT
 from .pud import EXAM, dated_works
 
+ROUNDING_CLAUSE = json.loads((CONTENT / "legal/rounding-clause.json").read_text(encoding="utf-8"))
+ROUNDING_URL = f"/legal/{ROUNDING_CLAUSE['slug']}/#{ROUNDING_CLAUSE['anchor']}"
 SCOPE = "programs"  # the first segment of a page's path, `/programs/<id>/`
 NBSP = "\u00a0"
 MONTHS = [
@@ -189,7 +192,7 @@ def _stage(stage: dict) -> str:
     rounding = ROUNDING[stage.get("rounding", DEFAULT_ROUNDING)].lower()
     if stage.get("sum_rounded_up"):
         rounding = f"сумма — вверх до сотых, как в ведомости курса, затем {rounding}"
-    source = "" if "rounding" in stage else " ([по ПОПАТКУС](/legal/popatkus/#p_14))"
+    source = "" if "rounding" in stage else f" ([по ПОПАТКУС]({ROUNDING_URL}))"
     return "\n\n".join(
         [
             *_formula(stage),

@@ -231,6 +231,12 @@
           "description": "Only what the name does not say and the reader needs.",
           "$ref": "#/$defs/text"
         },
+        "input_max": {
+          "description": "Highest mark a student can enter, without rescaling its contribution.",
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 10
+        },
         "blocking": {
           "type": "boolean"
         },
@@ -278,6 +284,10 @@
       "properties": {
         "modules": {
           "$ref": "#/$defs/span"
+        },
+        "calculator_note": {
+          "description": "A qualification shown beside the calculated result.",
+          "$ref": "#/$defs/text"
         },
         "in_points": {
           "description": "The works are marked in points of the grade, not out of 10: a weight is the greatest share of the grade, and the formula shows it in percent.",

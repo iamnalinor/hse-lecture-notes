@@ -46,6 +46,7 @@ export const currentStage = (stages: readonly PudStage[], module: number | undef
 /** Averaged works weigh the same; when all of them have dates, the dates of the whole say nothing new. */
 type RowPart = { readonly name: string; readonly weight: number; readonly when: string };
 export type GradeRow = RowPart & {
+  readonly inputMax?: number | undefined;
   readonly isExam: boolean;
   /** Under the threshold its mark is the whole grade. */
   readonly isGradeWhenFailed: boolean;
@@ -72,6 +73,7 @@ export const gradeRows = (
     const weight = element.weight * share;
     const isDatedByParts = parts.length > 0 && parts.every((part) => part.when !== undefined);
     return {
+      inputMax: element.input_max,
       isExam: name.startsWith(EXAM),
       isGradeWhenFailed: element.fail_is_grade,
       name,

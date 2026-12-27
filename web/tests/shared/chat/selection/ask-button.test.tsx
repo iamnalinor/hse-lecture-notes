@@ -21,6 +21,7 @@ vi.mock("#web/shared/chat/session/context.tsx", () => ({
 
 afterEach(() => {
   chatState.isOpen = true;
+  docContext.course = "";
   docContext.docId = "";
   globalThis.getSelection()?.removeAllRanges();
 });
@@ -101,7 +102,11 @@ it.each(["mousedown", "selectionchange"])(
   },
 );
 
-it("attaches the selected text from a saved assistant answer on the homepage", async () => {
+it.each([
+  { course: "", docId: "" },
+  { course: "programs", docId: "algebra" },
+])("quotes a saved assistant answer on /$course/$docId", async (page) => {
+  Object.assign(docContext, page);
   render(
     <>
       <div data-answer-id="answer">

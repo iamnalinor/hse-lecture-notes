@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { type SetStateAction, useCallback, useState } from "react";
 
 import type { ChatMessage } from "#web/domain/chat/model.ts";
 
@@ -21,7 +21,16 @@ export const usePageState = ({ pageKey, isConfigured, onHistory }: PageStateOpti
   const [threadId, setThreadId] = useState<null | string>(() =>
     hasIdentity(isConfigured) ? (shownThread(pageKey) ?? null) : null,
   );
-  const [messages, setMessages] = useState<readonly ChatMessage[]>([]);
+  const [page, setPage] = useState<{
+    messages: readonly ChatMessage[];
+    cursor: null | number;
+  }>({ messages: [], cursor: null });
+  const setMessages = useCallback((update: SetStateAction<readonly ChatMessage[]>) => {
+    setPage((current) => ({
+      ...current,
+      messages: typeof update === "function" ? update(current.messages) : update,
+    }));
+  }, []);
   const [isStreaming, setIsStreaming] = useState(false);
   const [isThreadLoading, setIsThreadLoading] = useState(() => hasIdentity(isConfigured));
 
@@ -38,7 +47,9 @@ export const usePageState = ({ pageKey, isConfigured, onHistory }: PageStateOpti
     onHistory,
     activeThreadId: threadId,
     setActiveThreadId,
-    messages,
+    cursor: page.cursor,
+    setPage,
+    messages: page.messages,
     setMessages,
     isStreaming,
     setIsStreaming,

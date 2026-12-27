@@ -54,7 +54,6 @@ def test_all_registered_data():
         ("policy", "maxResponseChars", 0),
         ("policy", "maxRunDurationMs", 999),
         ("policy", "staleRunTimeoutMs", 0),
-        ("policy", "allowanceTtlMs", 999),
         ("policy", "sessionTtlMs", 999),
         ("policy", "threadsPageSize", 0),
         ("policy", "maxToolRounds", 1),

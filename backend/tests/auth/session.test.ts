@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { verifyCaptchaAllowance } from "../../src/allowance/captcha";
-import { handleAllowance } from "../../src/allowance/route";
+import { handleAllowance } from "../../src/allowance/legacy";
 import {
   handleTelegramLogin,
   resolveBrowserToken,

@@ -91,9 +91,8 @@ so the new thread, even one that fails to load, never inherits a stream that is 
 const useThreadView = (
   loadThread: (request: ThreadRequest) => Promise<ThreadLoadResult>,
   page: PageState,
-  setCursor: ReturnType<typeof useEarlierMessages>["setCursor"],
 ) => {
-  const { setActiveThreadId, setMessages, setIsStreaming, setPollRunId, setThreadFailure } = page;
+  const { setActiveThreadId, setPage, setIsStreaming, setPollRunId, setThreadFailure } = page;
   const requestedRef = useRef<ThreadRequest>({ id: null, isVisitStart: false });
   const showThread = useCallback(
     async (request: ThreadRequest): Promise<ThreadLoadResult> => {
@@ -112,13 +111,12 @@ const useThreadView = (
   const openThread = useCallback(
     (threadId: string): void => {
       setActiveThreadId(threadId);
-      setMessages([]);
-      setCursor(null);
+      setPage({ messages: [], cursor: null });
       setIsStreaming(false);
       setPollRunId(null);
       void showThread({ id: threadId, isVisitStart: false });
     },
-    [setActiveThreadId, setCursor, setIsStreaming, setMessages, setPollRunId, showThread],
+    [setActiveThreadId, setIsStreaming, setPage, setPollRunId, showThread],
   );
   return { showThread, retryThread, openThread };
 };
@@ -128,7 +126,7 @@ const useThreadRequests = (
   history: ReturnType<typeof useThreadHistory>,
   earlier: ReturnType<typeof useEarlierMessages>,
 ) => {
-  const { setCursor, cancelEarlier } = earlier;
+  const { cancelEarlier } = earlier;
   const { setIsThreadLoading, setThreadFailure } = page;
   const requestRef = useRef(0);
   const listOnlyRequestRef = useRef<null | number>(null);
@@ -139,11 +137,13 @@ const useThreadRequests = (
     setIsThreadLoading(false);
     setThreadFailure(null);
   }, [cancelEarlier, setIsThreadLoading, setThreadFailure]);
-  const applyPage = useApplyPage(page, history, setCursor);
+  const applyPage = useApplyPage(page, history);
   const loadThread = useCallback(
     async (target: ThreadRequest, isBackground = false): Promise<ThreadLoadResult> => {
       const request = ++requestRef.current;
-      cancelEarlier();
+      if (!isBackground) {
+        cancelEarlier();
+      }
       setIsThreadLoading(!isBackground);
       setThreadFailure(null);
       const data = await readThread(target.id);
@@ -169,7 +169,7 @@ const useThreadRequests = (
   const startFresh = () => {
     listOnlyRequestRef.current = requestRef.current;
     invalidateLoad();
-    setCursor(null);
+    page.setPage((current) => ({ ...current, cursor: null }));
   };
   return { requestRef, loadThread, invalidateLoad, startFresh };
 };
@@ -191,17 +191,13 @@ export const useThreadState = ({
 }: ThreadStateOptions) => {
   const history = useThreadHistory();
   const page = usePageState({ pageKey, isConfigured, onHistory });
-  const earlier = useEarlierMessages(page.setMessages);
+  const earlier = useEarlierMessages(page);
   const { requestRef, loadThread, invalidateLoad, startFresh } = useThreadRequests(
     page,
     history,
     earlier,
   );
-  const { showThread, retryThread, openThread } = useThreadView(
-    loadThread,
-    page,
-    earlier.setCursor,
-  );
+  const { showThread, retryThread, openThread } = useThreadView(loadThread, page);
   useEffect(() => {
     if (!isOpen || !page.isThreadFailed) {
       return;
@@ -235,7 +231,7 @@ export const useThreadState = ({
     invalidateLoad: startFresh,
     earlierStatus: earlier.status,
     earlierError: earlier.error,
-    hasEarlier: page.activeThreadId !== null && earlier.cursor !== null,
+    hasEarlier: page.activeThreadId !== null && page.cursor !== null,
     loadEarlier: () => earlier.load(page.activeThreadId),
   };
 };

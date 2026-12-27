@@ -14,6 +14,7 @@ export type Marks = Readonly<Partial<Record<string, number>>>;
 /** A field of the calculator: a work, or a part of a work that is averaged from parts. */
 export type MarkField = {
   readonly key: string;
+  readonly inputMax: number;
   /** Out of 10, or the points the work brings when the syllabus counts in points. */
   readonly max: number;
   readonly weight: number;
@@ -26,14 +27,18 @@ export const markKey = (work: string, part?: string): string =>
 const cleaned = (value: number): number => Math.round(value * 1e12) / 1e12;
 
 export const markFields = (stage: PudStage, row: GradeRow): readonly MarkField[] => {
-  const maxOf = (weight: number): number => (stage.in_points ? cleaned(weight * TOP) : TOP);
+  const field = (key: string, weight: number): MarkField => {
+    const max = stage.in_points ? cleaned(weight * TOP) : TOP;
+    return { key, weight, max, inputMax: Math.min(row.inputMax ?? max, max) };
+  };
   return row.parts.length === 0
-    ? [{ key: markKey(row.name), max: maxOf(row.weight), weight: row.weight }]
-    : row.parts.map((part) => ({
-        key: markKey(row.name, part.name),
-        max: maxOf(part.weight),
-        weight: part.weight,
-      }));
+    ? [field(markKey(row.name), row.weight)]
+    : row.parts.map((part) => field(markKey(row.name, part.name), part.weight));
+};
+
+export const fieldMark = (field: MarkField, marks: Marks): number | undefined => {
+  const mark = marks[field.key];
+  return mark === undefined ? undefined : Math.max(0, Math.min(field.inputMax, mark));
 };
 
 /** `7,5` → 7.5, `7,` → 7; `undefined` for an empty field. */
@@ -113,7 +118,7 @@ export const sumPoints = (stage: PudStage, rows: readonly GradeRow[], marks: Mar
   cleaned(
     rows
       .flatMap((row) => markFields(stage, row))
-      .reduce((sum, field) => sum + pointsOf(field, marks[field.key] ?? 0), 0),
+      .reduce((sum, field) => sum + pointsOf(field, fieldMark(field, marks) ?? 0), 0),
   );
 
 /** The sum as the teacher's sheet has it. Works with a bonus may add up to more than the top. */

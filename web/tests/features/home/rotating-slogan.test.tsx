@@ -38,9 +38,9 @@ const elapse = (ms: number) => {
 };
 
 /**
- * Focuses the button the way the keyboard does. jsdom does not know `:focus-visible`, so the test pretends that
- * the focus of the button came from the keyboard.
- */
+Focuses the button the way the keyboard does. jsdom does not know `:focus-visible`, so the test pretends that
+the focus of the button came from the keyboard.
+*/
 const focusFromKeyboard = (button: HTMLElement) => {
   vi.spyOn(button, "matches").mockImplementation(
     (selector) => selector === ":focus-visible" && document.activeElement === button,
@@ -151,9 +151,13 @@ describe("RotatingSlogan", () => {
   });
 
   it.each([
-    { end: "blur", first: "pointerLeave", name: "the pointer leaves while the button is still focused" },
+    {
+      end: "blur",
+      first: "pointerLeave",
+      name: "the pointer leaves while the button is still focused",
+    },
     { end: "pointerLeave", first: "blur", name: "focus leaves while the pointer is still over" },
-  ])("keeps the pause when $name, until both are gone", ({ end, first }) => {
+  ] as const)("keeps the pause when $name, until both are gone", ({ end, first }) => {
     const { container } = render(<RotatingSlogan />);
     const root = container.firstElementChild;
     if (root === null) {

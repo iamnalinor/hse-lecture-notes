@@ -109,3 +109,38 @@ it("does not replace a newer warning of another tab when the answer ends", async
   expect(chat.current.degraded).toEqual(fromOtherTab);
   expect(readStoredDegraded()).toEqual(fromOtherTab);
 });
+
+it.each(["refresh", "earlier"])("keeps overlapping pages when %s finishes first", async (first) => {
+  const chat = await openWithEarlierPage();
+  const earlier = Promise.withResolvers<ThreadResponse>();
+  const refresh = Promise.withResolvers<ThreadResponse>();
+  vi.mocked(fetchChatThread)
+    .mockReturnValueOnce(earlier.promise)
+    .mockReturnValueOnce(refresh.promise);
+  act(() => {
+    void chat.current.loadEarlier();
+  });
+  await act(() => vi.advanceTimersByTimeAsync(4500));
+  const finishEarlier = () => {
+    earlier.resolve(pageOf(turn(1), null));
+  };
+  const finishRefresh = () => {
+    refresh.resolve(pageOf([...turn(3), ...turn(4)], 5));
+  };
+  await act(async () => {
+    if (first === "earlier") {
+      finishEarlier();
+    } else {
+      finishRefresh();
+    }
+    await Promise.resolve();
+    if (first === "earlier") {
+      finishRefresh();
+    } else {
+      finishEarlier();
+    }
+  });
+  expect(ids(chat)).toEqual(["q1", "a1", "q2", "a2", "q3", "a3", "q4", "a4"]);
+  expect(chat.current.hasEarlier).toBe(false);
+  expect(chat.current.messages.at(-1)?.status).toBe("done");
+});

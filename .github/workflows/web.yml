@@ -5,7 +5,7 @@ on:
   pull_request:
   push:
     branches: [main]
-    paths: ["web/**", "backend/**", "content/chat-suggestions/**", "content/legal/title-format.json", ".github/workflows/web.yml", ".github/actions/setup-web/**", ".github/actions/setup-playwright/**"]
+    paths: ["web/**", "backend/**", "content/chat-suggestions/**", "content/legal/title-format.json", "content/legal/rounding-clause.json", "content/legal/popatkus.md", ".github/workflows/web.yml", ".github/actions/setup-web/**", ".github/actions/setup-playwright/**"]
   workflow_dispatch:
 
 permissions:
@@ -41,7 +41,7 @@ jobs:
           EVENT: ${{ github.event_name }}
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
-          WEB_PATHS: '^(web/|backend/|content/chat-suggestions/|content/legal/title-format\.json$|\.github/workflows/web\.yml$|\.github/actions/setup-(web|playwright)/)'
+          WEB_PATHS: '^(web/|backend/|content/chat-suggestions/|content/legal/((title-format|rounding-clause)\.json|popatkus\.md)$|\.github/workflows/web\.yml$|\.github/actions/setup-(web|playwright)/)'
         run: |
           set -euo pipefail
           if [[ "$EVENT" != pull_request ]]; then

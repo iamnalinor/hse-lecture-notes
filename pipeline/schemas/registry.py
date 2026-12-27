@@ -15,6 +15,7 @@ PATTERNS = {
     "content/legal/manifest.yaml": "legal-manifest",
     "content/legal/lock.json": "legal-lock",
     "content/legal/title-format.json": "legal-title-format",
+    "content/legal/rounding-clause.json": "rounding-clause",
     "content/prep/*/*-bank.yaml": "ticket-bank",
     "content/program/curriculum-*.yaml": "curriculum",
     "content/pud/*.yaml": "pud",

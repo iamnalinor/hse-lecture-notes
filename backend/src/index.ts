@@ -1,15 +1,17 @@
 import type { Env } from "./types";
 
 import { HOMEWORK_CRON } from "./aiya/runner";
+import { handleAccount } from "./allowance/account";
 import { ALLOWANCE_COOKIE_PATH } from "./allowance/cookie";
-import { handleAllowance } from "./allowance/route";
+import { handleAllowance as handleLegacyAllowance } from "./allowance/legacy";
+import { handleBrowserAllowance } from "./allowance/route";
 import { handleTelegramLogin } from "./auth/session";
 import { handleRunRequest } from "./chat/run-route";
 import { DAILY_ARCHIVER } from "./chat/runner";
 import { postMessage } from "./chat/send-route";
 import { handleGetThread } from "./chat/thread-route";
 import { randomToken } from "./crypto";
-import { TrackedD1 } from "./db";
+import { DbTelemetry, TrackedD1 } from "./db";
 import { defined } from "./defined";
 import { openRelay } from "./ejudge-relay/pump";
 import { handleRelay } from "./ejudge-relay/route";
@@ -148,7 +150,8 @@ export default {
       // eslint-disable-next-line unicorn/no-invalid-response-options -- see above
       return new Response(null, { status: 101, webSocket: client });
     }
-    const db = new TrackedD1(env.DB);
+    const telemetry = new DbTelemetry();
+    const database = (): TrackedD1 => new TrackedD1(env.DB, telemetry);
     const reqId = `req_${randomToken(8)}`;
     const reqStart = Date.now();
     // Keep malformed relay-like paths out of HTTP logs as well.
@@ -162,7 +165,7 @@ export default {
         code: typeof body.code === "string" ? body.code : undefined,
         reason: typeof body.reason === "string" ? body.reason : undefined,
         durationMs: Date.now() - reqStart,
-        ...db.telemetry.snapshot(),
+        ...telemetry.snapshot(),
       });
       return jsonResponse(status, body, { allowedOrigin, extra });
     };
@@ -179,7 +182,7 @@ export default {
         const admission = postMessage(
           env,
           {
-            db,
+            db: database(),
             defer: (work) => {
               ctx.waitUntil(work);
             },
@@ -192,7 +195,7 @@ export default {
         logEvent("info", "chat_admission_telemetry", {
           reqId,
           status: response.status,
-          ...db.telemetry.snapshot(),
+          ...telemetry.snapshot(),
         });
         return new Response(response.body, {
           status: response.status,
@@ -204,7 +207,7 @@ export default {
         if (body === null) {
           return finish(400, { code: "invalid_json", message: INVALID_JSON_MESSAGE });
         }
-        const res = await handleTelegramLogin(env, db, request, body);
+        const res = await handleTelegramLogin(env, database(), request, body);
         return finish(res.status, res.body);
       }
 
@@ -215,18 +218,36 @@ export default {
         }
         const text = (field: unknown): string | undefined =>
           typeof field === "string" ? field : undefined;
-        const res = await handleAllowance({
+        const call = {
           body: {
             turnstileToken: text(body.turnstileToken),
-            sessionToken: text(body.sessionToken) ?? extractSessionToken(request) ?? undefined,
             browserToken: text(body.browserToken),
             fingerprint: text(body.fingerprint),
           },
-          db,
           env,
           request,
-        });
+        };
+        const res =
+          body.browserOnly === true
+            ? await handleBrowserAllowance(call)
+            : await handleLegacyAllowance({
+                ...call,
+                body: {
+                  ...call.body,
+                  sessionToken:
+                    text(body.sessionToken) ?? extractSessionToken(request) ?? undefined,
+                },
+                db: database(),
+              });
         // `Set-Cookie` with the allowance for the relay, or `Retry-After` on a rate limit.
+        return finish(res.status, res.body, res.headers);
+      }
+
+      if (url.pathname === "/v1/account" && request.method === "GET") {
+        const res = await handleAccount(env, database, {
+          request,
+          sessionToken: extractSessionToken(request),
+        });
         return finish(res.status, res.body, res.headers);
       }
 
@@ -235,12 +256,18 @@ export default {
         if (body === null) {
           return finish(400, { code: "invalid_json", message: INVALID_JSON_MESSAGE });
         }
-        const res = await handleGrades({ body, db, env, request });
+        const res = await handleGrades({ body, db: database(), env, request });
         return finish(res.status, res.body, res.headers);
       }
 
       if (url.pathname === "/v1/thread" && request.method === "GET") {
-        const res = await handleGetThread(env, db, request, url, extractSessionToken(request));
+        const res = await handleGetThread(
+          env,
+          database(),
+          request,
+          url,
+          extractSessionToken(request),
+        );
         return finish(res.status, res.body);
       }
 
@@ -250,7 +277,7 @@ export default {
           (runRoute[2] === "stop" && request.method === "POST"))
       ) {
         const res = await handleRunRequest(
-          { db, env, request, sessionToken: extractSessionToken(request) },
+          { db: database(), env, request, sessionToken: extractSessionToken(request) },
           defined(runRoute[1]),
           runRoute[2],
         );
@@ -272,7 +299,7 @@ export default {
         durationMs: Date.now() - reqStart,
         message: error_ instanceof Error ? error_.message : String(error_),
         stack: error_ instanceof Error ? error_.stack?.slice(0, 600) : undefined,
-        ...db.telemetry.snapshot(),
+        ...telemetry.snapshot(),
       });
       const failure = classifyError(error_);
       return jsonResponse(

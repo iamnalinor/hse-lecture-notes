@@ -1,10 +1,9 @@
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback } from "react";
 
 import type { ThreadResponse } from "#web/api/chat/client.ts";
 import type { ChatMessage } from "#web/domain/chat/model.ts";
 
 import type { ThreadRequest } from "./thread-request.ts";
-import type { useEarlierMessages } from "./use-earlier-messages.ts";
 import type { PageState } from "./use-page-state.ts";
 import type { useThreadHistory } from "./use-thread-history.ts";
 
@@ -37,37 +36,25 @@ const earlierThan = (page: Messages, shown: Messages): Messages => {
 export const useApplyPage = (
   page: PageState,
   { replacePage, refreshPage }: ReturnType<typeof useThreadHistory>,
-  setCursor: ReturnType<typeof useEarlierMessages>["setCursor"],
 ) => {
-  const { setActiveThreadId, setMessages, setIsStreaming, setPollRunId, onHistory } = page;
-  // Read when a page arrives: loading must not depend on the messages, which change with every delta.
-  const shownRef = useRef(page.messages);
-  useEffect(() => {
-    shownRef.current = page.messages;
-  }, [page.messages]);
+  const { setActiveThreadId, setPage, setIsStreaming, setPollRunId, onHistory } = page;
   return useCallback(
     (data: ThreadResponse, request: ThreadRequest, isBackground: boolean) => {
       onHistory(data.thread?.messages ?? []);
       const { selected, items, run } = selectThread(data, request);
-      const earlier = isBackground ? earlierThan(items, shownRef.current) : [];
+
       (isBackground ? refreshPage : replacePage)({ ...data, thread: selected });
       setActiveThreadId(selected?.id ?? null);
-      setMessages([...earlier, ...items]);
-      if (earlier.length === 0) {
-        setCursor(selected?.beforeSeq ?? null);
-      }
+      setPage(({ messages, cursor }) => {
+        const earlier = isBackground ? earlierThan(items, messages) : [];
+        return {
+          messages: [...earlier, ...items],
+          cursor: earlier.length === 0 ? (selected?.beforeSeq ?? null) : cursor,
+        };
+      });
       setIsStreaming(run !== null);
       setPollRunId(run);
     },
-    [
-      onHistory,
-      refreshPage,
-      replacePage,
-      setActiveThreadId,
-      setCursor,
-      setMessages,
-      setIsStreaming,
-      setPollRunId,
-    ],
+    [onHistory, refreshPage, replacePage, setActiveThreadId, setPage, setIsStreaming, setPollRunId],
   );
 };

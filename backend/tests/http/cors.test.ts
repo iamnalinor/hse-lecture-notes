@@ -23,7 +23,7 @@ describe("CORS of the Worker's answers", () => {
     expect(Object.fromEntries(response)).toEqual({
       "access-control-allow-credentials": "true",
       "access-control-allow-headers":
-        "Content-Type, Authorization, X-Browser-Token, X-Session-Token",
+        "Content-Type, Authorization, X-Browser-Token, X-Session-Token, X-Allowance-Token",
       "access-control-allow-methods": "GET, POST, OPTIONS",
       "access-control-allow-origin": SITE,
       "access-control-expose-headers": "Retry-After",
