@@ -169,7 +169,7 @@ const send = async (fx: Fixture, frame: Frame, ip = "203.0.113.7") => {
       ...frame,
     }),
   });
-  return await postMessage(fx.env, fx.db, request);
+  return await postMessage(fx.env, { db: fx.db, defer: () => undefined }, request);
 };
 
 /** The frame of a current page: it always states its session, here a guest's. */

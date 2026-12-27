@@ -37,6 +37,7 @@ export async function parseResponsesSseStream(
     acc.observedOutputChars,
     Math.min(parsed.text.length, maxResponseChars),
   );
+  acc.reconcile(parsed.text);
   let text = isNonEmpty(acc.streamedText)
     ? acc.streamedText
     : parsed.text.slice(0, maxResponseChars);

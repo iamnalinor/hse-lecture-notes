@@ -214,7 +214,9 @@ test("a guest over the limit is told when the window really drops below it, not 
   const blocked = await evaluateQuotasAndBudgets(db, policy, axes, now + 5 * hour);
   expect(blocked.block?.code).toBe("auth_required");
   expect(blocked.block?.nextAvailableAt).toBe(now + 2 * hour + 24 * hour);
-  const atRelease = await evaluateQuotasAndBudgets(db, policy, axes, now + 26 * hour + 1);
+  const early = await evaluateQuotasAndBudgets(db, policy, axes, now + 26 * hour - 1);
+  expect(early.block?.code).toBe("auth_required");
+  const atRelease = await evaluateQuotasAndBudgets(db, policy, axes, now + 26 * hour);
   expect(atRelease.block).toBeNull();
 });
 

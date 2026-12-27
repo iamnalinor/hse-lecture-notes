@@ -673,3 +673,25 @@ test("checkpointRound tops up reserve when actual spend approaches initial reser
   const snap = await readBudgetSnapshot(db, ts + 2000);
   expect(snap.globalReserved).toBe(cp.updatedReservedMicros);
 });
+
+test("a budget alert holds up neither the question nor its refusal", async () => {
+  const never = spyOn(globalThis, "fetch").mockImplementation(
+    (async () => await new Promise<never>(() => undefined)) as unknown as typeof fetch,
+  );
+  try {
+    // One reserve of 5000 is over the warning threshold of 80%.
+    const { admit } = fixture(6000);
+    const deferred: Promise<void>[] = [];
+    const params = {
+      env: { TELEGRAM_BOT_TOKEN: "test", OWNER_TELEGRAM_ID: "1" },
+      defer: (work: Promise<void>) => {
+        deferred.push(work);
+      },
+    };
+    expect((await admit("a", params)).kind).toBe("admitted");
+    expect((await admit("b", params)).kind).toBe("blocked");
+    expect(deferred.length).toBeGreaterThan(0);
+  } finally {
+    never.mockRestore();
+  }
+});

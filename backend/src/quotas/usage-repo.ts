@@ -55,7 +55,7 @@ function windowCount(
   filterBindings: string[] = [],
 ): D1PreparedStatement {
   const bindings = [value, ...filterBindings, cutoff];
-  const where = `${windowIdentity(column, value)}${filter} AND created_at >= ?`;
+  const where = `${windowIdentity(column, value)}${filter} AND created_at > ?`;
   return db
     .prepare(
       `SELECT COUNT(*) AS cnt, (SELECT created_at FROM usage_runs WHERE ${where} ORDER BY created_at DESC LIMIT 1 OFFSET ?) AS oldest FROM usage_runs WHERE ${where}`,
@@ -488,8 +488,8 @@ export function identityQuotaGuard(
     const bucketFilter = hasSeparateBuckets ? "AND quota_bucket = ?" : "";
     clauses.push(
       `NOT EXISTS (SELECT 1 FROM usage_runs WHERE ${column} = ? AND status = 'running' AND expires_at >= ?)`,
-      `(SELECT COUNT(*) FROM usage_runs WHERE ${identity} AND created_at >= ?) < ?`,
-      `(SELECT COUNT(*) FROM usage_runs WHERE ${identity} ${bucketFilter} AND created_at >= ? AND status != 'error') < ?`,
+      `(SELECT COUNT(*) FROM usage_runs WHERE ${identity} AND created_at > ?) < ?`,
+      `(SELECT COUNT(*) FROM usage_runs WHERE ${identity} ${bucketFilter} AND created_at > ? AND status != 'error') < ?`,
     );
     bindings.push(
       value,

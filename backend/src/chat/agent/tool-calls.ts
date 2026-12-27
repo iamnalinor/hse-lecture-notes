@@ -1,5 +1,6 @@
 import type { ChatStep, LlmTool, ServiceCallOrder } from "../../types";
 
+import { orAborted } from "../../promises";
 import { isNonEmpty } from "../../text";
 import {
   buildMetadataTools,
@@ -32,25 +33,6 @@ function preview(raw: string, field: string): string {
     return typeof value[field] === "string" ? value[field] : "";
   } catch {
     return "";
-  }
-}
-
-/** Resolves with the tool's result, or rejects as soon as the run is aborted. */
-async function waitForTool<T>(signal: AbortSignal, execute: () => Promise<T>): Promise<T> {
-  signal.throwIfAborted();
-  let onAbort!: () => void;
-  const cancelled = new Promise<never>((_resolve, reject) => {
-    onAbort = () => {
-      // The abort reason is passed on unchanged, whatever it is.
-      // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- see above
-      reject(signal.reason);
-    };
-    signal.addEventListener("abort", onAbort, { once: true });
-  });
-  try {
-    return await Promise.race([execute(), cancelled]);
-  } finally {
-    signal.removeEventListener("abort", onAbort);
   }
 }
 
@@ -109,7 +91,7 @@ async function runExternalCall(c: RoundContext, call: ToolCall): Promise<void> {
   const index = s.steps.length;
   s.steps.push(runningStep(call));
   p.sendFrame({ type: "step", steps: [...s.steps] });
-  const value = await waitForTool(
+  const value = await orAborted(
     c.signal,
     async () => await c.runner.execute(call.name, call.arguments),
   );

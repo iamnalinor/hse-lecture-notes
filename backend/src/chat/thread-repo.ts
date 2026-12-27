@@ -412,12 +412,14 @@ export function insertAssistantPlaceholderStatement(
     );
 }
 
+/** Only a run that is still going may change what its question replays. */
 export function savePromptContextStatement(
   db: TrackedD1,
   args: { userMessageId: string; snapshotJson: string; runId: string },
 ): D1PreparedStatement {
   return db
-    .prepare(`UPDATE chat_messages SET prompt_context_json = ? WHERE id = ? AND ${RUN_ADMITTED}`)
+    .prepare(`UPDATE chat_messages SET prompt_context_json = ? WHERE id = ?
+      AND EXISTS (SELECT 1 FROM usage_runs WHERE id = ? AND status = 'running')`)
     .bind(args.snapshotJson, args.userMessageId, args.runId);
 }
 

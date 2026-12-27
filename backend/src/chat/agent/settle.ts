@@ -1,17 +1,21 @@
+import type { TrackedD1 } from "../../db";
+import type { FinalizeRunInput } from "../../quotas/types";
 import type { AgentLoopParams, TurnState } from "./state";
 
+import { logEvent } from "../../logger";
 import { didFinalizeRunAtomically } from "../../quotas/finalize";
+import { readRunStateOf, type RunState } from "../../quotas/usage-repo";
 import { encodeEnvelope, type PreparedTurnContext } from "../history";
 import { runErrorMessage } from "../run-error";
 
 /**
 Fixes the final status when the run was interrupted: a stop by the student wins, then a timeout
-or a lost client. Steps still running are marked failed once the run's own signal fired.
+or a lost client. The turn is over, so a step still running has failed.
 */
 export function applyInterruption(
   p: AgentLoopParams,
   s: TurnState,
-  interruption: { timedOut: boolean; runAborted: boolean },
+  interruption: { timedOut: boolean },
 ): void {
   if (p.isStoppedByUser()) {
     Object.assign(s, {
@@ -29,15 +33,48 @@ export function applyInterruption(
       errorDetail: null,
     });
   }
-  if (interruption.runAborted) {
-    for (const step of s.steps) {
-      if (step.state === "running") {
-        step.state = "error";
-      }
+  for (const step of s.steps) {
+    if (step.state === "running") {
+      step.state = "error";
     }
   }
   if (s.finalStatus !== "done") {
     Object.assign(s, { metadata: undefined });
+  }
+}
+
+/** The answer is paid for and lives only in memory, so a storage failure gets two more tries. */
+const FINALIZE_RETRY_DELAYS_MS = [250, 1000];
+
+/**
+Saves the finished run; true when its state is the one stored. Only the storage write is repeated, never a model
+request. The write is atomic and guarded by the running status, so a repeat cannot charge twice. After a failure with
+an unknown outcome the row may no longer be running because the first try did go through.
+*/
+async function didSaveRun(db: TrackedD1, input: FinalizeRunInput): Promise<boolean> {
+  for (const delay of FINALIZE_RETRY_DELAYS_MS) {
+    try {
+      return await didFinalizeRunAtomically(db, input);
+    } catch (error) {
+      logEvent("warn", "chat_run_save_retry", { runId: input.runId, error: String(error) });
+      await new Promise((resolve) => {
+        setTimeout(resolve, delay);
+      });
+    }
+    const state = await stateAfterFailure(db, input.runId);
+    if (state !== null && state.status !== "running") {
+      return state.status === input.finalStatus;
+    }
+  }
+  return await didFinalizeRunAtomically(db, input);
+}
+
+async function stateAfterFailure(db: TrackedD1, runId: string): Promise<null | RunState> {
+  try {
+    return await readRunStateOf(db, runId);
+  } catch {
+    // The next try tells.
+    return null;
   }
 }
 
@@ -52,7 +89,7 @@ export async function settleRun(
     finalStatus === "done" || finalStatus === "stopped"
       ? null
       : runErrorMessage(s.errorCode, Boolean(text.trim()), s.errorDetail);
-  const hasWon = await didFinalizeRunAtomically(p.db, {
+  const hasWon = await didSaveRun(p.db, {
     runId: p.runId,
     finalStatus,
     messageStatus: finalStatus,

@@ -110,6 +110,8 @@ export type AdmitRunParams = {
   quote: null | QuotePayload;
   nowMs?: number;
   validateConnection?: (connection: string | undefined) => void;
+  /** Keeps background work alive past the response (`waitUntil`). */
+  defer?: (work: Promise<void>) => void;
 };
 
 export type AdmitRunResult =

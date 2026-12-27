@@ -53,9 +53,24 @@ afterEach(() => {
 async function run(
   isAutoSearch: boolean,
   question = "Что такое формула Эйлера?",
-  { limits = {} }: { limits?: Partial<typeof defaults> } = {},
+  {
+    limits = {},
+    onSearch,
+    signal = new AbortController().signal,
+  }: {
+    limits?: Partial<typeof defaults>;
+    onSearch?: (shim: SqliteD1Shim) => void;
+    signal?: AbortSignal;
+  } = {},
 ) {
   const shim = new SqliteD1Shim();
+  if (onSearch !== undefined) {
+    spyOn(AgentToolRunner.prototype, "execute").mockImplementation(async () => {
+      await Promise.resolve();
+      onSearch(shim);
+      return searchResult;
+    });
+  }
   const db = new TrackedD1(shim.asD1());
   const policy = { ...structuredClone(defaults), ...limits, autoSearch: isAutoSearch };
   const env = { DB: shim.asD1(), LLM_PROVIDER: "openai" } as Env;
@@ -103,8 +118,8 @@ async function run(
     questionCreatedAt: admit.questionCreatedAt,
     questionText: question,
     quote: null,
-    signal: new AbortController().signal,
-    isStoppedByUser: () => false,
+    signal,
+    isStoppedByUser: () => signal.aborted,
     sendFrame: (f) => {
       frames.push(f);
     },
@@ -266,30 +281,25 @@ test("when the snapshot cannot be stored, the model does not see the search eith
   }
 });
 
-test("when the snapshot write changes no row, the model does not see the search either", async () => {
-  let hasSearched = false;
+test("a run that ended during the search neither stores nor shows it", async () => {
+  const r = await run(true, "Что такое формула Эйлера?", {
+    onSearch: (shim) => {
+      shim.sqlite.run("UPDATE usage_runs SET status = 'stopped'");
+    },
+  });
+  expect(lastText(defined(r.requests[0]).input)).not.toContain("auto_search");
+  expect(r.frames.some((f) => f.type === "step")).toBe(false);
+  const stored = r.shim.sqlite.query("SELECT prompt_context_json FROM chat_messages").values();
+  expect(JSON.stringify(stored)).not.toContain("auto_search");
+});
+
+test("a stop interrupts a search that never answers", async () => {
+  const stop = new AbortController();
   spyOn(AgentToolRunner.prototype, "execute").mockImplementation(async () => {
-    await Promise.resolve();
-    hasSearched = true;
-    return searchResult;
+    stop.abort("user_stop");
+    return await new Promise<never>(() => undefined);
   });
-  // eslint-disable-next-line @typescript-eslint/unbound-method -- called with the spy's `this` below
-  const { prepare } = TrackedD1.prototype;
-  const noop = spyOn(TrackedD1.prototype, "prepare").mockImplementation(function (
-    this: TrackedD1,
-    sql: string,
-  ) {
-    // The run is no longer admitted by the time of the write: the UPDATE matches nothing.
-    return prepare.call(
-      this,
-      hasSearched && sql.includes("SET prompt_context_json") ? `${sql} AND 0` : sql,
-    );
-  });
-  try {
-    const r = await run(true);
-    expect(lastText(defined(r.requests[0]).input)).not.toContain("auto_search");
-    expect(r.frames.some((f) => f.type === "step")).toBe(false);
-  } finally {
-    noop.mockRestore();
-  }
+  const r = await run(true, "Что такое формула Эйлера?", { signal: stop.signal });
+  expect(r.requests).toEqual([]);
+  expect(r.frames.at(-1)).toMatchObject({ type: "done", status: "stopped" });
 });

@@ -45,7 +45,7 @@ test("only a newly admitted HTTP question allocates a ChatRunner", async () => {
   const send = async (changes: Record<string, unknown>) =>
     await postMessage(
       env,
-      db,
+      { db, defer: () => undefined },
       new Request("https://site.test/v1/messages", {
         method: "POST",
         body: JSON.stringify({ ...frame, ...changes }),

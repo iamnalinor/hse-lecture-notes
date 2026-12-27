@@ -189,6 +189,9 @@ async function checkpoint(c: RoundContext): Promise<void> {
   });
   s.reserve = cp.updatedReservedMicros;
   s.canContinue = cp.canContinueToolRounds;
+  if (cp.isOutOfBudget) {
+    s.errorCode = "budget_exhausted";
+  }
 }
 
 export async function playRound(c: RoundContext, n: number): Promise<RoundOutcome> {

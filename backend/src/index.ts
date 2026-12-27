@@ -3,7 +3,8 @@ import type { Env } from "./types";
 import { HOMEWORK_CRON } from "./aiya/runner";
 import { ALLOWANCE_COOKIE_PATH } from "./allowance/cookie";
 import { handleAllowance } from "./allowance/route";
-import { handleTelegramLogin, resolveBrowserToken, verifyActiveSession } from "./auth/session";
+import { handleTelegramLogin } from "./auth/session";
+import { handleRunRequest } from "./chat/run-route";
 import { DAILY_ARCHIVER } from "./chat/runner";
 import { postMessage } from "./chat/send-route";
 import { handleGetThread } from "./chat/thread-route";
@@ -16,7 +17,6 @@ import { RELAY_PATH_PREFIX } from "./ejudge-relay/target";
 import { handleGrades } from "./grades/route";
 import { corsOrigin, jsonResponse, withCorsHeaders } from "./http/cors";
 import {
-  BROWSER_TOKEN_MESSAGE,
   classifyError,
   CONFIGURATION_ERROR_MESSAGE,
   INVALID_JSON_MESSAGE,
@@ -25,11 +25,7 @@ import { readBoundedJson } from "./http/request-json";
 import { logEvent } from "./logger";
 import { scheduleVerification } from "./ops/frontend-verification";
 import { settled } from "./promises";
-import { readRunAfterExpiry } from "./quotas/finalize";
-import { readRunStatus } from "./quotas/usage-repo";
 import { isNonEmpty } from "./text";
-
-const RUN_NOT_FOUND_MESSAGE = "Этот ответ не найден. Обнови страницу.";
 
 function extractSessionToken(request: Request): null | string {
   const headerTok = request.headers.get("X-Session-Token");
@@ -38,70 +34,6 @@ function extractSessionToken(request: Request): null | string {
   }
   const auth = request.headers.get("Authorization");
   return isNonEmpty(auth) && auth.startsWith("Bearer ") ? auth.slice(7).trim() : null;
-}
-
-/**
-GET /v1/runs/:runId/status
-Compact recovery status check: 1 PK read + owner verification, NO budget/quota recomputation.
-*/
-async function handleRunRequest(
-  env: Env,
-  db: TrackedD1,
-  request: Request,
-  runId: string,
-  action: "status" | "stop",
-): Promise<{ status: number; body: Record<string, unknown> }> {
-  const btCheck = await resolveBrowserToken(
-    env.BROWSER_TOKEN_SECRET,
-    request.headers.get("X-Browser-Token"),
-  );
-
-  if (btCheck.status === "missing") {
-    return { status: 401, body: { code: "unauthorized", message: BROWSER_TOKEN_MESSAGE } };
-  }
-  const session = await verifyActiveSession(env, extractSessionToken(request), btCheck.browserId);
-
-  const run = await readRunStatus(db, runId);
-
-  if (run === null) {
-    return { status: 404, body: { code: "run_not_found", message: RUN_NOT_FOUND_MESSAGE } };
-  }
-
-  const isRunOwner =
-    run.telegram_id === null
-      ? run.browser_id === btCheck.browserId
-      : run.telegram_id === session?.telegramId;
-
-  if (!isRunOwner) {
-    return { status: 403, body: { code: "forbidden", message: RUN_NOT_FOUND_MESSAGE } };
-  }
-
-  if (action === "stop") {
-    if (run.status === "running") {
-      await env.CHAT_RUNNER.get(env.CHAT_RUNNER.idFromName(run.id)).stopMessage();
-    }
-    return { status: 204, body: {} };
-  }
-
-  const nowMs = Date.now();
-  const current =
-    run.status === "running" && run.expires_at < nowMs
-      ? await readRunAfterExpiry(db, run, nowMs)
-      : run;
-  if (current === null) {
-    return { status: 404, body: { code: "run_not_found", message: RUN_NOT_FOUND_MESSAGE } };
-  }
-
-  return {
-    status: 200,
-    body: {
-      runId: run.id,
-      status: current.status,
-      expiresAt: current.expires_at,
-      assistantMessageId: run.assistant_message_id,
-      threadId: run.thread_id,
-    },
-  };
 }
 
 function configurationError(env: Env): null | string {
@@ -244,7 +176,16 @@ export default {
             message: "Используй POST для отправки сообщения.",
           });
         }
-        const admission = postMessage(env, db, request);
+        const admission = postMessage(
+          env,
+          {
+            db,
+            defer: (work) => {
+              ctx.waitUntil(work);
+            },
+          },
+          request,
+        );
         // Complete the D1 reservation and its handoff even if the reader leaves before meta.
         ctx.waitUntil(settled(admission));
         const response = await admission;
@@ -308,7 +249,11 @@ export default {
         ((runRoute[2] === "status" && request.method === "GET") ||
           (runRoute[2] === "stop" && request.method === "POST"))
       ) {
-        const res = await handleRunRequest(env, db, request, defined(runRoute[1]), runRoute[2]);
+        const res = await handleRunRequest(
+          { db, env, request, sessionToken: extractSessionToken(request) },
+          defined(runRoute[1]),
+          runRoute[2],
+        );
         if (res.status === 204) {
           return new Response(null, {
             status: 204,

@@ -23,13 +23,20 @@ const { ChatRunner, DAILY_ARCHIVER } = await import("../../src/chat/runner");
 /** The part of `DurableObjectState` the runner uses. */
 function objectState(name: string) {
   const alarms: number[] = [];
+  const stored = new Map<string, unknown>();
   const storage = {
+    get: answering((key: string) => stored.get(key)),
+    put: answering((key: string, value: unknown) => {
+      stored.set(key, value);
+    }),
+    delete: answering((key: string) => stored.delete(key)),
     setAlarm: answering((at: number) => {
       alarms.push(at);
     }),
   };
   return {
     alarms,
+    stored,
     state: { id: { name, equals: (o: { name: string }) => o.name === name }, storage },
   };
 }
@@ -111,9 +118,23 @@ test("a stop before the alarm reaches the run as an aborted signal", async () =>
   const starts = stubRun(chat);
 
   const stream = await chat.startMessage(message);
-  chat.stopMessage();
+  await chat.stopMessage();
   await chat.alarm();
   expect(starts).toEqual([true]);
+  await stream.cancel();
+});
+
+test("a stop that came before the hand-off survives a restart of the object", async () => {
+  const { env, message } = await admitted();
+  const { state, stored } = objectState("run");
+  await runner(state, env).stopMessage();
+  const restarted = runner(state, env);
+  const starts = stubRun(restarted);
+
+  const stream = await restarted.startMessage(message);
+  await restarted.alarm();
+  expect(starts).toEqual([true]);
+  expect(stored.size).toBe(0);
   await stream.cancel();
 });
 

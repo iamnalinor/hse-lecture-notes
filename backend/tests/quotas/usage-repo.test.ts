@@ -7,7 +7,7 @@ import { SqliteD1Shim } from "../support/d1";
 
 const now = 200 * HOUR_MS;
 
-test("fingerprint windows and admission count across buckets and include the cutoff", async () => {
+test("fingerprint windows and admission count across buckets and end exactly at the cutoff", async () => {
   const shim = new SqliteD1Shim();
   const db = new TrackedD1(shim.asD1());
   const insert = shim.sqlite.query(`INSERT INTO usage_runs
@@ -18,10 +18,10 @@ test("fingerprint windows and admission count across buckets and include the cut
   function run(age: number, status: string, bucket: string) {
     insert.run(age, age, now - age, status, bucket, "fp");
   }
-  run(DAY_MS + 1, "done", "low");
-  run(DAY_MS, "done", "high");
-  run(60_001, "done", "low");
-  run(60_000, "error", "low");
+  run(DAY_MS, "done", "low");
+  run(DAY_MS - 1, "done", "high");
+  run(60_000, "done", "low");
+  run(59_999, "error", "low");
   run(10, "done", "high");
   insert.run(5, 5, now - 5, "done", "low", "");
   const guard = identityQuotaGuard([["fingerprint", "fp"]], "low", 4, 3, now);
@@ -29,11 +29,11 @@ test("fingerprint windows and admission count across buckets and include the cut
     await db.first(db.prepare(`SELECT ${guard.sql} AS allowed`).bind(...guard.bindings));
   expect(await db.first(rateWindow(db, "fingerprint", "fp", now - 60_000, 2))).toEqual({
     cnt: 2,
-    oldest: now - 60_000,
+    oldest: now - 59_999,
   });
   expect(await db.first(dayWindow(db, "fingerprint", "fp", null, now - DAY_MS, 3))).toEqual({
     cnt: 3,
-    oldest: now - DAY_MS,
+    oldest: now - DAY_MS + 1,
   });
   expect(await db.first(dayWindow(db, "fingerprint", "", null, now - DAY_MS, 1))).toEqual({
     cnt: 1,

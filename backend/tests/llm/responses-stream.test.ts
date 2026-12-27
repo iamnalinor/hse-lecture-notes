@@ -73,6 +73,15 @@ test("only the first text message is the answer: later messages are cut from str
   expect(JSON.stringify(result.outputItems)).not.toContain("Исправляю");
   expect(result.protocolViolations).toEqual([]);
 });
+test("a final text longer than the stream is sent to its end, a different one is a violation", async () => {
+  const longer = await run([msg("Ответ целиком")]);
+  expect(longer.seen).toBe("Ответ целиком");
+  expect(longer.result.text).toBe("Ответ целиком");
+  expect(longer.result.protocolViolations).toEqual([]);
+  const other = await run([msg("Другое")]);
+  expect(other.seen).toBe("Ответ");
+  expect(other.result.protocolViolations).toEqual(["text_mismatch"]);
+});
 test("text and metadata preserve order and usage", async () => {
   const { result } = await run([msg("Ответ"), topic]);
   expect(result.usage?.cachedTokens).toBe(4);

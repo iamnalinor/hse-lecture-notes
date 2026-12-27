@@ -384,14 +384,20 @@ describe("Anthropic failures", () => {
     [402, "billing_error", "anthropic_insufficient_quota"],
     [400, "Your credit balance is too low", "anthropic_insufficient_quota"],
     [529, "overloaded_error", "anthropic_upstream_error"],
-  ])("HTTP %d %s is %s, with the key masked", async (status, body, code) => {
-    const provider = providerFor(() => new Response(`${body} fake-key`, { status }));
+  ])("HTTP %d %s is %s, without the error text", async (status, body, code) => {
+    const provider = providerFor(() =>
+      Response.json(
+        { error: { type: "some_error", message: `${body}: «Вопрос студента»` } },
+        { status },
+      ),
+    );
     const error = await rejection(provider.runRound(request()));
     expect(error).toBeInstanceOf(LlmUpstreamError);
     const upstream = error as LlmUpstreamError;
     expect(upstream.code).toBe(code);
     expect(upstream.message).toBe(`Anthropic API HTTP ${status}`);
-    expect(upstream.diagnostics?.body).toBe(`${body} ***`);
+    expect(upstream.diagnostics?.error).toEqual({ type: "some_error" });
+    expect(JSON.stringify(upstream.diagnostics)).not.toContain("Вопрос студента");
   });
 
   test("masks the key in kept headers and matches their names exactly", async () => {
