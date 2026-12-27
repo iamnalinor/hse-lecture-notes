@@ -1,3 +1,4 @@
+import hashlib
 import json
 from pathlib import Path
 
@@ -24,7 +25,23 @@ def put_legal(demo: Path, manifest: str = MANIFEST) -> None:
     legal.mkdir()
     (legal / "manifest.yaml").write_text(manifest, encoding="utf-8")
     (legal / "rules.md").write_text("---\ntitle: Правила\n---\n\nТекст.\n", encoding="utf-8")
-    (legal / "lock.json").write_text(json.dumps({"documents": {"rules": {}}}), encoding="utf-8")
+    record = {
+        "url": "https://www.hse.ru/docs/1.html",
+        "official_title": "Правила",
+        "download_url": "https://www.hse.ru/data/rules.docx",
+        "docx_sha256": "a" * 64,
+        "generator_sha256": "b" * 64,
+        "markdown_sha256": hashlib.sha256((legal / "rules.md").read_bytes()).hexdigest(),
+        "included_appendices_sha256": {"1": "c" * 64},
+        "adopted_date": "2026-09-01",
+        "effective_date": "2026-09-01",
+        "last_amendment_date": None,
+        "status": "active",
+        "scope_note": "",
+        "amendments": [],
+        "external_appendices": [],
+    }
+    (legal / "lock.json").write_text(json.dumps({"documents": {"rules": record}}), encoding="utf-8")
 
 
 def test_lint_accepts_valid_manifest(demo: Path):

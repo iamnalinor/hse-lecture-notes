@@ -86,6 +86,10 @@ def test_single_counter_for_blocks_figures_equations(demo: Path):
 
 @pytest.mark.skipif(not HAS_TIKZ, reason="needs xelatex and dvisvgm for figures")
 def test_html_blocks_and_refs(demo: Path):
+    # Exercise status placement independently of the proof in the demo lecture.
+    theory = demo / "theory/algebra.md"
+    ref = 'ref="thm:lec01:assoc"'
+    theory.write_text(theory.read_text().replace(ref, ref + ' status="на лекции не доказывалось"'))
     res = build(demo, "--no-pdf")
     assert res.returncode == 0, res.stderr
     site = demo / "build" / "site-data"

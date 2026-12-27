@@ -13,7 +13,7 @@ title: "Теория: алгебра"
 **Матрица** — таблица $m \times n$.
 :::
 
-::: {.theorem ref="thm:lec01:assoc" status="на лекции не доказывалось"}
+::: {.theorem ref="thm:lec01:assoc"}
 $(AB)C = A(BC)$.
 
 *Идея:* сравнить элементы.
