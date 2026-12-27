@@ -10,7 +10,7 @@ export type DownloadOptions = {
 };
 
 type Target = {
-  readonly cache: Cache;
+  readonly cache: Cache | undefined;
   /** The content hash the manifest names; anything else is served but not kept. */
   readonly expected: string | undefined;
   /** The cache key: the file's address, with `?content=<hash>` for a page's own HTML. */
@@ -48,7 +48,7 @@ const download = async (
   if (labelOf(response) !== expected) {
     return { isSaved: false, response, unsavedReason: "changed" };
   }
-  const isSaved = await wasResponseSaved(cache, key, response);
+  const isSaved = cache !== undefined && (await wasResponseSaved(cache, key, response));
   return { isSaved, response, unsavedReason: isSaved ? undefined : "storage" };
 };
 
