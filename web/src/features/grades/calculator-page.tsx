@@ -45,9 +45,13 @@ const Max = ({ field }: { readonly field: MarkField | undefined }) =>
     </span>
   );
 
-/** On a phone the slider takes a line of its own under the name and the numbers. */
+/**
+On a phone the slider takes a line of its own under the name and the numbers. The padding of a row stays
+on every screen: a field is as tall as a row without it on a touch screen, and the fields of neighbouring
+rows then touch.
+*/
 const ROW =
-  "grid grid-cols-[minmax(0,1fr)_3.75rem_2.5rem_3rem] items-center gap-x-3 gap-y-1 py-1.5 sm:grid-cols-[minmax(0,1fr)_14rem_3.75rem_2.5rem_3rem] sm:gap-x-4 sm:py-0";
+  "grid grid-cols-[minmax(0,1fr)_3.75rem_2.5rem_3rem] items-center gap-x-3 gap-y-1 py-1.5 sm:grid-cols-[minmax(0,1fr)_14rem_3.75rem_2.5rem_3rem] sm:gap-x-4";
 
 type Setting = {
   readonly marks: Marks;
