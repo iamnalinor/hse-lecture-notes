@@ -12,6 +12,8 @@ const OVERSIZED_OUTPUT_ERROR = JSON.stringify({
   truncated: true,
   error: "The result does not fit the output limit",
 });
+/** The same for a limit too small to hold the explanation. */
+const OVERSIZED_OUTPUT_NOTE = JSON.stringify({ truncated: true });
 
 /** Arguments arrive as a JSON string; they must be an object. Null when they are not. */
 function parseToolArgs(rawArgs: string): null | ToolArgs {
@@ -60,7 +62,11 @@ export class AgentToolRunner {
   }
 
   get isOutputBudgetExhausted(): boolean {
-    return this.outputCharsLeft < Math.min(MIN_OUTPUT_CHARS, this.ctx.maxToolOutputChars);
+    // A per-call limit of zero turns the tools off, whatever is left for the turn.
+    return (
+      Math.min(this.ctx.maxToolOutputChars, this.outputCharsLeft) <= 0 ||
+      this.outputCharsLeft < Math.min(MIN_OUTPUT_CHARS, this.ctx.maxToolOutputChars)
+    );
   }
 
   async execute(
@@ -76,7 +82,11 @@ export class AgentToolRunner {
       };
     }
     const capped = (output: string): string => {
-      const text = output.length <= limit ? output : OVERSIZED_OUTPUT_ERROR;
+      const text =
+        output.length <= limit
+          ? output
+          : ([OVERSIZED_OUTPUT_ERROR, OVERSIZED_OUTPUT_NOTE].find((note) => note.length <= limit) ??
+            "");
       this.totalOutputChars += text.length;
       return text;
     };

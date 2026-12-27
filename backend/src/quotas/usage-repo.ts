@@ -168,11 +168,14 @@ export async function findExpiredRuns(db: TrackedD1, nowMs: number): Promise<Exp
   return expired.results;
 }
 
-export type RunState = { status: RunStatus; expires_at: number };
+/** `errorCode` tells the finalizers of one status apart: the sweeper writes `run_expired`. */
+export type RunState = { status: RunStatus; expires_at: number; errorCode: null | string };
 
 export async function readRunStateOf(db: TrackedD1, runId: string): Promise<null | RunState> {
   return await db.first<RunState>(
-    db.prepare("SELECT status,expires_at FROM usage_runs WHERE id = ?").bind(runId),
+    db
+      .prepare("SELECT status, expires_at, error_code AS errorCode FROM usage_runs WHERE id = ?")
+      .bind(runId),
   );
 }
 

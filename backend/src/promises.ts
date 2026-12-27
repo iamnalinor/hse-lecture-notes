@@ -20,7 +20,8 @@ export async function orAborted<T>(signal: AbortSignal, execute: () => Promise<T
     signal.addEventListener("abort", onAbort, { once: true });
   });
   try {
-    return await Promise.race([execute(), cancelled]);
+    // The cancellation is watched first: `execute` may abort the signal and settle at once, and then it has lost.
+    return await Promise.race([cancelled, execute()]);
   } finally {
     signal.removeEventListener("abort", onAbort);
   }

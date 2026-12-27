@@ -128,7 +128,8 @@ export class SseEventAccumulator {
   other difference is a violation.
   */
   reconcile(finalText: string): void {
-    const isComparable = this.completed && !this.truncated && isNonEmpty(finalText);
+    // A final text that is empty where the reader saw some is a mismatch like any other.
+    const isComparable = this.completed && !this.truncated;
     if (!isComparable || !isNonEmpty(this.streamedText) || finalText === this.streamedText) {
       return;
     }

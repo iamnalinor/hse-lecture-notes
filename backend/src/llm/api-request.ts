@@ -78,17 +78,31 @@ const safeHeaders = (response: Response, apiKey: string): Record<string, string>
       .map(([name, value]) => [name, value.replaceAll(apiKey, "***")]),
   );
 
-/** Identifiers of an error body such as `{"error":{"type":"…","code":"…","message":"…"}}`, never its prose. */
-function errorFields(body: string, apiKey: string): Record<string, string> {
-  let error: null | Raw;
+/** The fields a provider is classified by: the identifiers of its `error` object and its own message. */
+export type UpstreamErrorFields = { code: string; message: string; type: string };
+
+/** The `error` object of an API error body; null when the body is not one. */
+function errorObject(body: string): null | Raw {
   try {
-    error = object(object(JSON.parse(body))?.error);
+    return object(object(JSON.parse(body))?.error);
   } catch {
+    return null;
+  }
+}
+
+const textField = (error: null | Raw, name: "code" | "message" | "type"): string => {
+  const value = error?.[name];
+  return typeof value === "string" ? value : "";
+};
+
+/** Identifiers of an error body such as `{"error":{"type":"…","code":"…","message":"…"}}`, never its prose. */
+function errorFields(error: null | Raw, apiKey: string): Record<string, string> {
+  if (error === null) {
     return {};
   }
   return Object.fromEntries(
     ["type", "code", "param"].flatMap((name): [string, string][] => {
-      const value = error?.[name];
+      const value = error[name];
       return typeof value === "string" && IDENTIFIER.test(value) && !value.includes(apiKey)
         ? [[name, value]]
         : [];
@@ -103,8 +117,8 @@ export type ApiCall = {
   apiKey: string;
   headers: Record<string, string>;
   body: unknown;
-  /** The error code of a refused request. */
-  failureCode: (status: number, body: string) => string;
+  /** The error code of a refused request, read from the fields of the provider's error and never from other prose. */
+  failureCode: (status: number, fields: UpstreamErrorFields) => string;
   emptyBodyCode: string;
   /** The caller's cancellation. */
   signal: LlmRoundRequest["signal"];
@@ -112,8 +126,13 @@ export type ApiCall = {
 
 async function refused(call: ApiCall, response: Response): Promise<LlmUpstreamError> {
   const body = await readPrefix(response.body, MAX_ERROR_BODY_CHARS);
-  const code = call.failureCode(response.status, body);
-  const error = errorFields(body, call.apiKey);
+  const parsed = errorObject(body);
+  const code = call.failureCode(response.status, {
+    code: textField(parsed, "code"),
+    message: textField(parsed, "message"),
+    type: textField(parsed, "type"),
+  });
+  const error = errorFields(parsed, call.apiKey);
   const diagnostics: UpstreamDiagnostics = {
     headers: safeHeaders(response, call.apiKey),
     ...(Object.keys(error).length > 0 && { error }),

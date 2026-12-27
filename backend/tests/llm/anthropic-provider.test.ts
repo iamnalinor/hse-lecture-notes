@@ -400,6 +400,20 @@ describe("Anthropic failures", () => {
     expect(JSON.stringify(upstream.diagnostics)).not.toContain("Вопрос студента");
   });
 
+  test("a question echoed outside the error does not make a refused request a quota error", async () => {
+    const provider = providerFor(() =>
+      Response.json(
+        {
+          error: { type: "invalid_request_error", message: "Invalid request" },
+          echo: "Почему пишут credit balance is too low?",
+        },
+        { status: 400 },
+      ),
+    );
+    const error = await rejection(provider.runRound(request()));
+    expect((error as LlmUpstreamError).code).toBe("anthropic_upstream_error");
+  });
+
   test("masks the key in kept headers and matches their names exactly", async () => {
     const headers = {
       "request-id": "req fake-key",

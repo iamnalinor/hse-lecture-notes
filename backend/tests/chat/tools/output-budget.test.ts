@@ -112,3 +112,62 @@ test("a repeated call comes from the cache while it fits and is made again when 
   }
   expect(last.fromCache).toBe(false);
 });
+
+test("a per-call limit of zero turns the tools off, whatever is left for the turn", async () => {
+  const runner = nextTurn(60_000, 0);
+  expect(runner.isOutputBudgetExhausted).toBe(true);
+  const { output, step } = await runner.execute(
+    "search_materials",
+    JSON.stringify({ query: "корни" }),
+  );
+  expect({ output, kind: step.kind }).toEqual({ output: "", kind: "note" });
+});
+
+test("a result that does not fit is replaced by the longest notice the limit holds", async () => {
+  const unsized = "x".repeat(50);
+  const { output } = await nextTurn(60_000, 70).execute(unsized, "{}");
+  expect(output).toBe('{"truncated":true,"error":"The result does not fit the output limit"}');
+  const short = await nextTurn(60_000, 30).execute("read_document", "{");
+  expect(short.output).toBe('{"truncated":true}');
+  const none = await nextTurn(60_000, 10).execute("read_document", "{");
+  expect(none.output).toBe("");
+});
+
+test("a refused sample keeps its guidance under a small budget", async () => {
+  type Refused = {
+    error: string;
+    kinds?: { kind: string; title: string }[];
+    kinds_left_out?: number;
+  };
+  const bank = await runSampleProblems({ course: "calculus", prep_id: "nope" }, bankFetch, 160);
+  expect(bank.output.length).toBeLessThanOrEqual(160);
+  expect((JSON.parse(bank.output) as Refused).error).toStartWith(
+    "Unknown problem bank calculus/nope.",
+  );
+  const full = await runSampleProblems(
+    { course: "calculus", prep_id: "kr2", kind: "nope" },
+    bankFetch,
+  );
+  expect((JSON.parse(full.output) as Refused).kinds).toEqual([
+    { kind: "rules", title: "Производные" },
+  ]);
+  const cut = await runSampleProblems(
+    { course: "calculus", prep_id: "kr2", kind: "nope" },
+    bankFetch,
+    70,
+  );
+  expect(cut.output.length).toBeLessThanOrEqual(70);
+  expect(JSON.parse(cut.output)).toMatchObject({ error: "Unknown problem type: nope", kinds: [] });
+});
+
+test("a hit found by its id survives a small budget with a shorter snippet", async () => {
+  const args = JSON.stringify({ query: "thm:lec11:t3" });
+  const full = await nextTurn().execute("search_materials", args);
+  const cut = await nextTurn(60_000, 300).execute("search_materials", args);
+  expect(cut.output.length).toBeLessThanOrEqual(300);
+  expect(JSON.parse(cut.output)).toMatchObject({
+    source: "exact_id",
+    results: [{ ref: "/algebra/11_lec#thm:lec11:t3" }],
+  });
+  expect(cut.output.length).toBeLessThan(full.output.length);
+});

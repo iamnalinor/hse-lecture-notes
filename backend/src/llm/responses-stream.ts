@@ -33,11 +33,12 @@ export async function parseResponsesSseStream(
   if (parsed.text.length > maxResponseChars) {
     acc.truncated = true;
   }
+  // Before the final length is counted: the tail the deltas did not deliver is sent within what is left.
+  acc.reconcile(parsed.text);
   acc.observedOutputChars = Math.max(
     acc.observedOutputChars,
     Math.min(parsed.text.length, maxResponseChars),
   );
-  acc.reconcile(parsed.text);
   let text = isNonEmpty(acc.streamedText)
     ? acc.streamedText
     : parsed.text.slice(0, maxResponseChars);

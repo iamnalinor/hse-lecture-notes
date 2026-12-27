@@ -50,15 +50,15 @@ export function seedLecture(
     `INSERT INTO course_blocks_fts (rowid, id, course, doc_kind, block_kind, title, statement_tex, proof_tex, lemmas)
      SELECT rowid, id, course, doc_kind, block_kind, title, statement_tex, proof_tex, lemmas FROM course_blocks`,
   );
-  /** A fresh turn: `total` characters for all the tool calls. */
-  return (total = 60_000) =>
+  /** A fresh turn: `total` characters for all the tool calls and `perCall` for one of them. */
+  return (total = 60_000, perCall = 12_000) =>
     new AgentToolRunner({
       env: { DB: shim.asD1() } as Env,
       db: new TrackedD1(shim.asD1()),
       currentCourse: "algebra",
       currentDocId: "11_lec",
       currentDocOrder: 11,
-      maxToolOutputChars: 12_000,
+      maxToolOutputChars: perCall,
       maxTotalToolOutputChars: total,
     });
 }

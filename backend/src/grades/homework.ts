@@ -140,7 +140,8 @@ function contestPoints(
     solved.map(([problem]) => {
       const { after, by } = solvedIn(problem);
       const low = due === null ? LATER : pointsAt(by, due);
-      const high = due === null ? ON_TIME : pointsAt(after, due);
+      // The solution came strictly after `after`: at a deadline itself the lower share already holds.
+      const high = due === null ? ON_TIME : pointsAt(after + 1, due);
       return {
         byDelay: DELAYS.map(({ rate }) => Math.min(high, Math.max(low, rate))),
         // A problem with a known delay decides nothing.

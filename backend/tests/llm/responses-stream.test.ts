@@ -153,3 +153,50 @@ test("an event name cut off without a newline does not count as a started respon
   const whole = await parseResponsesSseStream(streamOf("event: response.created\n"), 100, ignore);
   expect(whole.completed).toBe(false);
 });
+
+test("a final text that ends exactly at the limit is sent to its end", async () => {
+  const streamed = "а".repeat(40);
+  const final = streamed + "б".repeat(20);
+  const events = [
+    {
+      type: "response.output_item.added",
+      output_index: 0,
+      item: { type: "message", role: "assistant", id: "m" },
+    },
+    { type: "response.output_text.delta", output_index: 0, item_id: "m", delta: streamed },
+    {
+      type: "response.completed",
+      response: { id: "r", status: "completed", output: [msg(final)] },
+    },
+  ];
+  const chunks: string[] = [];
+  const result = await parseResponsesSseStream(
+    new ReadableStream({
+      start(c) {
+        c.enqueue(
+          new TextEncoder().encode(events.map((e) => `data: ${JSON.stringify(e)}\n\n`).join("")),
+        );
+        c.close();
+      },
+    }),
+    final.length,
+    (delta) => {
+      chunks.push(delta);
+    },
+  );
+  expect(chunks.join("")).toBe(final);
+  expect(result).toMatchObject({
+    text: final,
+    completed: true,
+    truncated: false,
+    observedOutputChars: final.length,
+  });
+  expect(result.protocolViolations).toEqual([]);
+});
+
+test("an empty final text after streamed text is a violation", async () => {
+  const { seen, result } = await run([]);
+  expect(seen).toBe("Ответ");
+  expect(result.text).toBe("Ответ");
+  expect(result.protocolViolations).toEqual(["text_mismatch"]);
+});

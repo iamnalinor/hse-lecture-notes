@@ -1,4 +1,5 @@
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -48,11 +49,14 @@ def test_all_registered_data():
     ("kind", "key", "invalid"),
     [
         ("policy", "maxQuestionChars", 0),
-        ("policy", "maxHistoryChars", 0),
+        ("policy", "maxBodyBytes", 255),
+        ("policy", "maxHistoryChars", 1999),
         ("policy", "maxResponseChars", 0),
-        ("policy", "maxRunDurationMs", 0),
-        ("policy", "allowanceTtlMs", 0),
-        ("policy", "sessionTtlMs", 0),
+        ("policy", "maxRunDurationMs", 999),
+        ("policy", "staleRunTimeoutMs", 0),
+        ("policy", "allowanceTtlMs", 999),
+        ("policy", "sessionTtlMs", 999),
+        ("policy", "threadsPageSize", 0),
         ("policy", "maxToolRounds", 1),
         ("courses", "date_exceptions", {"algebra": {"2026-02-30": "rescheduled"}}),
         ("legal-title-format", "pattern", "["),
@@ -66,3 +70,13 @@ def test_invalid_json_fields(kind: str, key: str, invalid: object):
     data = json.loads(KINDS[kind][0].read_text(encoding="utf-8"))
     data[key] = invalid
     assert check.validate(kind, data)
+
+
+def test_policy_minimums_agree_with_the_admin_tool():
+    """`set-policy` reads the floors from the TypeScript; the default file is checked by the schema."""
+    source = (registry.ROOT / "backend/scripts/admin-policy.ts").read_text(encoding="utf-8")
+    block = source.split("MINIMUMS", 1)[1].split("};", 1)[0]
+    typescript = dict(re.findall(r"(\w+): (\d+)", block))
+    schema = json.loads((check.DIR / "policy.schema.json").read_text(encoding="utf-8"))["properties"]
+    for name, minimum in typescript.items():
+        assert schema[name].get("minimum") == int(minimum), name

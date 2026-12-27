@@ -37,11 +37,21 @@ test("policy accepts published routes and rejects invalid counters, ratios and r
   }
 });
 
-test("a zero that would stop the service is refused, a zero that turns a limit off is not", () => {
-  for (const name of Object.keys(MINIMUMS)) {
+test("a value too small for the service to work is refused, a zero that turns a limit off is not", () => {
+  for (const [name, minimum] of Object.entries(MINIMUMS)) {
     expect(() => {
-      validatePolicy({ ...defaults, [name]: 0 });
+      validatePolicy({ ...defaults, [name]: minimum - 1 });
     }).toThrow(name);
+  }
+  // The stale timeout also has to outlast the run: its floor is checked with a one-second run.
+  expect(() => {
+    validatePolicy({ ...defaults, maxRunDurationMs: 1000, staleRunTimeoutMs: 1001 });
+  }).not.toThrow();
+  const alone = Object.keys(MINIMUMS).filter((field) => field !== "staleRunTimeoutMs");
+  for (const name of alone) {
+    expect(() => {
+      validatePolicy({ ...defaults, [name]: MINIMUMS[name] ?? 0 });
+    }).not.toThrow();
   }
   expect(() => {
     validatePolicy({ ...defaults, maxQuoteChars: 0, rateLimitPerMinute: 0 });

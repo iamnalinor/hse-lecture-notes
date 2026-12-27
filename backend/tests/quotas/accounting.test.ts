@@ -418,7 +418,7 @@ for (const winner of ["completed", "extended"] as const) {
         guestReserved: 0,
       });
     } else {
-      expect(committed).toEqual({ status: "running", expires_at: at + 1000 });
+      expect(committed).toEqual({ status: "running", expires_at: at + 1000, errorCode: null });
       expect(await readBudgetSnapshot(db, at)).toMatchObject({
         guestActual24h: 0,
         guestReserved: 5000,

@@ -63,7 +63,8 @@ async function didSaveRun(db: TrackedD1, input: FinalizeRunInput): Promise<boole
     }
     const state = await stateAfterFailure(db, input.runId);
     if (state !== null && state.status !== "running") {
-      return state.status === input.finalStatus;
+      // Another finalizer of the same status, the sweeper of expired runs say, stored another message.
+      return state.status === input.finalStatus && state.errorCode === (input.errorCode ?? null);
     }
   }
   return await didFinalizeRunAtomically(db, input);

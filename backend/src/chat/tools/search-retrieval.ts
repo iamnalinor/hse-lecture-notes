@@ -34,9 +34,11 @@ const FULL_TEXT_ONLY_KINDS = new Set(searchPolicy.fullTextOnlyKinds);
 const isSyllabusScope = ({ course, docKind }: BlockScope): boolean =>
   course === "programs" || docKind === "program";
 
-/** What SQLite says about a query FTS5 cannot parse. */
-const MALFORMED_QUERY =
-  /fts5: |malformed MATCH|unterminated string|unknown special query|no such column/iu;
+/**
+What SQLite says about a query FTS5 cannot parse. A missing column is never that: every token of the query is
+quoted, so such an error means a broken schema and is reported.
+*/
+const MALFORMED_QUERY = /fts5: |malformed MATCH|unterminated string|unknown special query/iu;
 
 /**
 FTS5 search; a malformed query yields no rows. Retries with OR when AND matches nothing. A storage failure is an error:

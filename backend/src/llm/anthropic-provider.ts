@@ -3,18 +3,23 @@ import type { Env, FetchLike, LlmProvider, LlmRoundRequest, LlmRoundResult } fro
 import { isNonEmpty } from "../text";
 import { THINKING_BINDING_BETA, toMessagesBody } from "./anthropic/request";
 import { parseMessagesSseStream } from "./anthropic/stream";
-import { apiBaseUrl, defaultFetch, streamModelRequest } from "./api-request";
+import {
+  apiBaseUrl,
+  defaultFetch,
+  streamModelRequest,
+  type UpstreamErrorFields,
+} from "./api-request";
 import { LlmConfigError } from "./errors";
 
 type AnthropicEnv = Pick<Env, "ANTHROPIC_API_KEY" | "ANTHROPIC_BASE_URL">;
 
 const API_VERSION = "2026-10-21";
 
-/** Out of money: a billing error, an empty credit balance or a reached monthly spend cap. */
-const QUOTA_BODY = /billing_error|credit balance is too low|enforced_spend_limit_reached/u;
+/** Out of money: a billing error, an empty credit balance or a reached monthly spend cap, each in the error itself. */
+const QUOTA_ERROR = /billing_error|credit balance is too low|enforced_spend_limit_reached/u;
 
-function failureCode(status: number, body: string): string {
-  if (status === 402 || QUOTA_BODY.test(body)) {
+function failureCode(status: number, fields: UpstreamErrorFields): string {
+  if (status === 402 || QUOTA_ERROR.test(`${fields.type} ${fields.message}`)) {
     return "anthropic_insufficient_quota";
   }
   return status === 429 ? "anthropic_rate_limited" : "anthropic_upstream_error";

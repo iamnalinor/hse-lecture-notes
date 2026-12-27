@@ -33,18 +33,25 @@ for (const bucket of ["high", "low"] as const) {
   }
 }
 
-/** The service cannot work with a zero here: no question fits, a sign-in expires at once, a run ends unstarted. */
+/**
+The smallest values the service works with; `pipeline/schemas/policy.schema.json` repeats them for the default
+file. A limit that only turns something off (`maxQuoteChars`, `rateLimitPerMinute`) has no floor.
+*/
 export const MINIMUMS: Readonly<Record<string, number>> = {
   maxQuestionChars: 1,
-  maxBodyBytes: 1,
-  maxHistoryChars: 1,
+  // The smallest frame of a question: its fields and a short text.
+  maxBodyBytes: 256,
+  // A turn without history spends about 500 characters on its page context and the question.
+  maxHistoryChars: 2000,
   maxResponseChars: 1,
   // A fresh chat spends its first round setting the topic.
   maxToolRounds: 2,
-  maxRunDurationMs: 1,
-  staleRunTimeoutMs: 1,
-  allowanceTtlMs: 1,
-  sessionTtlMs: 1,
+  // Less than a second, and a run ends before the model answers its first round.
+  maxRunDurationMs: 1000,
+  staleRunTimeoutMs: 1000,
+  // `exp` counts whole seconds: a shorter life is over at the moment it is issued.
+  allowanceTtlMs: 1000,
+  sessionTtlMs: 1000,
   threadsPageSize: 1,
 };
 

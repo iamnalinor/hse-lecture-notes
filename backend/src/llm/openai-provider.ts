@@ -1,17 +1,25 @@
 import type { Env, FetchLike, LlmProvider, LlmRoundRequest, LlmRoundResult } from "../types";
 
 import { isNonEmpty } from "../text";
-import { apiBaseUrl, defaultFetch, streamModelRequest } from "./api-request";
+import {
+  apiBaseUrl,
+  defaultFetch,
+  streamModelRequest,
+  type UpstreamErrorFields,
+} from "./api-request";
 import { LlmConfigError } from "./errors";
 import { parseResponsesSseStream } from "./responses-stream";
 
 type OpenAIEnv = Pick<Env, "OPENAI_API_KEY" | "OPENAI_BASE_URL">;
 
-function failureCode(status: number, body: string): string {
+/** Out of money is a `code` of its own; the text of the message is the provider's prose. */
+function failureCode(status: number, fields: UpstreamErrorFields): string {
   if (status !== 429) {
     return "openai_upstream_error";
   }
-  return body.includes("insufficient_quota") ? "openai_insufficient_quota" : "openai_rate_limited";
+  return fields.code === "insufficient_quota" || fields.type === "insufficient_quota"
+    ? "openai_insufficient_quota"
+    : "openai_rate_limited";
 }
 
 /** Standard Responses API with API-key auth. */

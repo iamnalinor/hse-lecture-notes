@@ -6,7 +6,7 @@ import { codePoints, isNonEmpty } from "../../text";
 import { courseArg, optionalStringArg, textArg } from "./args";
 import { ownTitle } from "./block-label";
 import { classifyChronology } from "./chronology";
-import { fitItems, idIfShared, readableLabel } from "./read-block";
+import { fitItems, fitText, idIfShared, readableLabel } from "./read-block";
 import {
   fuseRankings,
   searchFts,
@@ -116,11 +116,15 @@ async function findExactIdMatch(
   if (exact === null || !isInScope) {
     return null;
   }
+  // One hit found by its id: with a small budget its snippet gives way, not the hit.
+  const { snippet, ...hit } = formatSearchItem(ctx, exact);
+  const output = fitText(
+    (text) => JSON.stringify({ results: [{ ...hit, snippet: text }], source: "exact_id" }),
+    snippet,
+    ctx.maxToolOutputChars,
+  );
   return {
-    output: JSON.stringify({
-      results: [formatSearchItem(ctx, exact)],
-      source: "exact_id",
-    }),
+    output,
     step: {
       kind: "search",
       q: query,

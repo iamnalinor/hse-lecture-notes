@@ -256,6 +256,21 @@ function fitSample(
   return shortened.length <= budget ? { count: 1, output: shortened } : { count: 0, output };
 }
 
+/** A refusal that keeps its guidance: a short budget shortens the list of banks, it never drops it. */
+function fittedRefusal(sample: Extract<BankSample, { problems?: never }>, budget: number): string {
+  const { kinds, ...rest } = sample;
+  const { output } = fitItems(
+    kinds,
+    budget,
+    (kept, omitted): Record<string, unknown> => ({
+      ...rest,
+      kinds: kept,
+      ...(omitted > 0 && { kinds_left_out: omitted }),
+    }),
+  );
+  return output;
+}
+
 export async function runSampleProblems(
   args: Record<string, unknown>,
   fetcher: typeof fetch = fetch,
@@ -263,8 +278,13 @@ export async function runSampleProblems(
 ): Promise<{ output: string; step: ChatStep }> {
   const parsed = parseSampleArgs(args);
   if ("error" in parsed) {
+    // The names of the banks guide the next call: a short budget shortens the list, it never drops it.
     return {
-      output: JSON.stringify(parsed),
+      output: fitText(
+        (message) => JSON.stringify({ error: message }),
+        parsed.error,
+        maxOutputChars,
+      ),
       step: { kind: "sample", target: "генератор вариантов", state: "error" },
     };
   }
@@ -279,7 +299,10 @@ export async function runSampleProblems(
     const bank: Bank = await res.json();
     const sample = sampleFromBank(bank, parsed);
     if (sample.problems === undefined) {
-      return { output: JSON.stringify(sample), step: { kind: "sample", target, state: "done" } };
+      return {
+        output: fittedRefusal(sample, maxOutputChars),
+        step: { kind: "sample", target, state: "done" },
+      };
     }
     const { count, output } = fitSample(sample, maxOutputChars);
     return { output, step: { kind: "sample", target, state: "done", count } };

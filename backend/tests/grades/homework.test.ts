@@ -104,6 +104,10 @@ test("after failed polls a solution could have been sent since the last page the
   expect(points("2026-12-27T10:00:00", 0)).toEqual([0.5, 1]);
 });
 
+test("a page made at the deadline itself leaves no on-time solution", () => {
+  expect(points("2026-12-20T10:00:00", at("2026-12-19T10:00:00"))).toEqual([0.75, 0.75]);
+});
+
 test("a dash or a dot for a missing patronymic is dropped, and the times are still found", () => {
   for (const name of ["примеров ё. -.", "примеров ё. .", "примеров ё."]) {
     const contests = { 2402: { [name]: { 1: "AC" as const } } };
