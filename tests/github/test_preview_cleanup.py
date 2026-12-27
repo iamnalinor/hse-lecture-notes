@@ -96,6 +96,14 @@ def test_an_unexpected_answer_fails_before_deleting_anything(api, body: str) -> 
     assert deleted == []
 
 
+def test_a_route_without_a_script_is_left_alone(api) -> None:
+    # A route of another kind, to a page, has no `script` at all.
+    routes = ok([{"id": "r1", "script": WORKER}, {"id": "r2"}, {"id": "r3", "script": None}])
+    result, deleted = api(routes=routes)
+    assert result.returncode == 0, result.stderr
+    assert deleted == ["delete-route r1", f"delete-script {WORKER}?force=true"]
+
+
 def test_a_preview_that_is_already_gone_is_a_notice(api) -> None:
     result, deleted = api(routes=ok([{"id": "r2", "script": "hse-api"}]), scripts=ok([{"id": "hse-api"}]))
     assert result.returncode == 0, result.stderr

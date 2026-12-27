@@ -1,6 +1,7 @@
 import os
 import re
 import subprocess
+from fnmatch import fnmatchcase
 from pathlib import Path
 
 import pytest
@@ -219,24 +220,89 @@ def test_required_inputs():
         assert "content/prep/**/*-bank.yaml" in workflow("backend.yml")["on"][event]["paths"]
 
 
+def release_guard() -> dict:
+    return next(
+        s for s in workflow("backend.yml")["jobs"]["deploy"]["steps"] if "superseded" in s.get("name", "")
+    )
+
+
 def test_backend_replay(repo):
+    """The deploy step, run against a repository whose main moved on after the release was checked out."""
+    guard = release_guard()
     (repo / "backend").mkdir()
     worker = repo / "backend/api.ts"
     worker.write_text("v1")
+    triggers = workflow("backend.yml")["on"]["push"]["paths"]
+    bundled = {}
+    for path in guard["env"]["BUNDLED"].split()[1:]:
+        file = repo / path / "x.ts" if f"{path}/**" in triggers else repo / path
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text("v1")
+        bundled[path] = file
     git(repo, "add", ".")
-    git(repo, "commit", "-qm", "worker")
+    git(repo, "commit", "-qm", "release")
+    release = git(repo, "rev-parse", "HEAD")
     git(repo, "branch", "release")
     git(repo, "remote", "add", "origin", str(repo))
-    steps = workflow("backend.yml")["jobs"]["deploy"]["steps"]
-    guard = next(s["run"] for s in steps if "HEAD:backend" in s.get("run", ""))
-    for path, expected in [(repo / "README.md", 0), (worker, 1)]:
+    cases = [
+        (repo / "README.md", 0),
+        (worker, 1),
+        *[(file, 1) for file in bundled.values()],
+        (repo / "web/x.ts", 0),
+    ]
+    for path, expected in cases:
         git(repo, "switch", "main")
+        git(repo, "reset", "-q", "--hard", release)
         path.write_text("v2")
-        git(repo, "commit", "-qam", "update")
+        git(repo, "add", ".")
+        git(repo, "commit", "-qm", "update")
         git(repo, "switch", "release")
-        assert subprocess.run(["bash", "-ec", guard], cwd=repo, check=False).returncode == expected
+        run = subprocess.run(
+            ["bash", "-ec", guard["run"]],
+            cwd=repo,
+            env={**os.environ, **guard["env"]},
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert run.returncode == expected, run.stdout + run.stderr
     index = workflow("chat-index.yml")["jobs"]["chat-index"]
     assert all("init-db" not in s.get("run", "") for s in index["steps"])
+
+
+IMPORT = re.compile(r'(?:from|import)\s*\(?\s*"(\.[^"]+)"')
+
+
+def web_modules_bundled_by(worker: Path, web: Path) -> set[str]:
+    """Files under `web` that the sources under `worker/src` import, directly or through each other."""
+    web = web.resolve()
+    seen: set[Path] = set()
+    stack = [p for p in worker.rglob("*.ts") if "node_modules" not in p.parts]
+    while stack:
+        path = stack.pop().resolve()
+        if path in seen:
+            continue
+        seen.add(path)
+        for name in IMPORT.findall(path.read_text(encoding="utf-8")):
+            target = (path.parent / name).resolve()
+            candidates = [target, target.with_suffix(".ts"), target.with_suffix(".tsx"), target / "index.ts"]
+            stack.append(next((c for c in candidates if c.is_file()), target))
+    return {p.relative_to(web.parent).as_posix() for p in seen if web in p.parents}
+
+
+def test_the_release_guard_sees_everything_the_worker_bundles():
+    """A module the Worker takes from web/ is compared by the guard and starts a newer run when it changes."""
+    config = workflow("backend.yml")
+    triggers = [*config["on"]["push"]["paths"], *config["on"]["pull_request"]["paths"]]
+    bundled = release_guard()["env"]["BUNDLED"].split()
+    assert bundled[0] == "backend"
+    for path in bundled:
+        assert path in triggers or f"{path}/**" in triggers, path
+    for module in sorted(
+        web_modules_bundled_by(WORKFLOWS.parents[1] / "backend/src", WORKFLOWS.parents[1] / "web")
+    ):
+        assert any(module == path or module.startswith(f"{path}/") for path in bundled), module
+        assert any(fnmatchcase(module, pattern) for pattern in triggers), module
 
 
 @pytest.mark.parametrize("mode", ["delete", "move"])
