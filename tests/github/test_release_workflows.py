@@ -292,10 +292,11 @@ def web_modules_bundled_by(worker: Path, web: Path) -> set[str]:
     return {p.relative_to(web.parent).as_posix() for p in seen if web in p.parents}
 
 
-def test_the_release_guard_sees_everything_the_worker_bundles():
+@pytest.mark.parametrize("event", ["push", "pull_request"])
+def test_the_release_guard_sees_everything_the_worker_bundles(event: str):
     """A module the Worker takes from web/ is compared by the guard and starts a newer run when it changes."""
     config = workflow("backend.yml")
-    triggers = [*config["on"]["push"]["paths"], *config["on"]["pull_request"]["paths"]]
+    triggers = config["on"][event]["paths"]
     bundled = release_guard()["env"]["BUNDLED"].split()
     assert bundled[0] == "backend"
     for path in bundled:
