@@ -24,6 +24,8 @@ export type MarkField = {
 export const markKey = (work: string, part?: string): string =>
   part === undefined ? work : `${work}/${part}`;
 
+const roundHalfUp = (value: number): number => Math.floor(value + 0.5 + EPS);
+
 /** Drops the noise of binary fractions and nothing more. */
 const cleaned = (value: number): number => Math.round(value * 1e12) / 1e12;
 
@@ -45,7 +47,12 @@ export const markFields = (stage: PudStage, row: GradeRow): readonly MarkField[]
 
 export const fieldMark = (field: MarkField, marks: Marks): number | undefined => {
   const mark = marks[field.key];
-  return mark === undefined ? undefined : Math.max(0, Math.min(field.inputMax, mark));
+  if (mark === undefined) {
+    return undefined;
+  }
+  const taken = Math.max(0, Math.min(field.inputMax, mark));
+  // A mark kept from before or taken from a sheet may be a fraction: the calculator shows what counts.
+  return field.isRounded ? roundHalfUp(taken) : taken;
 };
 
 /** `7,5` → 7.5, `7,` → 7; `undefined` for an empty field. */
@@ -78,9 +85,10 @@ const typedDigits = (text: string, max: number): Digits | undefined => {
 
 /**
 What a field shows for a typed or pasted text: a point becomes a comma, and digits that do not fit before the comma go
-after it (`99` → `9,9`, `825` → `8,25`). Up to hundredths. `undefined` for a text that is not a mark up to the maximum.
+after it (`99` → `9,9`, `825` → `8,25`). Up to hundredths. `undefined` for a text that is not a mark up to the maximum,
+and for a fraction where only whole marks are given.
 */
-export const typeMark = (text: string, max: number): string | undefined => {
+export const typeMark = (text: string, max: number, isWhole = false): string | undefined => {
   const typed = text.trim();
   if (typed === "") {
     return "";
@@ -91,11 +99,12 @@ export const typeMark = (text: string, max: number): string | undefined => {
   }
   const [whole, decimals] = digits;
   const hasComma = decimals !== "" || /[.,]/u.test(typed);
+  if (isWhole && hasComma) {
+    return undefined;
+  }
   const shown = hasComma ? `${whole},${decimals.slice(0, 2)}` : whole;
   return (parseMark(shown) ?? 0) <= max + EPS ? shown : undefined;
 };
-
-const roundHalfUp = (value: number): number => Math.floor(value + 0.5 + EPS);
 
 const ROUND: Readonly<Record<PudStage["rounding_mode"], (value: number) => number>> = {
   arithmetic: roundHalfUp,
@@ -116,7 +125,7 @@ export type CalculatedGrade = {
   */
   readonly isFailed: boolean;
   readonly rounded: number;
-  /** The sum, or the lowest mark of the failed blocking works, which replaces it. */
+  /** The sum, or the mark that replaces it when a failed work is the whole grade. */
   readonly value: number;
 };
 
@@ -192,11 +201,12 @@ export const calculateGrade = (
   }
   const counted = rows.map((row) => countRow(stage, row, marks));
   const value = totalPoints(stage, rows, marks);
-  const failedMarks = counted
-    .filter((work) => isUnderThreshold(work) && !isMissed(stage, work.row, marks))
-    .map((work) => markOf(work));
-  if (failedMarks.length > 0) {
-    const mark = Math.min(...failedMarks);
+  const failedGrade = counted.find(
+    (work) =>
+      work.row.isGradeWhenFailed && isUnderThreshold(work) && !isMissed(stage, work.row, marks),
+  );
+  if (failedGrade !== undefined) {
+    const mark = markOf(failedGrade);
     return { isFailed: true, rounded: ROUND[stage.rounding_mode](mark), value: mark };
   }
   const hasMissed = rows.some((row) => isMissed(stage, row, marks));

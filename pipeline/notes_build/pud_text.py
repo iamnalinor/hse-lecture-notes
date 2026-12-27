@@ -38,10 +38,6 @@ ROUNDING = {
     "floor": "Вниз, дробная часть отбрасывается",
     "floor_below_4": "Ниже 4,0 вниз, от 4,0 арифметическое",
 }
-FAILED_BLOCKING = (
-    "Если оценка за блокирующую работу ниже порога, итог равен этой оценке, "
-    "а если таких работ несколько — самой низкой из них."
-)
 # HSE rounds arithmetically when a syllabus does not say how (`/legal/popatkus/#p_14`).
 DEFAULT_ROUNDING = "arithmetic"
 
@@ -180,6 +176,7 @@ def _work_rows(el: dict) -> list[str]:
             if el.get("blocking")
             else []
         ),
+        *(["ниже порога ставят оценку за эту работу"] if el.get("fail_is_grade") else []),
         *([el["note"]] if "note" in el else []),
     ]
     name = f"{el['name']} ({'; '.join(details)})" if details else el["name"]
@@ -209,7 +206,6 @@ def _stage(stage: dict) -> str:
             *_formula(stage),
             "\n".join(["| Элемент | Когда | Вес |", "|---|---|---|", *works]),
             *(["Веса работ в таблице — для тех, кто не идет на экзамен."] if exam is not None else []),
-            *([FAILED_BLOCKING] if any(el.get("blocking") for el in stage["elements"]) else []),
             f"Округление: {rounding}{source}{_rounded_works(stage)}.",
         ]
     )

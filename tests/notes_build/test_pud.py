@@ -94,6 +94,13 @@ def test_a_name_off_the_standard_list_is_marked():
     assert any("not a standard name" in e for e in errors_of(MINIMAL.replace("name: КР-1", "name: Quiz-1")))
 
 
+def test_a_failed_work_may_be_the_grade_only_with_a_threshold():
+    text = MINIMAL.replace("blocking: true }", "blocking: true, threshold: 0.3, fail_is_grade: true }")
+    assert load_text(text)["grading"][0]["elements"][2]["fail_is_grade"] is True
+    with pytest.raises(pud.PudError, match="threshold"):
+        load_text(MINIMAL.replace("blocking: true }", "blocking: true, fail_is_grade: true }"))
+
+
 def test_blocking_threshold_defaults_to_35_percent():
     elements = load_text(MINIMAL)["grading"][0]["elements"]
     assert elements[2]["threshold"] == 0.35
@@ -227,8 +234,6 @@ def test_markdown_has_the_whole_syllabus():
     assert f"С экзаменом: оценка = 0,3 · ({works}) + 0,7 · Экзамен." in markdown
     assert "| СР (блокирующий, порог 3,5) | сессия модуля 2 | 61 % |" in markdown
     assert "| — ИДЗ-2 | до 25 декабря | 6 % |" in markdown
-    assert pud_text.FAILED_BLOCKING in markdown
-    assert pud_text.FAILED_BLOCKING not in pud_text.markdown(load_text(text.replace(", blocking: true", "")))
     assert "[по ПОПАТКУС](/legal/popatkus/#p_14)" in markdown
 
 

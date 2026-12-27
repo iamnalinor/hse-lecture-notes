@@ -100,6 +100,38 @@ describe("grade calculator page", () => {
     forgetCalculators("");
   });
 
+  it("takes only whole marks for a work the syllabus rounds", () => {
+    const page = PudPageSchema.parse({
+      ...PAGE,
+      grading: [
+        {
+          ...PAGE.grading[0],
+          elements: [
+            { name: "КР-1", rounded: true, weight: 0.4 },
+            { name: "ДЗ", weight: 0.6 },
+          ],
+          optional_exam: undefined,
+        },
+      ],
+    });
+    const first = renderCalculator();
+    set("КР-1", "7.5");
+    first.unmount();
+
+    renderCalculator({ page });
+    const field = screen.getByRole("textbox", { name: "КР-1" });
+    expect(field).toHaveValue("8");
+    expect(slider("КР-1")).toHaveAttribute("step", "1");
+    expect(slider("ДЗ")).toHaveAttribute("step", "0.1");
+    typeMark("КР-1", "7");
+    typeMark("КР-1", "7,5");
+    typeMark("КР-1", "75");
+    expect(field).toHaveValue("7");
+    expect(result()).toBe("Итог2,80");
+    typeMark("КР-1", "10");
+    expect(field).toHaveValue("10");
+  });
+
   it("clamps saved marks when a syllabus lowers the input limit", () => {
     const first = renderCalculator();
     set("КР-1", "10");
@@ -221,8 +253,8 @@ describe("grade calculator page", () => {
     expect(result()).toBe("Итог7,60");
     expect(screen.getByText("7,60")).not.toHaveClass("text-red");
     set("КР-1", "2");
-    expect(result()).toBe(failed("Итог2,00"));
-    expect(within(screen.getByRole("status")).getByText("2,00")).toHaveClass("text-red");
+    expect(result()).toBe(failed("Итог6,80"));
+    expect(screen.getByText("6,80")).toHaveClass("text-red");
   });
 
   it("takes no marks in the published page until its script runs", () => {

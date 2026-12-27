@@ -162,21 +162,16 @@ describe("grade calculator", () => {
     expect(shareOf(bonus)).toEqual({ points: same(0.5 * weight), weight: undefined });
   });
 
-  it("takes the lowest mark of the failed blocking works for the grade", () => {
+  it("fails the semester for a blocking work under its threshold", () => {
     const elements = WORKS.map((work) => ({ ...work, blocking: true, threshold: 0.35 }));
-    expect(gradeOf({ elements }, { ДЗ: 10, КР: 3.4 })).toEqual({
-      isFailed: true,
-      rounded: 3,
-      value: 3.4,
-    });
-    expect(gradeOf({ elements }, { ДЗ: 2, КР: 3.4 })?.value).toBe(2);
+    expect(gradeOf({ elements }, { ДЗ: 10, КР: 3.4 })).toMatchObject({ isFailed: true });
     expect(gradeOf({ elements }, { ДЗ: 10, КР: 3.5 })?.isFailed).toBe(false);
     // An empty work counts as a zero.
     expect(gradeOf({ elements }, { ДЗ: 10 })?.isFailed).toBe(true);
   });
 
-  it("waits for the mark of a blocking exam before it replaces the sum", () => {
-    const exam = { blocking: true, name: "Экзамен", threshold: 0.3 };
+  it("takes the mark of the failed exam for the grade where the syllabus says so", () => {
+    const exam = { blocking: true, fail_is_grade: true, name: "Экзамен", threshold: 0.3 };
     const elements = [
       { name: "ДЗ", weight: 0.6 },
       { ...exam, weight: 0.4 },

@@ -83,6 +83,7 @@ const Work = ({
     return (
       <>
         <MarkControl
+          isWhole={field.isRounded}
           label={
             field.inputMax === 10 ? label : `${label}, максимум ${formatFieldMark(field.inputMax)}`
           }
