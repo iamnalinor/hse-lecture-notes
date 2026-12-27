@@ -33,11 +33,12 @@ export const PudIndexSchema = z.array(PudIndexEntrySchema);
 const WhenSchema = z.string();
 
 const PartSchema = z.object({ name: z.string(), when: WhenSchema.optional() });
+const InputMaxSchema = z.number().positive().max(10).optional();
 const ElementSchema = z.object({
   blocking: z.boolean().default(false),
   /** Under the threshold the grade is the mark of this work. */
   fail_is_grade: z.boolean().default(false),
-  input_max: z.number().positive().max(10).optional(),
+  input_max: InputMaxSchema,
   name: z.string(),
   note: z.string().optional(),
   parts: z.array(PartSchema).default([]),
@@ -48,6 +49,7 @@ const ElementSchema = z.object({
 export type PudElement = z.infer<typeof ElementSchema>;
 
 const OptionalExamSchema = z.object({
+  input_max: InputMaxSchema,
   skip_from: z.number(),
   skip_grade: z.number().optional(),
   /** Those who missed a work cannot skip the exam. */

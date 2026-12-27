@@ -17,6 +17,12 @@ vi.mock("#web/shared/chat/session/context.tsx", () => ({ useChat: () => history 
 
 const header = () => <ChatPanelHeader historyOpen onClose={vi.fn()} onToggleHistory={vi.fn()} />;
 
+it("offers another page even when one thread fits without scrolling", () => {
+  render(header());
+  fireEvent.click(screen.getByRole("button", { name: "Показать еще" }));
+  expect(history.loadMore).toHaveBeenCalledOnce();
+  history.loadMore.mockClear();
+});
 it("loads older chats near the bottom and offers a manual retry on failure", () => {
   const view = render(header());
   const menu = screen.getByRole("group", { name: "История чатов" });

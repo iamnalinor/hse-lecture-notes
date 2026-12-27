@@ -3,13 +3,14 @@ const NETWORK_ERRORS: ReadonlySet<string> = new Set(["AbortError", "TimeoutError
 
 export const isNetworkFailure = (error: Error): boolean => NETWORK_ERRORS.has(error.name);
 
-/** How `fetch` says that no answer arrived; any other `TypeError` was thrown by the code of the page. */
-const FETCH_GOT_NO_ANSWER =
-  /failed to fetch|networkerror when attempting to fetch|load failed|network connection was lost|appears to be offline/iu;
-
-/** A request that got no answer. Unlike `isNetworkFailure` it does not take a `TypeError` of the page itself for one. */
-export const isFetchFailure = (error: Error): boolean =>
-  error.name === "TypeError" ? FETCH_GOT_NO_ANSWER.test(error.message) : isNetworkFailure(error);
+/** Storage and other page operations can also throw AbortError or TimeoutError. */
+const failedRequests = new WeakSet<Error>();
+export const markFetchFailure = (error: unknown): void => {
+  if ((error instanceof Error || error instanceof DOMException) && isNetworkFailure(error)) {
+    failedRequests.add(error);
+  }
+};
+export const isFetchFailure = (error: Error): boolean => failedRequests.has(error);
 
 /** The technical reason shown beside the Russian explanation. */
 export const failureDetail = (error: unknown): string => {

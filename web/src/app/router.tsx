@@ -231,36 +231,34 @@ export const appRoutes = (queryClient: QueryClient): RouteObject[] => {
   const data = pageData(queryClient);
   return [
     {
-      loader: async () => await loadSharedData(queryClient),
+      Component: SiteLayout,
       children: [
-        { index: true, lazy: async () => await PAGES.home(), loader: data.home },
-        contestsRoute(),
-        page("legal", PAGES.legal),
-        page("programs", PAGES.pudList, data.pudList),
-        page("programs/:pudId", PAGES.pud, data.pud),
-        page("grades", PAGES.grades),
-        page("grades/calculator", PAGES.calculatorCourses, data.pudList),
-        page("grades/calculator/:pudId", PAGES.calculator, data.pud),
-        page("legal/:docId", PAGES.legalDoc, data.legalDoc),
-        page(`${EXTRA_SCOPE}/:course/:docId`, PAGES.extra, data.extra),
-        page(":course", PAGES.course, data.course),
-        page(":course/theory", PAGES.theory, data.courseDoc),
-        { Component: LegacyProgramRedirect, path: ":course/program" },
-        { Component: LegacyPdfRedirect, path: "pdf/:file" },
-        ...PREP_IDS.map((id) => page(`:course/${id}`, PAGES.prep, data.courseDoc)),
-        page(":course/:weekId", PAGES.lecture, data.lecture),
+        {
+          loader: async () => await loadSharedData(queryClient),
+          children: [
+            { index: true, lazy: async () => await PAGES.home(), loader: data.home },
+            contestsRoute(),
+            page("legal", PAGES.legal),
+            page("programs", PAGES.pudList, data.pudList),
+            page("programs/:pudId", PAGES.pud, data.pud),
+            page("grades", PAGES.grades),
+            page("grades/calculator", PAGES.calculatorCourses, data.pudList),
+            page("grades/calculator/:pudId", PAGES.calculator, data.pud),
+            page("legal/:docId", PAGES.legalDoc, data.legalDoc),
+            page(`${EXTRA_SCOPE}/:course/:docId`, PAGES.extra, data.extra),
+            page(":course", PAGES.course, data.course),
+            page(":course/theory", PAGES.theory, data.courseDoc),
+            { Component: LegacyProgramRedirect, path: ":course/program" },
+            { Component: LegacyPdfRedirect, path: "pdf/:file" },
+            ...PREP_IDS.map((id) => page(`:course/${id}`, PAGES.prep, data.courseDoc)),
+            page(":course/:weekId", PAGES.lecture, data.lecture),
+            { path: "*", loader: notFound },
+          ],
+          Component: DocumentRoutes,
+          ErrorBoundary: RouteError,
+          HydrateFallback: ShellFallback,
+        },
       ],
-      element: (
-        <SiteLayout>
-          <DocumentRoutes />
-        </SiteLayout>
-      ),
-      ErrorBoundary: RouteError,
-      hydrateFallbackElement: (
-        <SiteLayout>
-          <ShellFallback />
-        </SiteLayout>
-      ),
     },
   ];
 };

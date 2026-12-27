@@ -1,5 +1,6 @@
 import { fireEvent, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { Link, useNavigate } from "react-router";
 import { describe, expect, it } from "vitest";
 
 import { FragmentView } from "#web/shared/reader/fragment-view.tsx";
@@ -16,6 +17,31 @@ const THEOREM = `
   <div class="nb-head"><span class="nb-name">Теорема 4.3 (разложение Лапласа)</span></div>
   <div class="nb-body"><p>Определитель равен сумме.</p></div>
 </div>`;
+
+const Controls = () => {
+  const navigate = useNavigate();
+  return (
+    <>
+      <Link to="#heading">Anchor</Link>
+      <button
+        onClick={() => {
+          void navigate(-1);
+        }}
+        type="button"
+      >
+        Back
+      </button>
+      <button
+        onClick={() => {
+          void navigate(1);
+        }}
+        type="button"
+      >
+        Forward
+      </button>
+    </>
+  );
+};
 
 describe("FragmentView blocks", () => {
   it("draws the label and the title of a theorem", () => {
@@ -101,6 +127,33 @@ describe("FragmentView proofs and problems", () => {
     back.unmount();
     view(html);
     expect(openness()).toEqual([true, true]);
+  });
+
+  it("restores both fold states on Back and Forward within the same document", async () => {
+    const user = userEvent.setup();
+    renderWithApp(
+      <>
+        <Controls />
+        <FragmentView
+          course="algebra"
+          docId="04_x"
+          html={`<div class="nb-proof"><p>${"слово ".repeat(200)}</p></div>`}
+          lecture={4}
+        />
+      </>,
+    );
+    const proof = document.querySelector("details");
+    if (proof === null) {
+      throw new Error("missing proof");
+    }
+    await user.click(screen.getByText("Anchor"));
+    proof.open = false;
+    fireEvent(proof, new Event("toggle"));
+    await user.click(screen.getByText("Back"));
+    expect(proof).toBeInTheDocument();
+    expect(proof.open).toBe(true);
+    await user.click(screen.getByText("Forward"));
+    expect(proof.open).toBe(false);
   });
 
   it("ends every proof with one QED mark", () => {

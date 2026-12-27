@@ -60,6 +60,19 @@ def test_optional_exam_makes_the_elements_an_accumulated_grade():
     assert any("accumulated grade add up to 1.1, not 1" in e for e in errors), errors
 
 
+def test_web_marks_keep_their_limits_and_weights():
+    page = pud.load(CONTENT / "pud" / "nis-web.yaml")
+    stage = pud_text.site_page(page, {})["grading"][0]
+    assert [(work["weight"], work.get("input_max", 10)) for work in stage["elements"]] == [
+        (0.4, 10),
+        (0.5, 8),
+        (0.1, 10),
+    ]
+    exam = stage["optional_exam"]
+    assert (exam["weight"], exam["input_max"]) == (0.6, 8)
+    assert "Экзамен (по желанию; максимум 8)" in pud_text.markdown(page)
+
+
 def test_every_calculator_field_has_its_own_key():
     text = MINIMAL.replace("name: ИДЗ-2", "name: ИДЗ-1")
     assert any("'ИДЗ/ИДЗ-1' is listed twice" in e for e in errors_of(text))
@@ -250,7 +263,10 @@ def test_the_site_and_the_markdown_count_the_grade_alike():
         const stages = {json.dumps(stages, ensure_ascii=False)};
         console.log(JSON.stringify(stages.map((stage) => ({{
           formulas: [false, true].map((isTaken) => formulaText(gradeFormula(stage, isTaken))),
-          weights: gradeRows(stage, false).flatMap((row) => [row, ...row.parts].map((r) => formatWeight(r.weight))),
+          weights: [
+            ...gradeRows(stage, false).flatMap((row) => [row, ...row.parts].map((r) => formatWeight(r.weight))),
+            ...(stage.optional_exam ? [formatWeight(stage.optional_exam.weight)] : []),
+          ],
         }}))));
     """
     run = subprocess.run(["bun", "-e", script], cwd=ROOT, capture_output=True, text=True, check=True)
@@ -263,8 +279,9 @@ def test_the_site_and_the_markdown_count_the_grade_alike():
             formulas = [formula.replace(pud_text.NBSP, " ") for formula in site["formulas"]]
             assert all(f"ценка = {formula}" in sections["grading"] for formula in formulas), page["id"]
             weights += [weight.replace(pud_text.NBSP, " ") for weight in site["weights"]]
-        rows = [row for row in sections.get("grading", "").splitlines() if "(по желанию)" not in row]
-        assert re.findall(r"\| ([\d,]+ %) \|$", "\n".join(rows), re.MULTILINE) == weights, page["id"]
+        assert re.findall(r"\| ([\d,]+ %) \|$", sections.get("grading", ""), re.MULTILINE) == weights, page[
+            "id"
+        ]
 
 
 def test_the_site_reads_the_data_of_every_syllabus(tmp_path: Path):

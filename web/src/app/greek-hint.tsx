@@ -49,12 +49,19 @@ export const GreekHint = () => {
       event.stopPropagation();
       close();
     };
+    const observer = new MutationObserver(() => {
+      if (!letter.isConnected) {
+        close();
+      }
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
     const controller = new AbortController();
     const options = { capture: true, signal: controller.signal };
     document.addEventListener("pointerdown", close, options);
     document.addEventListener("keydown", escape, options);
     globalThis.addEventListener("scroll", close, options);
     return () => {
+      observer.disconnect();
       controller.abort();
     };
   }, [letter]);

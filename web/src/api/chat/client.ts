@@ -9,7 +9,13 @@ import type {
 import { BrowserVerificationError, ensureBrowserAllowance } from "./access.ts";
 import { apiJson, describeApiFailure, getChatEnvConfig, isExpiredSession } from "./http.ts";
 import { runStatusResponse, TelegramSessionSchema, threadResponse } from "./response-schemas.ts";
-import { assertSameSession, readStoredAuth, replaceChatAuth, withChatLock } from "./storage.ts";
+import {
+  assertSameSession,
+  expireSession,
+  readStoredAuth,
+  replaceChatAuth,
+  withChatLock,
+} from "./storage.ts";
 import { openTelegramLoginPopup, type TurnstileHooks } from "./widgets.ts";
 
 export { type ChatAccess, ensureChatAllowance } from "./account.ts";
@@ -64,14 +70,7 @@ const readHistoryPage = async (
     return canRetry ? await readHistoryPage(url, current, false) : null;
   }
   if (auth.sessionToken !== null && isExpiredSession(res)) {
-    await replaceChatAuth(auth.sessionToken, {
-      browserToken: auth.browserToken,
-      sessionToken: null,
-      user: null,
-      tier: "guest",
-      allowanceToken: null,
-      allowanceExpiresAt: 0,
-    });
+    await expireSession(auth.sessionToken);
   }
   if (!res.ok) {
     throw new Error(describeApiFailure(res));

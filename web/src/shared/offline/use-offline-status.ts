@@ -114,16 +114,19 @@ export const useOfflineStatus = (): OfflineStatus => {
   const [progress, setProgress] = useState({ done: 0, total: 0 });
   useRecountOnCache();
 
-  const manifest = useQuery({
+  const manifestQuery = useQuery({
+    networkMode: "always",
     enabled: isOfflineSupported(),
     gcTime: Infinity,
     queryFn: fetchOfflineManifest,
     queryKey: ["offline-manifest"],
     staleTime: Infinity,
     throwOnError: false,
-  }).data;
+  });
+  const manifest = manifestQuery.data;
 
   const countQuery = useQuery({
+    networkMode: "always",
     enabled: manifest !== undefined,
     queryFn: async () =>
       manifest === undefined
@@ -160,7 +163,7 @@ export const useOfflineStatus = (): OfflineStatus => {
   return {
     canDownload: isControlled && manifest !== undefined,
     count,
-    countError: countQuery.error,
+    countError: manifestQuery.error ?? countQuery.error,
     download: downloadState(download, progress, background),
     startDownload: () => {
       download.mutate();

@@ -4,6 +4,7 @@ import type { TurnstileHooks } from "#web/api/chat/widgets.ts";
 
 import { type ChatAccess, getChatEnvConfig } from "#web/api/chat/client.ts";
 import {
+  expireSession,
   invalidateAllowance,
   KEY_AUTH,
   readStoredAuth,
@@ -40,6 +41,8 @@ const connectStream = (
   callbacks: ChatStreamCallbacks,
 ): ActiveChatStream | null => {
   try {
+    // Capture the session actually sent, since a newer one may be active when the reply arrives.
+    const { sessionToken } = readStoredAuth();
     return openChatMessageStream(
       getChatEnvConfig().apiUrl,
       {
@@ -53,19 +56,17 @@ const connectStream = (
           args.retryMessage === undefined || args.retryMessage.runId === null
             ? null
             : args.retryMessage.id,
-        // Read now: the account may have changed while the allowance was being checked.
-        sessionToken: readStoredAuth().sessionToken,
+        sessionToken,
         text: args.text,
         threadId: args.activeThreadId,
       },
       {
         ...callbacks,
         onError: (error) => {
-          // The next question renews what the server rejected. After a refusal the client
-          // invalidates the allowance, and the next check clears a session that no longer
-          // verifies from local storage.
-          if (error.code === "allowance_expired" || error.code === "session_expired") {
+          if (error.code === "allowance_expired") {
             void invalidateAllowance(allowance.allowanceToken);
+          } else if (sessionToken !== null && error.code === "session_expired") {
+            void expireSession(sessionToken);
           }
           callbacks.onError(error);
         },

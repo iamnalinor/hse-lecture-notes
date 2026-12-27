@@ -3,6 +3,7 @@ import { render, screen } from "@testing-library/react";
 import { createMemoryRouter, type RouteObject, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { readData } from "#web/api/read-data.ts";
 import { createQueryClient } from "#web/app/query-client.ts";
 import { RouteError } from "#web/app/route-error.tsx";
 import { appRoutes } from "#web/app/router.tsx";
@@ -78,6 +79,32 @@ describe("RouteError", () => {
       await screen.findByText("Cannot read properties of undefined (reading 'rows')"),
     ).toBeVisible();
     expect(screen.queryByText(/Нет интернета/u)).toBeNull();
+  });
+
+  it.each(["AbortError", "TimeoutError"])(
+    "does not mistake storage %s for a failed fetch",
+    async (name) => {
+      connection.isOnline = false;
+      const error = new DOMException("storage interrupted", name);
+      show(throwing(error), "/");
+      expect(await screen.findByText(/storage interrupted/u)).toBeVisible();
+    },
+  );
+
+  it("explains an offline timeout during a page request", async () => {
+    connection.isOnline = false;
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new DOMException("timeout", "TimeoutError")));
+    show(
+      [
+        {
+          path: "/",
+          loader: async () => await readData("/data/index.json"),
+          errorElement: <RouteError />,
+        },
+      ],
+      "/",
+    );
+    expect(await screen.findByText(/Нет интернета/u)).toBeVisible();
   });
 
   it("names the thrown value when it is not an error", async () => {

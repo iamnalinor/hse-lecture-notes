@@ -196,6 +196,24 @@ export const replaceChatAuth = async (
   });
 };
 
+/** An expired account does not invalidate this browser's admission to chat and the relay. */
+export const expireSession = async (expected: string): Promise<void> => {
+  await withChatLock("auth-update", () => {
+    const current = readStoredAuth();
+    if (current.sessionToken !== expected) {
+      return;
+    }
+    writeStoredAuth({
+      ...current,
+      sessionToken: null,
+      user: null,
+      tier: "guest",
+      maxQuestionChars: undefined,
+    });
+    globalThis.window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+  });
+};
+
 export const invalidateAllowance = async (rejectedToken: string): Promise<void> => {
   await withChatLock("auth-update", () => {
     const auth = readStoredAuth();

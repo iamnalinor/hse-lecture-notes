@@ -3,9 +3,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   cacheNames,
   contentHash,
+  DOWNLOAD_HEADER,
   HASH_HEADER,
   MANIFEST_PATH,
   type OfflineManifest,
+  UNSAVED_HEADER,
 } from "#web/domain/offline.ts";
 
 const ORIGIN = "https://notes.test";
@@ -108,12 +110,16 @@ const startWorker = async (served: (path: string) => string = bodyOf, shell?: st
   });
   await import("../../sw/service-worker.ts");
 
-  const request = async (path: string, headers?: HeadersInit): Promise<string> => {
+  const readResponse = async (path: string, headers?: HeadersInit, isNavigation = false) => {
     const background: Promise<unknown>[] = [];
     const answers: Promise<Response>[] = [];
+    const request = new Request(urlOf(path), headers === undefined ? {} : { headers });
+    if (isNavigation) {
+      Object.defineProperty(request, "mode", { value: "navigate" });
+    }
     listeners.get("fetch")?.({
       clientId: "tab",
-      request: new Request(urlOf(path), headers === undefined ? {} : { headers }),
+      request,
       respondWith: (response: Promise<Response>) => {
         answers.push(response);
       },
@@ -122,9 +128,11 @@ const startWorker = async (served: (path: string) => string = bodyOf, shell?: st
       },
     });
     const [response] = await Promise.all(answers);
-    const text = (await response?.text()) ?? "";
     await Promise.all(background);
-    return text;
+    return response;
+  };
+  const request = async (path: string, headers?: HeadersInit): Promise<string> => {
+    return (await (await readResponse(path, headers))?.text()) ?? "";
   };
   const activate = async (): Promise<void> => {
     const work: Promise<unknown>[] = [];
@@ -144,7 +152,7 @@ const startWorker = async (served: (path: string) => string = bodyOf, shell?: st
     });
     await Promise.all(work);
   };
-  return { activate, cache, install, network, request, storage };
+  return { activate, cache, install, network, request, readResponse, storage };
 };
 
 beforeEach(() => {
@@ -262,4 +270,29 @@ describe("opening a document", () => {
       await hashOf(bodyOf(`${DOC}/meta.json`)),
     );
   });
+});
+
+it("falls back to the network for unreadable files and reports unsaved downloads", async () => {
+  const { cache, request, readResponse, storage } = await startWorker();
+  const file = `${DOC}/meta.json`;
+  const match = cache.match.bind(cache);
+  vi.spyOn(cache, "match").mockImplementation(async (key) => {
+    if (key === urlOf(file)) {
+      throw new Error("storage");
+    }
+    return await match(key);
+  });
+  expect(await request(file)).toBe(bodyOf(file));
+  const saved = await readResponse(file, { [DOWNLOAD_HEADER]: "1" });
+  expect(saved?.headers.get(UNSAVED_HEADER)).toBe("storage");
+  vi.spyOn(storage, "open").mockRejectedValue(new Error("storage"));
+  expect(JSON.parse(await request(MANIFEST_PATH))).toMatchObject({ version: VERSION });
+  expect(await request(file)).toBe(bodyOf(file));
+});
+
+it("opens a page over the network when even the shell cache cannot be opened", async () => {
+  const { storage, readResponse } = await startWorker();
+  vi.spyOn(storage, "open").mockRejectedValue(new Error("storage"));
+  const response = await readResponse("algebra/", undefined, true);
+  expect(await response?.text()).toBe(bodyOf("algebra/"));
 });

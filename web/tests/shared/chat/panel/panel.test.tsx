@@ -1,8 +1,9 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter, useLocation } from "react-router";
+import { Link, MemoryRouter, useLocation } from "react-router";
 import { afterEach, expect, it, vi } from "vitest";
 
+import { DataHttpError } from "#web/api/data-client.ts";
 import {
   type ChatBlock,
   type ChatDocContext,
@@ -285,44 +286,59 @@ const LocationProbe = () => {
   );
 };
 
-it.each([false, true])(
-  "opens a historical local citation after index failure: %s",
-  async (fails) => {
-    const anchor = "thm:lec05:equiv";
-    const client = new QueryClient();
-    client.setQueryData(["labels"], { discrete: { [anchor]: { weekId: "05_equivalence" } } });
-    if (fails) {
-      vi.spyOn(client, "query").mockRejectedValueOnce(new Error("offline"));
-    }
-    state.docContext = parseDocContext("/discrete/06_sets");
-    state.messages = [
-      {
-        ...makeAssistantMsg(parseDocContext("/discrete")),
-        status: "done",
-        contentTex: `[теорема](#${anchor})`,
-      },
-    ];
-    try {
-      render(
-        <MemoryRouter initialEntries={["/discrete/06_sets"]}>
-          <QueryClientProvider client={client}>
-            <ChatPanel />
-            <LocationProbe />
-          </QueryClientProvider>
-        </MemoryRouter>,
-      );
-      fireEvent.click(screen.getByText("теорема"));
-      if (fails) {
-        await screen.findByText(/Не удалось открыть источник/u);
-        fireEvent.click(screen.getByText("теорема"));
-      }
-      expect(await screen.findByText(`/discrete/05_equivalence/#${anchor}`)).toBeInTheDocument();
-      expect(screen.queryByRole("alert")).toBeNull();
-    } finally {
-      vi.unstubAllGlobals();
-    }
-  },
-);
+const anchor = "thm:lec05:equiv";
+const openCitation = (client: QueryClient) => {
+  state.docContext = parseDocContext("/discrete/06_sets");
+  state.messages = [
+    {
+      ...makeAssistantMsg(parseDocContext("/discrete")),
+      status: "done",
+      contentTex: `[теорема](#${anchor})`,
+    },
+  ];
+
+  render(
+    <MemoryRouter initialEntries={["/discrete/06_sets"]}>
+      <QueryClientProvider client={client}>
+        <ChatPanel />
+        <LocationProbe />
+        <Link to="/other">Next</Link>
+      </QueryClientProvider>
+    </MemoryRouter>,
+  );
+  fireEvent.click(screen.getByText("теорема"));
+};
+it("silently cancels a late index failure after navigation", async () => {
+  const client = new QueryClient();
+  const late = Promise.withResolvers<never>();
+  vi.spyOn(client, "query").mockReturnValueOnce(late.promise);
+  openCitation(client);
+  fireEvent.click(screen.getByText("Next"));
+  await screen.findByText("/other");
+  await act(async () => {
+    late.reject(new DataHttpError("index.json", 503));
+    await Promise.resolve();
+  });
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+it("explains a missing historical citation", async () => {
+  const client = new QueryClient();
+  client.setQueryData(["labels"], { discrete: {} });
+  openCitation(client);
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "В этой версии конспекта такой ссылки нет",
+  );
+});
+it("names an index failure and opens the citation on retry", async () => {
+  const client = new QueryClient();
+  client.setQueryData(["labels"], { discrete: { [anchor]: { weekId: "05_equivalence" } } });
+  vi.spyOn(client, "query").mockRejectedValueOnce(new DataHttpError("index.json", 503));
+  openCitation(client);
+  expect(await screen.findByRole("alert")).toHaveTextContent("HTTP 503");
+  fireEvent.click(screen.getByText("теорема"));
+  expect(await screen.findByText(`/discrete/05_equivalence/#${anchor}`)).toBeInTheDocument();
+  expect(screen.queryByRole("alert")).toBeNull();
+});
 
 it("clears a failed source jump on a thread change, including a late failure", async () => {
   HTMLElement.prototype.scrollTo = vi.fn();

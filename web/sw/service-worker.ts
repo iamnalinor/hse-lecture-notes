@@ -98,6 +98,16 @@ const announce = async (): Promise<void> => {
   }
 };
 
+/** Reads can fail even after the manifest was loaded. Ordinary reads can still use the network. */
+const readCached = async (key: string) => {
+  try {
+    const cache = await caches.open(CACHE_NAME);
+    return { cache, response: await cache.match(key) };
+  } catch {
+    return { cache: undefined, response: undefined };
+  }
+};
+
 /** Cache first; a miss is fetched and kept if it is the content the manifest expects. */
 const serveKnown = async (
   state: Known,
@@ -106,10 +116,9 @@ const serveKnown = async (
 ): Promise<Response> => {
   const key = urlOf(path);
   const expected = state.manifest.files[path];
-  const cache = await caches.open(CACHE_NAME);
   // An old in-flight page can only write the entry for its own content hash.
   const cacheKey = options.navigation === true ? `${key}?content=${expected}` : key;
-  const cached = await cache.match(cacheKey);
+  const { cache, response: cached } = await readCached(cacheKey);
   if (cached !== undefined && labelOf(cached) === expected) {
     return cached;
   }
@@ -133,8 +142,8 @@ const serveKnown = async (
 
 const serveFile = async (request: Request, key: string): Promise<Response> => {
   if (key === urlOf(MANIFEST_PATH)) {
-    const cache = await caches.open(CACHE_NAME);
-    return (await cache.match(key)) ?? (await fetch(request));
+    const entry = await readCached(key);
+    return entry.response ?? (await fetch(request));
   }
   const state = await getKnown();
   const path = state?.pathByUrl.get(key);
@@ -199,8 +208,8 @@ const completeDoc = async (key: string): Promise<void> => {
 };
 
 const serveShell = async (request: Request): Promise<Response> => {
-  const cache = await caches.open(CACHE_NAME);
-  const shell = await cache.match(urlOf(SHELL));
+  const entry = await readCached(urlOf(SHELL));
+  const shell = entry.response;
   if (shell !== undefined) {
     return shell;
   }

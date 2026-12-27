@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { type ReactNode, Suspense, useLayoutEffect } from "react";
+import { type ReactNode, Suspense, useLayoutEffect, useState } from "react";
 import { Outlet, ScrollRestoration, useLocation } from "react-router";
 
 import { catalogQuery } from "#web/api/queries.ts";
@@ -31,16 +31,19 @@ const Skeleton = ({ pathname }: { readonly pathname: string }) => {
   );
 };
 
-/** The root route keeps this layout while its fallback gives way to the page. A pending
-question and its browser verification must stay mounted until the server responds. */
-export const SiteLayout = ({ children }: { readonly children: ReactNode }) => (
-  <>
-    {children}
-    <CaptchaHost />
-    <LazyChat />
-    <GreekHint />
-  </>
-);
+/** A pending question and its browser verification survive loading and route errors. */
+export const SiteLayout = () => {
+  const [isError, setIsError] = useState(false);
+  const { key } = useLocation();
+  return (
+    <>
+      <Outlet context={setIsError} />
+      <CaptchaHost />
+      <LazyChat general={isError} />
+      <GreekHint key={key} />
+    </>
+  );
+};
 
 /** Painted if the entry route (its code and data) is not ready within `MAX_WAIT_MS` (`mount.ts`): the header works meanwhile. */
 export const ShellFallback = () => {

@@ -144,3 +144,23 @@ it.each(["refresh", "earlier"])("keeps overlapping pages when %s finishes first"
   expect(chat.current.hasEarlier).toBe(false);
   expect(chat.current.messages.at(-1)?.status).toBe("done");
 });
+
+it("ignores an earlier page that no longer continues the refreshed messages", async () => {
+  const chat = await openWithEarlierPage();
+  const earlier = Promise.withResolvers<ThreadResponse>();
+  vi.mocked(fetchChatThread)
+    .mockReturnValueOnce(earlier.promise)
+    .mockResolvedValueOnce(pageOf(turn(9), 17));
+  act(() => {
+    void chat.current.loadEarlier();
+  });
+  await act(() => vi.advanceTimersByTimeAsync(4500));
+  await act(async () => {
+    earlier.resolve(pageOf(turn(1), null));
+    await earlier.promise;
+  });
+  expect(ids(chat)).toEqual(["q9", "a9"]);
+  vi.mocked(fetchChatThread).mockResolvedValueOnce(pageOf(turn(8), 15));
+  await act(() => chat.current.loadEarlier());
+  expect(fetchChatThread).toHaveBeenLastCalledWith("t", undefined, 17);
+});
