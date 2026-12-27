@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 
-import { BottomPlate } from "#web/shared/chat/composer/composer-plates.tsx";
+import { BottomCaption, BottomPlate } from "#web/shared/chat/composer/composer-plates.tsx";
 import { ChatMessageView } from "#web/shared/chat/messages/message-view.tsx";
 import { makeUserMsg } from "#web/shared/chat/stream/helpers.ts";
 
@@ -10,6 +10,7 @@ import { renderWithApp } from "../../../support/render.tsx";
 vi.mock("#web/shared/chat/session/context.tsx", () => ({
   useChat: () => ({
     block: { code: "auth_required" },
+    degraded: { active: false },
     draft: "Мой вопрос",
     quote: null,
     isLoginBusy: false,
@@ -37,4 +38,8 @@ it("shows the rejected question with an unsent label", () => {
   );
   expect(screen.getByText("Мой вопрос")).toBeInTheDocument();
   expect(screen.getByText("Не отправлено")).toBeInTheDocument();
+});
+it("counts a full minute of the rate limit as 1:00", () => {
+  render(<BottomCaption mode="composer" nowMs={0} rateRemainSec={60} />);
+  expect(screen.getByText("1:00")).toHaveAttribute("datetime", "PT60S");
 });

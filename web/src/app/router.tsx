@@ -11,6 +11,7 @@ import {
 
 import type { Catalog } from "#web/domain/schemas.ts";
 
+import { DataHttpError } from "#web/api/data-client.ts";
 import {
   catalogQuery,
   curriculumQuery,
@@ -23,6 +24,7 @@ import {
   ticketBankQuery,
   useCatalog,
 } from "#web/api/queries.ts";
+import { notFound } from "#web/api/use-course.ts";
 import { type CourseId, findCourse } from "#web/domain/courses.ts";
 import { resolveLecture } from "#web/domain/lectures.ts";
 import { findLegalDoc, LEGAL_SCOPE } from "#web/domain/legal.ts";
@@ -156,9 +158,14 @@ const pageData = (queryClient: QueryClient) => {
     },
     extra: async ({ params }: LoaderFunctionArgs) => {
       const { course, docId } = params;
-      return course === undefined || docId === undefined
-        ? null
-        : await doc(`${EXTRA_SCOPE}/${course}`, docId);
+      if (course === undefined || docId === undefined) {
+        return null;
+      }
+      const scope = `${EXTRA_SCOPE}/${course}`;
+      await doc(scope, docId);
+      // No catalog lists these notes: the missing file is what says that there is no such page.
+      const error = queryClient.getQueryState(docMetaQuery(scope, docId).queryKey)?.error;
+      return error instanceof DataHttpError && error.status === 404 ? notFound() : null;
     },
     home: async () => {
       // The study plan is optional and its section already owns the query. A delayed

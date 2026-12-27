@@ -20,6 +20,7 @@ import {
   type ChatUser,
   resolveQuestionLimit,
 } from "#web/domain/chat/model.ts";
+import { failureDetail } from "#web/domain/failure.ts";
 
 /**
 The question limit the page works with is a hint: the counter and the warning of the composer. The
@@ -187,18 +188,16 @@ const useLoginCheck = (deps: LoginDeps) => {
 const describeLoginError = (error: unknown): string => {
   if (error instanceof TelegramLoginError) {
     if (error.reason === "blocked") {
-      return "Политика безопасности страницы (CSP) заблокировала запрос входа через Telegram. Откройте страницу во внешнем браузере.";
+      return "Политика безопасности страницы (CSP) заблокировала запрос входа через Telegram. Открой страницу во внешнем браузере.";
     }
     if (error.reason === "timeout") {
-      return "Telegram не ответил за 3 минуты. Обновите страницу или откройте её во внешнем браузере.";
+      return "Telegram не ответил за 3 минуты. Обнови страницу или открой ее во внешнем браузере.";
     }
-    return "Telegram не вернул токен входа. Повторите попытку.";
+    return "Telegram не вернул токен входа. Повтори попытку.";
   }
-  if (error instanceof BrowserVerificationError) {
-    return error.message;
-  }
-  const detail = error instanceof Error ? error.message : String(error);
-  return `Не удалось войти через Telegram: ${detail}`;
+  return error instanceof BrowserVerificationError
+    ? error.message
+    : `Не удалось войти через Telegram: ${failureDetail(error)}`;
 };
 
 export const useTelegramAuthActions = (deps: LoginDeps) => {
@@ -240,7 +239,7 @@ export const useTelegramAuthActions = (deps: LoginDeps) => {
 
   const loadError =
     deps.telegramSdk === "failed"
-      ? "Telegram не загрузился. Повторите попытку или откройте страницу во внешнем браузере."
+      ? "Telegram не загрузился. Повтори попытку или открой страницу во внешнем браузере."
       : null;
   return {
     ...verification,

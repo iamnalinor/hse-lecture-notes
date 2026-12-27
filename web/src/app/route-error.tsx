@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { isRouteErrorResponse, useRouteError } from "react-router";
 
+import { failureDetail, isNetworkFailure } from "#web/domain/failure.ts";
 import { CaptchaHost } from "#web/shared/captcha/captcha-host.tsx";
 import { SiteFooter } from "#web/shared/layout/site-footer.tsx";
 import { TopBar } from "#web/shared/layout/top-bar.tsx";
@@ -23,11 +24,15 @@ const MODULE_LOAD_FAILED =
   /unable to preload css|dynamically imported module|importing a module script failed|cannot load script due to integrity mismatch|динамическ\S* модул/iu;
 const CSS_LOAD_FAILED = /unable to preload css/iu;
 
+/** Failures that a lost connection explains: an unanswered request or missing code of the page. */
+const isLoadFailure = (error: Error): boolean =>
+  isNetworkFailure(error) || MODULE_LOAD_FAILED.test(error.message);
+
 const describe = (error: unknown, isOnline: boolean): string => {
   if (isRouteErrorResponse(error)) {
     return error.statusText;
   }
-  if (!isOnline) {
+  if (!isOnline && error instanceof Error && isLoadFailure(error)) {
     // The banner above says that pages opened before still work offline.
     return "Нет интернета, а эта страница еще не сохранена офлайн. Чтобы сохранить все конспекты, нажми «Сохранить офлайн» внизу страницы, когда интернет появится.";
   }
@@ -37,7 +42,7 @@ const describe = (error: unknown, isOnline: boolean): string => {
       ? "Не удалось загрузить стили страницы."
       : "Не удалось загрузить код страницы.";
   }
-  return error instanceof Error ? error.message : "Что-то пошло не так.";
+  return failureDetail(error);
 };
 
 export const RouteError = () => {

@@ -679,10 +679,10 @@ it.each([() => Response.json({}), () => new Response("<html></html>")])(
   },
 );
 
-it("treats malformed history and mismatched run status as unavailable", async () => {
+it("fails on a malformed history and treats a mismatched run status as unavailable", async () => {
   seedChatAuth({ browserToken: "existing-browser" });
   fetchMock.mockResolvedValueOnce(Response.json({ thread: { messages: "broken" } }));
-  await expect(fetchChatThread("t")).resolves.toBeNull();
+  await expect(fetchChatThread("t")).rejects.toThrow("Invalid input");
   fetchMock.mockResolvedValueOnce(
     Response.json({
       runId: "different",

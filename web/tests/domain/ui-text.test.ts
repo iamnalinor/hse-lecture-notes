@@ -45,6 +45,9 @@ const YO_STEMS = ["совершённ", "чёрч", "эрдёш", "кёниг"];
 const isAllowedYo = (word: string): boolean =>
   YO_WORDS.has(word) || YO_STEMS.some((stem) => word.startsWith(stem));
 
+/** «Откройте», «повторите», «оставьте»: the same «вы» without the pronoun. */
+const PLURAL_IMPERATIVE = /\p{Script=Cyrillic}(?:йте|ите|ьте)(?:сь)?$/u;
+
 const YOU_PLURAL = new Set(["вы", "вас", "вам", "вами", "ваш", "ваша", "ваше", "ваши", "вашу"]);
 
 describe("UI text", () => {
@@ -59,7 +62,9 @@ describe("UI text", () => {
   });
 
   it("addresses the user as «ты», never «вы»", () => {
-    const bad = WORDS.filter(({ word }) => YOU_PLURAL.has(word));
+    const bad = WORDS.filter(
+      ({ word }) => YOU_PLURAL.has(word) || (PLURAL_IMPERATIVE.test(word) && word !== "сайте"),
+    );
     expect(bad.map(({ file, word }) => `${file}: ${word}`)).toEqual([]);
   });
 });

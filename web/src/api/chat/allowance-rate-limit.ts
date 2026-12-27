@@ -1,5 +1,7 @@
 import type { ChatTier, ChatUser } from "#web/domain/chat/model.ts";
 
+import { failureDetail } from "#web/domain/failure.ts";
+
 import { type ApiResult, describeApiFailure } from "./http.ts";
 import { readAllowanceRetry, readStoredAuth, saveAllowanceRetry } from "./storage.ts";
 import { TurnstileError } from "./turnstile.ts";
@@ -37,8 +39,7 @@ export const describeAllowanceError = (error: unknown): string => {
     const code = error.code === null ? "" : ` (код Cloudflare ${error.code})`;
     return `Не удалось проверить браузер${code}. Повтори через минуту; если не поможет, отключи блокировщик рекламы или смени сеть (VPN, мобильный интернет).`;
   }
-  const detail = error instanceof Error ? error.message : String(error);
-  return `Ошибка доступа к чату: ${detail}`;
+  return `Не получилось проверить доступ к чату (${failureDetail(error)})`;
 };
 
 export class BrowserVerificationError extends Error {

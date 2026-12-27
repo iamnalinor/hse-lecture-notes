@@ -155,6 +155,10 @@ export const parseDocContext = (pathname: string): ChatDocContext => {
 export const canQuotePage = ({ course, docId }: ChatDocContext): boolean =>
   docId !== "" && course !== PUD_SCOPE;
 
+/** `60` → `1:00`: the time left of a short wait. */
+export const formatCountdown = (seconds: number): string =>
+  `${String(Math.floor(seconds / 60))}:${String(seconds % 60).padStart(2, "0")}`;
+
 export const formatRemainingDuration = (targetMs: number, nowMs: number): string => {
   const diffMin = Math.max(1, Math.ceil((targetMs - nowMs) / 60_000));
   const hours = Math.floor(diffMin / 60);
