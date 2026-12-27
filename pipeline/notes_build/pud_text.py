@@ -103,12 +103,6 @@ def _course_grade(page: dict) -> str:
     return "Среднее двух семестров, округляется в пользу студента"
 
 
-def _rounded_works(stage: dict) -> str:
-    """Works whose own marks are rounded before they are weighed, as a sentence after the rounding of the grade."""
-    names = [el["name"] for el in stage["elements"] if el.get("rounded")]
-    return f". До целого округляют и оценки за работы: {', '.join(names)}" if names else ""
-
-
 def site_page(page: dict, photo_paths: Mapping[str, str]) -> dict:
     """The page data of the site: times, rounding and the course grade are already words.
 
@@ -120,7 +114,7 @@ def site_page(page: dict, photo_paths: Mapping[str, str]) -> dict:
     for stage in data.get("grading", []):
         stage["rounding_by_default"] = "rounding" not in stage
         stage["rounding_mode"] = stage.get("rounding", DEFAULT_ROUNDING)
-        stage["rounding"] = ROUNDING[stage["rounding_mode"]] + _rounded_works(stage)
+        stage["rounding"] = ROUNDING[stage["rounding_mode"]]
         for work in dated_works(stage):
             if "when" in work:
                 work["when"] = when_label(work["when"])
@@ -171,6 +165,7 @@ def _work_rows(el: dict) -> list[str]:
     details = [
         *(["по желанию"] if "skip_from" in el else []),
         *([f"максимум {_decimal(el['input_max'])}"] if "input_max" in el else []),
+        *(["округляется до целого"] if el.get("rounded") else []),
         *(
             [f"блокирующий, порог {_tenths(el['threshold'] * 100):.1f}".replace(".", ",")]
             if el.get("blocking")
@@ -206,7 +201,7 @@ def _stage(stage: dict) -> str:
             *_formula(stage),
             "\n".join(["| Элемент | Когда | Вес |", "|---|---|---|", *works]),
             *(["Веса работ в таблице — для тех, кто не идет на экзамен."] if exam is not None else []),
-            f"Округление: {rounding}{source}{_rounded_works(stage)}.",
+            f"Округление: {rounding}{source}.",
         ]
     )
 

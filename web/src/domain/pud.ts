@@ -116,7 +116,7 @@ export type PudBlock = {
 };
 
 /** The block of the research seminars; the study plan names them by the same id. */
-export const NIS_ID = "nis";
+const NIS_ID = "nis";
 const OTHER = "other";
 
 /** Where a row of the study plan leads: its syllabus, the seminars on the syllabi list; none without a syllabus. */

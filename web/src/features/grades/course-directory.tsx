@@ -1,5 +1,6 @@
+import type { PudBlock, PudIndexEntry } from "#web/domain/pud.ts";
+
 import { paths } from "#web/domain/paths.ts";
-import { NIS_ID, type PudBlock, type PudIndexEntry } from "#web/domain/pud.ts";
 import { CheckIcon, ChevronIcon } from "#web/shared/ui/icons.tsx";
 import { MENU_ROW, MENU_ROW_PICKED } from "#web/shared/ui/menu-dialog.tsx";
 import { PudLink } from "#web/shared/ui/pud-link.tsx";
@@ -13,11 +14,6 @@ const ROW = {
 } as const;
 
 const TITLE = { menu: "", page: "text-body/snug" } as const;
-
-const HEADING = {
-  menu: "px-3 pt-1 text-footnote font-semibold text-muted",
-  page: "mb-1 text-title3 font-bold tracking-tight text-ink",
-} as const;
 
 const LIST = { menu: "", page: "grid gap-x-10 sm:grid-cols-2 lg:grid-cols-3" } as const;
 
@@ -64,9 +60,9 @@ export const CourseDirectory = ({ blocks, ...listed }: Props) => {
     <div className={place === "page" ? "space-y-10" : "divide-y divide-rule *:py-1.5"}>
       {blocks.map(({ entries, id, title }) => (
         <section aria-label={title === "" ? undefined : title} key={id}>
-          {/* The menu is short: a line between the blocks of the plan is enough, only the seminars need a name. */}
-          {title !== "" && (place === "page" || id === NIS_ID) && (
-            <h2 className={HEADING[place]}>{title}</h2>
+          {/* The menu is short: a line between the blocks of the plan is enough. */}
+          {title !== "" && place === "page" && (
+            <h2 className="mb-1 text-title3 font-bold tracking-tight text-ink">{title}</h2>
           )}
           <ul className={LIST[place]}>
             {entries.map((entry) => (

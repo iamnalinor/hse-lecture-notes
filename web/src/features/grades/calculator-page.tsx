@@ -26,6 +26,7 @@ import {
 } from "#web/domain/pud-grading.ts";
 import { BlockingLock } from "#web/shared/grading/blocking-tag.tsx";
 import { useKeptMarks } from "#web/shared/grading/kept.ts";
+import { RoundedNote } from "#web/shared/grading/rounded-note.tsx";
 import { ExamCheckbox, SemesterPicker, usePickedStage } from "#web/shared/grading/stage-picker.tsx";
 import { BUTTON_SECONDARY } from "#web/shared/ui/button.ts";
 import { DocumentByline } from "#web/shared/ui/document-byline.tsx";
@@ -109,9 +110,7 @@ const Work = ({
       {row.name}
       {row.threshold !== undefined && <BlockingLock threshold={row.threshold} />}
       {row.parts.length === 0 && <Max field={fields[0]} />}
-      {row.isRounded && (
-        <span className="text-footnote font-normal whitespace-nowrap text-muted">до целого</span>
-      )}
+      {row.isRounded && <RoundedNote />}
     </span>
   );
   return row.parts.length > 0 ? (

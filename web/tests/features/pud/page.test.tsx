@@ -104,6 +104,17 @@ describe("syllabus page", () => {
     ]);
   });
 
+  it("marks in the table the works whose own marks are rounded", () => {
+    const [stage] = PAGE.grading;
+    const [first, ...others] = stage?.elements ?? [];
+    const page = PudPageSchema.parse({
+      ...PAGE,
+      grading: [{ ...stage, elements: [{ ...first, rounded: true }, ...others] }],
+    });
+    renderPage("/programs/algebra/", page);
+    expect(rows()).toEqual(["КР-1округляется24 октября40\u{A0}%", "ДЗв течение семестра60\u{A0}%"]);
+  });
+
   it("adds the weights up when bonuses lift them over the whole", () => {
     const [stage] = PAGE.grading;
     const bonus = PudPageSchema.parse({

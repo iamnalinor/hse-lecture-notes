@@ -251,12 +251,13 @@ def test_markdown_tells_that_the_sheet_rounds_the_sum_first():
     assert "вверх до сотых" not in pud_text.markdown(load_text(MINIMAL))
 
 
-def test_both_versions_name_the_works_rounded_on_their_own():
+def test_works_rounded_on_their_own_are_marked_in_the_table():
     text = MINIMAL.replace("weight: 0.27,", "weight: 0.27, rounded: true,")
-    sentence = "До целого округляют и оценки за работы: КР-1"
-    assert f"{sentence}." in pud_text.markdown(load_text(text))
-    assert pud_text.site_page(load_text(text), {})["grading"][0]["rounding"] == f"Арифметическое. {sentence}"
-    assert "До целого" not in pud_text.markdown(load_text(MINIMAL))
+    assert "| КР-1 (округляется до целого) |" in pud_text.markdown(load_text(text))
+    stage = pud_text.site_page(load_text(text), {})["grading"][0]
+    assert stage["rounding"] == "Арифметическое"
+    assert stage["elements"][0]["rounded"] is True
+    assert "округляется до целого" not in pud_text.markdown(load_text(MINIMAL))
 
 
 def test_the_site_and_the_markdown_count_the_grade_alike():
