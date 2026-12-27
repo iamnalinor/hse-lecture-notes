@@ -139,13 +139,11 @@ test("OpenAI forwards strict topic and parallel choice, hides raw errors", async
       tools: buildMetadataTools(),
       toolChoice: "auto",
       parallelToolCalls: true,
-      promptCacheKey: "hse-chat",
       maxResponseChars: 100,
       signal: new AbortController().signal,
       onDelta: () => undefined,
     }),
   );
-  expect(body?.prompt_cache_key).toBe("hse-chat");
   expect(error).toBeInstanceOf(Error);
   expect((error as Error).message).toBe("OpenAI API HTTP 400");
   expect(body?.tool_choice).toBe("auto");

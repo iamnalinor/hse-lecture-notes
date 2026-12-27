@@ -55,7 +55,6 @@ export class OpenAIResponsesProvider implements LlmProvider {
           tools: req.tools.map((tool) => ({ ...tool, strict: tool.strict ?? false })),
           ...(req.toolChoice !== undefined && { tool_choice: req.toolChoice }),
           parallel_tool_calls: req.parallelToolCalls ?? true,
-          ...(isNonEmpty(req.promptCacheKey) && { prompt_cache_key: req.promptCacheKey }),
           store: false,
           stream: true,
           include: ["reasoning.encrypted_content"],

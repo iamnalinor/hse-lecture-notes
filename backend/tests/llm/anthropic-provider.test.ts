@@ -92,9 +92,7 @@ describe("Anthropic request", () => {
       parameters: { type: "object" },
       strict: true,
     };
-    const body = toMessagesBody(
-      request({ tools: [tool], toolChoice: "none", effort: "minimal", promptCacheKey: "k" }),
-    );
+    const body = toMessagesBody(request({ tools: [tool], toolChoice: "none", effort: "minimal" }));
     expect(body.tools).toEqual([
       { name: "search", description: "d", input_schema: { type: "object" } },
     ]);
@@ -108,7 +106,6 @@ describe("Anthropic request", () => {
     expect(body.system).toEqual([
       { type: "text", text: "system", cache_control: { type: "ephemeral" } },
     ]);
-    expect(JSON.stringify(body)).not.toContain("prompt_cache");
     expect(
       toMessagesBody(request({ tools: [tool], parallelToolCalls: false })).tool_choice,
     ).toEqual({ type: "auto", disable_parallel_tool_use: true });
