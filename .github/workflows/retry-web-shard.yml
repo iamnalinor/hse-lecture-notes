@@ -32,20 +32,33 @@ jobs:
           set -euo pipefail
           repo="repos/$GITHUB_REPOSITORY"
           run="$repo/actions/runs/$RUN_ID"
+          history=$(gh api "$run/jobs?filter=all&per_page=100" --paginate | jq -sc '[.[].jobs[]]')
+          # Manual cancellation also reports "cancelled", but has no job timeout annotation.
+          timed_out() {
+            gh api "$repo/check-runs/$1/annotations" --jq '
+              any(.[]; .annotation_level == "failure" and (.message | startswith("The job has exceeded the maximum execution time of ")))'
+          }
+          # A cancelled retry must not start another shard from the original run.
+          if (( ATTEMPT > 1 )); then
+            cancelled=$(jq -r --argjson attempt "$ATTEMPT" '
+              .[] | select(.run_attempt == $attempt and .conclusion == "cancelled") | .id' <<< "$history")
+            for id in $cancelled; do
+              timeout=$(timed_out "$id")
+              [[ "$timeout" == true ]] || exit 0
+            done
+          fi
           # Each completion handles one remaining shard. A second attempt consumes its retry even if it times out.
-          jobs=$(gh api "$run/jobs?filter=all&per_page=100" --paginate | jq -sr '
-            [.[].jobs[]] | group_by(.name)[] | select(length == 1) | .[0]
+          jobs=$(jq -r '
+            group_by(.name)[] | select(length == 1) | .[0]
             | select(.run_attempt == 1)
             | select(.name | test("^Browser E2E \\((chromium|webkit|firefox), shard [1-3]/3\\)$"))
             | select(.conclusion == "cancelled" or .conclusion == "timed_out")
             | select(any(.steps[];
                 (.name == "Run ./.github/actions/setup-web" or .name == "Run ./.github/actions/setup-playwright")
                 and (.conclusion == "cancelled" or .conclusion == "timed_out")))
-            | .id')
+            | .id' <<< "$history")
           for job in $jobs; do
-            # Manual cancellation also reports "cancelled", but has no job timeout annotation.
-            timeout=$(gh api "$repo/check-runs/$job/annotations" --jq '
-              any(.[]; .annotation_level == "failure" and (.message | startswith("The job has exceeded the maximum execution time of ")))')
+            timeout=$(timed_out "$job")
             [[ "$timeout" == true ]] || continue
             # A manual rerun may have started since the completion event.
             completed=$(gh api "$run" --jq 'select(.status == "completed") | .run_attempt')

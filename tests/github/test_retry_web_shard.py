@@ -1,5 +1,6 @@
 import json
 import os
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -32,28 +33,39 @@ def shard(job_id, step=SETUP, attempt=1):
         ("push", [shard(3, "Run bun run build")], TIMEOUT, True, None),
         ("push", [shard(3, "Run bun run test:e2e")], TIMEOUT, True, None),
         ("pull_request", [shard(1), shard(2), shard(11, attempt=2)], TIMEOUT, True, 2),
+        (
+            "push",
+            [shard(1), shard(2), shard(11, "Run bun run build", 2)],
+            {11: "The operation was canceled."},
+            True,
+            None,
+        ),
+        ("push", [shard(1), shard(2), shard(11, attempt=2)], {11: "The operation was canceled."}, True, None),
         ("push", [shard(1), shard(11, attempt=2)], TIMEOUT, True, None),
     ],
 )
 def test_retry_request(tmp_path, event, jobs, message, current, expected):
+    assert shutil.which("jq"), "Install jq to run GitHub workflow tests"
     script = yaml.safe_load((WORKFLOWS / "retry-web-shard.yml").read_text())["jobs"]["retry"]["steps"][0][
         "run"
     ]
     # Supply GitHub API responses, leaving job selection and the actual POST arguments to the workflow.
     responses = {
         "jobs": {"jobs": jobs},
-        "annotations": [{"message": message, "annotation_level": "failure"}],
         "run": {"status": "completed", "run_attempt": max(j["run_attempt"] for j in jobs)},
         "pr": {"state": "open", "head": {"sha": "abc" if current else "def"}},
         "runs": {"workflow_runs": [{"id": 42 if current else 43, "event": event}]},
     }
+    for job in jobs:
+        detail = message.get(job["id"], TIMEOUT) if isinstance(message, dict) else message
+        responses[f"annotations-{job['id']}"] = [{"message": detail, "annotation_level": "failure"}]
     for key, value in responses.items():
         (tmp_path / key).write_text(json.dumps(value))
     stub = """
     gh() {
       case "$2" in
         */jobs*) cat jobs ;;
-        */annotations) jq -r "$4" annotations ;;
+        */annotations) id=${2%/annotations}; jq -r "$4" "annotations-${id##*/}" ;;
         */runs/42) jq -r "$4" run ;;
         */pulls/7) jq -r "$4" pr ;;
         */workflows/web.yml/runs) cat runs ;;
