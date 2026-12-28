@@ -43,9 +43,23 @@ runs:
         mkdir -p "$RUNNER_TEMP/playwright-apt"
         config=/etc/apt/apt.conf.d/99playwright-cache
         trap 'sudo rm -f "$config"' EXIT
-        printf 'Dir::Cache::archives "%s/";\nBinary::apt-get::APT::Keep-Downloaded-Packages "true";\n' \
+        # Retry downloads only. Interrupting dpkg can leave packages half-installed.
+        printf 'Dir::Cache::archives "%s/";\nBinary::apt-get::APT::Keep-Downloaded-Packages "true";\nAPT::Get::Download-Only "true";\n' \
           "$RUNNER_TEMP/playwright-apt" | sudo tee "$config" >/dev/null
-        bunx playwright install-deps ${{ inputs.browsers }}
+        for attempt in 1 2 3; do
+          # Stop the whole download group, including APT children started through sudo.
+          sudo systemd-run --quiet --pipe --wait --collect --uid="$(id -u)" --working-directory="$PWD" \
+            --setenv=PATH="$PATH" -p RuntimeMaxSec=175s -p TimeoutStopSec=5s \
+            "$(command -v bunx)" playwright install-deps ${{ inputs.browsers }} && break
+          status=$?
+          if (( attempt == 3 )); then exit "$status"; fi
+          echo "::warning::Dependency download failed (exit $status), retrying"
+        done
+        # A normal install-deps would run apt-get update again. Dry-run lists missing packages and exits 1.
+        if report=$(bunx playwright install-deps --dry-run ${{ inputs.browsers }}); then exit 0; fi
+        mapfile -t packages < <(sed -n 's/^  //p' <<< "$report")
+        [[ "$report" == "Missing system dependencies (${#packages[@]}):"* ]] || { echo "$report"; exit 1; }
+        sudo apt-get -y --no-install-recommends --no-download -o APT::Get::Download-Only=false install "${packages[@]}"
 
     - if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.debs.outputs.cache-hit != 'true'
       uses: actions/cache/save@v6
