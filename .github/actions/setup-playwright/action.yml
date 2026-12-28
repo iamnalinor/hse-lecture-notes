@@ -45,6 +45,15 @@ runs:
         trap 'sudo rm -f "$config"' EXIT
         printf 'Dir::Cache::archives "%s/";\nBinary::apt-get::APT::Keep-Downloaded-Packages "true";\n' \
           "$RUNNER_TEMP/playwright-apt" | sudo tee "$config" >/dev/null
+        # Retry downloads only. Interrupting dpkg can leave packages half-installed.
+        echo 'APT::Get::Download-Only "true";' | sudo tee -a "$config" >/dev/null
+        for attempt in 1 2 3; do
+          timeout 3m bunx playwright install-deps ${{ inputs.browsers }} && break
+          status=$?
+          if (( attempt == 3 )); then exit "$status"; fi
+          echo "::warning::Dependency download failed (exit $status), retrying"
+        done
+        sudo sed -i '/Download-Only/d' "$config"
         bunx playwright install-deps ${{ inputs.browsers }}
 
     - if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.debs.outputs.cache-hit != 'true'

@@ -71,7 +71,7 @@
 
 ## Инструменты (из корня репозитория)
 
-Для тестов в `tests/github/` нужна утилита `jq` в `PATH`. Для полного `pytest` нужны также Bun и зависимости сайта из [шага 3 в CLAUDE.md](../CLAUDE.md#environment). Для одной лекции см. [§5 инструкции](workflow.md#5-проверить-машиной).
+Для полного `pytest` нужны также Bun и зависимости сайта из [шага 3 в CLAUDE.md](../CLAUDE.md#environment). Для одной лекции см. [§5 инструкции](workflow.md#5-проверить-машиной).
 
 ```bash
 ./pipeline/setup.sh                       # TinyTeX + пакеты + uv sync
