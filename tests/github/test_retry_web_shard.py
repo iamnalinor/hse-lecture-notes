@@ -26,6 +26,8 @@ def shard(job_id, step=SETUP, attempt=1):
     ("event", "jobs", "message", "current", "expected"),
     [
         ("push", [shard(3)], TIMEOUT, True, 3),
+        ("push", [shard(1), shard(2)], {2: "The operation was canceled."}, True, None),
+        ("push", [shard(1), shard(2)], TIMEOUT, True, 1),
         ("push", [shard(3)], TIMEOUT, False, None),
         ("workflow_dispatch", [shard(3)], TIMEOUT, False, None),
         ("pull_request", [shard(3)], TIMEOUT, False, None),

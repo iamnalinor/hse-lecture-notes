@@ -38,15 +38,13 @@ jobs:
             gh api "$repo/check-runs/$1/annotations" --jq '
               any(.[]; .annotation_level == "failure" and (.message | startswith("The job has exceeded the maximum execution time of ")))'
           }
-          # A cancelled retry must not start another shard from the original run.
-          if (( ATTEMPT > 1 )); then
-            cancelled=$(jq -r --argjson attempt "$ATTEMPT" '
-              .[] | select(.run_attempt == $attempt and .conclusion == "cancelled") | .id' <<< "$history")
-            for id in $cancelled; do
-              timeout=$(timed_out "$id")
-              [[ "$timeout" == true ]] || exit 0
-            done
-          fi
+          # A manual cancellation stops retries even if another shard already timed out.
+          cancelled=$(jq -r --argjson attempt "$ATTEMPT" '
+            .[] | select(.run_attempt == $attempt and .conclusion == "cancelled") | .id' <<< "$history")
+          for id in $cancelled; do
+            timeout=$(timed_out "$id")
+            [[ "$timeout" == true ]] || exit 0
+          done
           # Each completion handles one remaining shard. A second attempt consumes its retry even if it times out.
           jobs=$(jq -r '
             group_by(.name)[] | select(length == 1) | .[0]
