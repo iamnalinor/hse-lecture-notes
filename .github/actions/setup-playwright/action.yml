@@ -53,8 +53,11 @@ runs:
           if (( attempt == 3 )); then exit "$status"; fi
           echo "::warning::Dependency download failed (exit $status), retrying"
         done
-        sudo sed -i '/Download-Only/d' "$config"
-        bunx playwright install-deps ${{ inputs.browsers }}
+        # A normal install-deps would run apt-get update again. Dry-run lists missing packages and exits 1.
+        if report=$(bunx playwright install-deps --dry-run ${{ inputs.browsers }}); then exit 0; fi
+        mapfile -t packages < <(sed -n 's/^  //p' <<< "$report")
+        [[ "$report" == "Missing system dependencies (${#packages[@]}):"* ]] || { echo "$report"; exit 1; }
+        sudo apt-get -y --no-install-recommends --no-download -o APT::Get::Download-Only=false install "${packages[@]}"
 
     - if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.debs.outputs.cache-hit != 'true'
       uses: actions/cache/save@v6
