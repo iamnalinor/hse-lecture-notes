@@ -42,9 +42,27 @@ runs:
       run: |
         mkdir -p "$RUNNER_TEMP/playwright-apt"
         config=/etc/apt/apt.conf.d/99playwright-cache
-        trap 'sudo rm -f "$config"' EXIT
+        mirrors=/etc/apt/apt-mirrors.txt
+        backup="$mirrors.playwright-backup"
+        cleanup() {
+          sudo rm -f "$config"
+          if [[ -f "$backup" ]]; then sudo mv "$backup" "$mirrors"; fi
+        }
+        trap cleanup EXIT
         printf 'Dir::Cache::archives "%s/";\nBinary::apt-get::APT::Keep-Downloaded-Packages "true";\n' \
           "$RUNNER_TEMP/playwright-apt" | sudo tee "$config" >/dev/null
+        # Bound downloads separately so a timeout can never interrupt dpkg.
+        echo 'APT::Get::Download-Only "true";' | sudo tee -a "$config" >/dev/null
+        if ! timeout 3m bunx playwright install-deps ${{ inputs.browsers }}; then
+          echo "::warning::Playwright dependency download failed or exceeded 3 minutes. Retrying once."
+          # A slow Azure mirror can keep transferring data without hitting APT's idle timeout.
+          if [[ -f "$mirrors" ]] && grep -Fq 'azure.archive.ubuntu.com' "$mirrors"; then
+            sudo cp -p "$mirrors" "$backup"
+            echo 'https://archive.ubuntu.com/ubuntu/' | sudo tee "$mirrors" >/dev/null
+          fi
+          timeout 3m bunx playwright install-deps ${{ inputs.browsers }}
+        fi
+        sudo sed -i '/Download-Only/d' "$config"
         bunx playwright install-deps ${{ inputs.browsers }}
 
     - if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.debs.outputs.cache-hit != 'true'
