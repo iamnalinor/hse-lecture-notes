@@ -47,7 +47,10 @@ runs:
         printf 'Dir::Cache::archives "%s/";\nBinary::apt-get::APT::Keep-Downloaded-Packages "true";\nAPT::Get::Download-Only "true";\n' \
           "$RUNNER_TEMP/playwright-apt" | sudo tee "$config" >/dev/null
         for attempt in 1 2 3; do
-          timeout --kill-after=5s 175s bunx playwright install-deps ${{ inputs.browsers }} && break
+          # Stop the whole download group, including APT children started through sudo.
+          sudo systemd-run --quiet --pipe --wait --collect --uid="$(id -u)" --working-directory="$PWD" \
+            --setenv=PATH="$PATH" -p RuntimeMaxSec=175s -p TimeoutStopSec=5s \
+            "$(command -v bunx)" playwright install-deps ${{ inputs.browsers }} && break
           status=$?
           if (( attempt == 3 )); then exit "$status"; fi
           echo "::warning::Dependency download failed (exit $status), retrying"
