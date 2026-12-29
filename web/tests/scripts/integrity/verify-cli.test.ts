@@ -19,6 +19,7 @@ async function verify(scenario: "github" | "invalid" | "offline", isJson = false
       preload,
       `
       import { mock } from "bun:test";
+      Bun.sleep = async () => {};
       mock.module("node:dns/promises", () => ({
         resolveCname: async () => ["iamnalinor.github.io."],
         resolve4: async () => [],

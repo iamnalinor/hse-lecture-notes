@@ -315,3 +315,42 @@ test("rechecks certificates after a pause and warns on two valid Let's Encrypt c
   expect(rotation.warnings.join(",")).toContain("aabb");
   expect(rotation.fingerprints).toContain("aabb");
 });
+
+test("only retries transient DoH failures and honors Retry-After", async () => {
+  for (const [status, count] of [
+    [429, 3],
+    [503, 3],
+    [403, 1],
+    [404, 1],
+  ] as const) {
+    const sleeps: number[] = [];
+    const deps = fakes({ sleeps });
+    let calls = 0;
+    const result = await checkDomain({
+      ...deps,
+      fetch: async (url, init) => {
+        return url.includes("edns_client_subnet") && ++calls < 3
+          ? new Response(null, { status, headers: { "Retry-After": "8" } })
+          : await deps.fetch(url, init);
+      },
+    });
+    expect(calls).toBe(count);
+    expect(sleeps).toEqual(count === 3 ? [8000, 8000] : []);
+    expect(result.warnings).toHaveLength(count === 3 ? 0 : 1);
+  }
+});
+
+test("a second DNS answer cannot erase NXDOMAIN", async () => {
+  const deps = fakes();
+  let calls = 0;
+  const result = await checkDomain({
+    ...deps,
+    fetch: async (url, init) => {
+      return url.includes("edns_client_subnet") && ++calls === 1
+        ? Response.json({ Status: 3 })
+        : await deps.fetch(url, init);
+    },
+  });
+  expect(calls).toBe(1);
+  expect(result.discrepancies.join(" ")).toContain("RCODE 3");
+});

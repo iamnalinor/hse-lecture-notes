@@ -1,7 +1,8 @@
 import { Buffer } from "node:buffer";
 import path from "node:path";
 
-import { boundedRead, cancelBody, networkReason } from "./site-fetch.ts";
+import { github } from "./github.ts";
+import { timeout, Unavailable } from "./retry.ts";
 
 const { join } = path;
 
@@ -59,52 +60,6 @@ export function confirmInvocation(records: Verification[], runId: number, attemp
   }
 }
 
-export async function github<T>(path: string): Promise<T> {
-  const url = `https://api.github.com${path}`;
-  const resource = url.split("?", 1)[0];
-  const headers = new Headers({
-    Accept: "application/vnd.github+json",
-    "Cache-Control": "no-cache",
-  });
-  const token = [process.env["GH_TOKEN"], process.env["GITHUB_TOKEN"]].find(
-    (value) => value !== undefined && value !== "",
-  );
-  if (typeof token === "string") {
-    headers.set("Authorization", `Bearer ${token}`);
-  }
-  return await githubResponse<T>(url, headers, resource);
-}
-async function githubResponse<T>(url: string, headers: Headers, resource: string | undefined) {
-  let response: Response;
-  try {
-    response = await fetch(url, {
-      headers,
-      redirect: "manual",
-      signal: AbortSignal.timeout(15_000),
-    });
-  } catch (error) {
-    throw new Error(`GitHub API ${resource} — ${networkReason(error)}`, { cause: error });
-  }
-  if (!response.ok) {
-    await cancelBody(response.body);
-    throw new Error(`GitHub API ${resource} — HTTP ${response.status}`);
-  }
-  try {
-    const result = await boundedRead(response, 4 * 1024 ** 2, true);
-    return JSON.parse(result.bytes.toString("utf8")) as T;
-  } catch (error) {
-    throw new Error(`GitHub API ${resource} — HTTP ${response.status}, ${githubReason(error)}`, {
-      cause: error,
-    });
-  }
-}
-
-function githubReason(error: unknown) {
-  if (error instanceof SyntaxError) {
-    return "invalid JSON";
-  }
-  return error instanceof RangeError ? error.message : networkReason(error);
-}
 export function cliFailure(stderr: string, exitCode: null | number): string {
   const status =
     /(?:HTTP\s+|status code:?\s*|npm (?:error|ERR!) code E)([1-5]\d\d)\b/iu.exec(stderr)?.[1] ??
@@ -147,8 +102,9 @@ export async function verifyAttestation(
   }
   const ghPath = Bun.which("gh", { PATH: process.env["PATH"] ?? "" });
   if (ghPath === null) {
-    throw new Error(`${operation} — GitHub CLI (gh) is not installed`);
+    throw new Unavailable(`${operation} — GitHub CLI (gh) is not installed`);
   }
+  const signal = timeout(55_000);
   const gh = Bun.spawn(
     [
       ghPath,
@@ -175,7 +131,7 @@ export async function verifyAttestation(
     {
       stdout: "pipe",
       stderr: "pipe",
-      signal: AbortSignal.timeout(55_000),
+      signal,
     },
   );
   const [exit, stdout, stderr] = await Promise.all([
@@ -184,7 +140,11 @@ export async function verifyAttestation(
     new Response(gh.stderr).text(),
   ]);
   if (exit !== 0) {
-    throw new Error(`${operation} at ${commit} via ${workflow} — ${cliFailure(stderr, exit)}`);
+    const reason = cliFailure(stderr, exit);
+    const message = `${operation} at ${commit} via ${workflow} — ${reason}`;
+    throw reason === "request timed out" || signal.aborted || /^HTTP (?:429|5\d\d)$/u.test(reason)
+      ? new Unavailable(message)
+      : new Error(message);
   }
   return parseAttestations(stdout, operation);
 }

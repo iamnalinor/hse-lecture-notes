@@ -1,5 +1,7 @@
 import type { SiteCheck } from "./checksums.ts";
 
+import { httpFailure, retryNetwork, timeout, transportFailure } from "./retry.ts";
+
 export class IntegrityMismatch extends Error {}
 
 export type Validator = {
@@ -9,7 +11,7 @@ export type Validator = {
   length: number;
 };
 
-export type CacheUse = { previous?: undefined | Validator; reread?: boolean };
+export type CacheUse = { previous?: undefined | Validator; reread?: boolean; fresh?: boolean };
 
 const DAY = 86_400_000;
 function isStrongTag(tag: unknown) {
@@ -163,33 +165,45 @@ async function readChunks(
 
 async function request(
   url: string,
-  fetcher: (url: string, init?: RequestInit) => Promise<Response>,
-  headers: Headers,
+  fetcher: FetchFile,
+  { headers, fresh = false }: { headers: Headers; fresh?: boolean | undefined },
 ) {
   try {
-    return await fetcher(url, { headers, redirect: "manual", signal: AbortSignal.timeout(25_000) });
+    // In Bun, keepalive: false bypasses the pool even for the outgoing request.
+    return await fetcher(url, {
+      headers,
+      redirect: "manual",
+      signal: timeout(55_000),
+      keepalive: !fresh,
+    });
   } catch (error) {
-    throw new Error(`GET ${url} — ${networkReason(error)}`, { cause: error });
+    throw transportFailure(`GET ${url} — ${networkReason(error)}`, error);
   }
+}
+
+async function requireStatus(response: Response, url: string, expected: number) {
+  if (response.status === expected && !response.headers.has("content-range")) {
+    return;
+  }
+
+  await cancelBody(response.body);
+  throw httpFailure(
+    response,
+    `GET ${url} — HTTP ${response.status}, expected a complete response with status HTTP ${expected}`,
+  );
 }
 
 export async function readEvidence(origin: string, path: string, limit: number): Promise<Evidence> {
   const url = origin + path;
-  const response = await request(url, fetch, new Headers({ "Cache-Control": "no-cache" }));
-  if (response.status !== 200 || response.headers.has("content-range")) {
-    await cancelBody(response.body);
-    throw new Error(
-      `GET ${url} — HTTP ${response.status}, expected a complete response with status HTTP 200`,
-    );
-  }
-  try {
-    return await boundedRead(response, limit, true);
-  } catch (error) {
-    throw new Error(
-      `Reading ${url} — HTTP ${response.status}, ${error instanceof RangeError ? error.message : networkReason(error)}`,
-      { cause: error },
-    );
-  }
+  const headers = new Headers({ "Cache-Control": "no-cache" });
+  return await retryNetwork(
+    async (round) => {
+      const response = await request(url, fetch, { headers, fresh: round > 0 });
+      await requireStatus(response, url, 200);
+      return await readResource(response, url, limit);
+    },
+    { site: true },
+  );
 }
 
 type FileResult = {
@@ -217,13 +231,13 @@ export async function checkFile(
     headers.set("If-None-Match", cached.etag);
   }
 
-  let response = await request(url, fetcher, headers);
+  let response = await request(url, fetcher, { headers, fresh: cache?.fresh });
   if (cached !== undefined && response.status === 304) {
     if (response.headers.get("etag") === cached.etag && isIdentity(response)) {
       return { status: 304, transferred: 0, length: 0, validator: cached };
     }
     headers.delete("If-None-Match");
-    response = await request(url, fetcher, headers);
+    response = await request(url, fetcher, { headers, fresh: true });
   }
 
   return await verifyResponse({ check, url, cache }, response);
@@ -232,14 +246,21 @@ async function verifyResponse(
   { check, url, cache }: { check: SiteCheck; url: string; cache: CacheUse | undefined },
   response: Response,
 ) {
-  if (response.status !== check.status || response.headers.has("content-range")) {
+  await requireStatus(response, url, check.status);
+  // The MIME type is already evidence even if the body subsequently stalls.
+  const mime = response.headers.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase();
+  if (mime === "text/html" && !/\.html?$/iu.test(check.file)) {
     await cancelBody(response.body);
-    throw new Error(
-      `GET ${url} — HTTP ${response.status}, expected a complete response with status HTTP ${check.status}`,
+    throw new IntegrityMismatch(
+      `Resource type for ${url} — HTTP ${response.status}, received HTML instead of the requested resource`,
     );
   }
   const result = await readResource(response, url);
-  checkDigest({ check, url }, result, response);
+  if (result.digest !== check.digest) {
+    throw new IntegrityMismatch(
+      `SHA-256 ${url} — HTTP ${response.status}, expected ${check.digest}, received ${result.digest}`,
+    );
+  }
   const etag = response.headers.get("etag") ?? "";
   const validator = { digest: check.digest, etag, readAt: Date.now(), length: result.length };
   return {
@@ -250,34 +271,13 @@ async function verifyResponse(
       cache !== undefined && isIdentity(response) ? eligibleValidator(validator, check) : undefined,
   };
 }
-async function readResource(response: Response, url: string) {
+async function readResource(response: Response, url: string, limit?: number) {
   try {
-    return await boundedRead(response, 128 * 1024 ** 2, false);
+    return await boundedRead(response, limit ?? 128 * 1024 ** 2, limit !== undefined);
   } catch (error) {
-    throw new Error(
+    throw transportFailure(
       `Reading ${url} — HTTP ${response.status}, ${error instanceof RangeError ? error.message : networkReason(error)}`,
-      { cause: error },
-    );
-  }
-}
-function checkDigest(
-  { check, url }: { check: SiteCheck; url: string },
-  result: Evidence,
-  response: Response,
-) {
-  const mime = response.headers.get("content-type")?.split(";", 1)[0]?.toLowerCase();
-  const isHtml = /\.html?$/iu.test(check.file);
-
-  if (result.digest !== check.digest) {
-    const html =
-      mime === "text/html" && !isHtml ? "received HTML instead of the requested resource, " : "";
-    throw new IntegrityMismatch(
-      `SHA-256 ${url} — HTTP ${response.status}, ${html}expected ${check.digest}, received ${result.digest}`,
-    );
-  }
-  if (mime === "text/html" && !isHtml) {
-    throw new IntegrityMismatch(
-      `Resource type for ${url} — HTTP ${response.status}, received HTML instead of the requested resource`,
+      error,
     );
   }
 }

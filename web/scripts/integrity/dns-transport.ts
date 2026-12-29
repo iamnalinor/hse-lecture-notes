@@ -3,6 +3,35 @@ import { resolve4 } from "node:dns/promises";
 import { connect as tcpConnect } from "node:net";
 import { connect as tlsConnect } from "node:tls";
 
+import { remainingMs, transportFailure } from "./retry.ts";
+import { networkReason } from "./site-fetch.ts";
+
+export async function resolveRecords(
+  name: string,
+  query: () => Promise<string[]>,
+): Promise<string[]> {
+  const ms = remainingMs(5000);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      query(),
+      new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(() => {
+          reject(new DOMException("", "TimeoutError"));
+        }, ms);
+      }),
+    ]);
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException | null)?.code ?? "";
+    if (/^(?:DNS_)?ENO(?:TFOUND|DATA)$/u.test(code)) {
+      throw new Error(`DNS ${name} — ${code}`, { cause: error });
+    }
+    throw transportFailure(`DNS ${name} — ${networkReason(error)}`, error);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export type DnsRecord = { name: string; type: number; ttl: number; data: string };
 export type PeerCertificate = {
   fingerprint256: string;
@@ -90,10 +119,11 @@ export function decodeResponse(message: Buffer, id: number): AuthoritativeAnswer
 async function queryTcp(server: string, name: string, type: number): Promise<AuthoritativeAnswer> {
   const id = crypto.getRandomValues(Buffer.alloc(2)).readUInt16BE(0);
   const query = encodeQuery(id, name, type);
+  const ms = remainingMs(5000);
   const message = await new Promise<Buffer>((resolve, reject) => {
     const socket = tcpConnect({ host: server, port: 53 });
     let received = Buffer.alloc(0);
-    socket.setTimeout(5000, () => socket.destroy(new DOMException("", "TimeoutError")));
+    const timer = setTimeout(() => socket.destroy(new DOMException("", "TimeoutError")), ms);
     socket.on("connect", () => {
       const length = Buffer.alloc(2);
       length.writeUInt16BE(query.length);
@@ -110,6 +140,7 @@ async function queryTcp(server: string, name: string, type: number): Promise<Aut
     });
     socket.on("error", reject);
     socket.on("close", () => {
+      clearTimeout(timer);
       reject(new Error("DNS connection closed"));
     });
   });
@@ -121,7 +152,7 @@ export async function authoritative(
   name: string,
   type: number,
 ): Promise<AuthoritativeAnswer> {
-  const [address] = await resolve4(nameserver);
+  const [address] = await resolveRecords(nameserver, async () => await resolve4(nameserver));
   if (address === undefined || address === "") {
     throw new Error(`no address for ${nameserver}`);
   }
@@ -129,6 +160,7 @@ export async function authoritative(
 }
 
 export async function certificate(address: string, servername: string): Promise<PeerCertificate> {
+  const ms = remainingMs(10_000);
   return await new Promise<PeerCertificate>((resolve, reject) => {
     const socket = tlsConnect(
       {
@@ -151,7 +183,11 @@ export async function certificate(address: string, servername: string): Promise<
         socket.end();
       },
     );
-    socket.setTimeout(10_000, () => socket.destroy(new DOMException("", "TimeoutError")));
+    const timer = setTimeout(() => socket.destroy(new DOMException("", "TimeoutError")), ms);
+    socket.on("close", () => {
+      clearTimeout(timer);
+      reject(new Error("TLS connection closed"));
+    });
     socket.on("error", reject);
   });
 }

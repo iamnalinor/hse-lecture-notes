@@ -4,15 +4,8 @@ import type { globalpingChecks } from "./globalping.ts";
 
 import { activeRelease, type BuildInfo, origin, type Release } from "./deployment.ts";
 import { hln } from "./provenance.ts";
-import {
-  checkFile,
-  entryRereads,
-  IntegrityMismatch,
-  readEvidence,
-  type Validator,
-} from "./site-fetch.ts";
-
-const verificationBudget = AbortSignal.timeout(8 * 60_000);
+import { checkFile, entryRereads, readEvidence, type Validator } from "./site-fetch.ts";
+import { readInRounds } from "./site-rounds.ts";
 
 export const args = process.argv.slice(2);
 export const isJson = args.includes("--json");
@@ -130,18 +123,6 @@ export async function readProof(path: string, limit: number): ReturnType<typeof 
   return result;
 }
 
-function validateRound(round: number, mismatches: string[], total: number) {
-  if (verificationBudget.aborted) {
-    throw new Error(
-      `Site verification timed out after checking ${report.files.length}/${total} resources`,
-    );
-  }
-  if (round === (isCi ? 2 : 0) && mismatches.length > 0) {
-    report.discrepancies.push(...mismatches);
-    throw new IntegrityMismatch(mismatches.join("\n"));
-  }
-  report.warnings.push(...mismatches);
-}
 export async function readFiles(
   checks: SiteCheck[],
   previous: Record<string, Validator>,
@@ -150,29 +131,34 @@ export async function readFiles(
   const next = Object.create(null) as Record<string, Validator>;
   const reread = entryRereads(checks, previous);
   report.rereads = reread.size;
-  let pending = checks;
-  for (let round = 0; round < (isCi ? 3 : 1); round++) {
-    const { failures, mismatches } = await readRound(pending, round, {
-      previous,
-      next,
-      reread,
-      total: checks.length,
-    });
-    validateRound(round, mismatches, checks.length);
-    pending = failures;
-    if (pending.length === 0) {
-      return next;
-    }
-    if (!(isCi && round < 2)) {
-      continue;
-    }
-
-    await confirmStillActive(release);
-    await Bun.sleep(5000 * (round + 1));
-  }
-  throw new Error(
-    `Checked ${report.files.length}/${checks.length} resources. Could not verify ${pending.length}`,
-  );
+  await readInRounds(checks, {
+    ...(isCi && {
+      confirm: async () => {
+        await confirmStillActive(release);
+      },
+    }),
+    warn: (message) => {
+      report.warnings.push(message);
+      if (!isJson) {
+        console.error(message);
+      }
+    },
+    read: async (check, round) => {
+      const cache =
+        cachePath === undefined
+          ? undefined
+          : {
+              previous: previous[check.path],
+              reread: reread.has(check.path),
+            };
+      const result = await checkFile(origin, check, round === 0 ? cache : { fresh: true });
+      if (result.validator !== undefined) {
+        next[check.path] = result.validator;
+      }
+      logFile(check, result, checks.length);
+    },
+  });
+  return next;
 }
 
 function logFile(check: SiteCheck, result: Awaited<ReturnType<typeof checkFile>>, total: number) {
@@ -191,65 +177,22 @@ function logFile(check: SiteCheck, result: Awaited<ReturnType<typeof checkFile>>
   const details = isVerbose ? `  ${check.path}  HTTP ${result.status}` : "";
   line(`${report.files.length}/${total}${details}`);
 }
-function reportFailure(error: unknown, check: SiteCheck, mismatches: string[]) {
-  const message =
-    error instanceof Error ? error.message : `Checking ${check.path} — unknown failure`;
-  if (error instanceof IntegrityMismatch) {
-    mismatches.push(message);
-  } else {
-    report.warnings.push(message);
+export function recordProbes(
+  probes: Awaited<ReturnType<typeof globalpingChecks>>,
+  isAborted: boolean,
+): void {
+  report.globalping = probes;
+  warn(probes.warnings);
+  report.discrepancies.push(...probes.discrepancies);
+  if (isAborted || probes.discrepancies.length > 0) {
+    return;
   }
-  if (!isJson) {
-    console.error(message);
-  }
+  const places = probes.probes.map(({ city, asn }) => `${city ?? "?"} AS${asn ?? "?"}`);
+  line(
+    `${mark} Globalping        ${places.length === 0 ? "no probes" : [...new Set(places)].join(", ")}`,
+  );
 }
-async function readRound(
-  pending: SiteCheck[],
-  round: number,
-  {
-    previous,
-    next: validators,
-    reread,
-    total,
-  }: {
-    previous: Record<string, Validator>;
-    next: Record<string, Validator>;
-    reread: Set<string>;
-    total: number;
-  },
-) {
-  const failures: SiteCheck[] = [];
-  const mismatches: string[] = [];
-  let cursor = 0;
-  const worker = async () => {
-    while (cursor < pending.length) {
-      if (verificationBudget.aborted) {
-        return;
-      }
-      const check = pending[cursor++];
-      if (check === undefined) {
-        return;
-      }
-      await checkOne(check);
-    }
-  };
-  async function checkOne(check: SiteCheck) {
-    try {
-      const options =
-        round === 0 ? { previous: previous[check.path], reread: reread.has(check.path) } : {};
-      const result = await checkFile(origin, check, cachePath === undefined ? undefined : options);
-      if (result.validator !== undefined) {
-        Object.assign(validators, { [check.path]: result.validator });
-      }
-      logFile(check, result, total);
-    } catch (error) {
-      reportFailure(error, check, mismatches);
-      failures.push(check);
-    }
-  }
-  await Promise.all(Array.from({ length: 4 }, worker));
-  return { failures, mismatches };
-}
+
 export function summary(checks: SiteCheck[]): void {
   for (const [label, matches] of [
     ["HTML", /(?:\.html?|\/)$/iu],

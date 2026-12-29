@@ -1,4 +1,5 @@
-import { type BetterJudge, github, hln, pagesWorkflow, sha } from "./provenance.ts";
+import { github } from "./github.ts";
+import { type BetterJudge, hln, pagesWorkflow, sha } from "./provenance.ts";
 import { IntegrityMismatch } from "./site-fetch.ts";
 
 export const origin = "https://hse.nalinor.dev";

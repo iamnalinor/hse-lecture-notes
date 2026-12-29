@@ -19,6 +19,15 @@ import {
   type DnsRecord,
   type PeerCertificate,
 } from "./dns-transport.ts";
+import {
+  httpFailure,
+  pause,
+  retryNetwork,
+  timeout,
+  TransientError,
+  transportFailure,
+  verificationDeadline,
+} from "./retry.ts";
 import { boundedRead, cancelBody, networkReason } from "./site-fetch.ts";
 
 export type DomainDeps = {
@@ -35,7 +44,7 @@ async function retry<T>(deps: DomainDeps, operation: () => Promise<T>) {
   try {
     return await operation();
   } catch {
-    await deps.sleep(2000);
+    await pause(2000, deps.sleep);
     return await operation();
   }
 }
@@ -45,22 +54,36 @@ const resolvers = {
   "cloudflare-dns.com": "https://cloudflare-dns.com/dns-query",
 };
 
+async function transport<T>(read: () => Promise<T>) {
+  try {
+    return await read();
+  } catch (error) {
+    throw transportFailure(networkReason(error), error);
+  }
+}
+
 async function doh(deps: DomainDeps, [base, name, type, extra]: [string, string, string, string]) {
   const url = `${base}?name=${name}&type=${type}${extra}`;
-  const response = await deps.fetch(url, {
-    headers: { accept: "application/dns-json" },
-    redirect: "manual",
-    signal: AbortSignal.timeout(10_000),
-  });
+  const response = await transport(
+    async () =>
+      await deps.fetch(url, {
+        headers: { accept: "application/dns-json" },
+        redirect: "manual",
+        signal: timeout(10_000),
+      }),
+  );
   if (response.status !== 200) {
     await cancelBody(response.body);
-    throw new Error(`HTTP ${response.status}`);
+    throw httpFailure(response, `HTTP ${response.status}`);
   }
-  const result = await boundedRead(response, 64 * 1024, true);
+  const result = await transport(async () => await boundedRead(response, 64 * 1024, true));
   const body = JSON.parse(result.bytes.toString("utf8")) as {
     Status: number;
     Answer?: { name: string; type: number; TTL: number; data: string }[];
   };
+  if (body.Status === 2) {
+    throw new TransientError("RCODE 2");
+  }
   if (body.Status !== 0) {
     throw new Error(`RCODE ${body.Status}`);
   }
@@ -118,7 +141,10 @@ async function checkResolvers(deps: DomainDeps, { warnings, discrepancies }: Fin
   await Promise.all(
     queries.map(async ([source, base, name, type, extra, evaluate]) => {
       try {
-        const records = await retry(deps, async () => await doh(deps, [base, name, type, extra]));
+        const records = await retryNetwork(
+          async () => await doh(deps, [base, name, type, extra]),
+          deps,
+        );
         views.push({ source, query: `${name} ${type}`, records });
         discrepancies.push(...evaluate(records));
       } catch (error) {
@@ -150,7 +176,10 @@ async function checkAuthority(deps: DomainDeps, { warnings, discrepancies }: Fin
   for (const server of expectedNs) {
     const name = server.slice(0, -1);
     try {
-      const answer = await retry(deps, async () => await deps.authoritative(name, host, 5));
+      const answer = await retryNetwork(
+        async () => await transport(async () => await deps.authoritative(name, host, 5)),
+        deps,
+      );
       const result = authoritativeRecords(name, answer);
       authority.push({ server: name, ttl: result.ttl, target: result.target, aa: answer.aa });
       warnings.push(...result.warnings);
@@ -189,6 +218,7 @@ async function checkCertificates(deps: DomainDeps, { warnings, discrepancies }: 
   const first = await collect();
   const tlsSeries = [first];
   if (
+    Date.now() + 45_000 < verificationDeadline &&
     new Set(first.certificates.map(({ fingerprint256 }) => normalizeFingerprint(fingerprint256)))
       .size > 1
   ) {
@@ -214,7 +244,7 @@ async function checkServer(deps: DomainDeps, { warnings, discrepancies }: Findin
           method: "HEAD",
           headers: { "Cache-Control": "no-cache" },
           redirect: "manual",
-          signal: AbortSignal.timeout(15_000),
+          signal: timeout(15_000),
         }),
     );
     server = response.headers.get("server");

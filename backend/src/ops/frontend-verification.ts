@@ -22,6 +22,7 @@ type Run = {
   created_at: string;
   updated_at: string;
   id: number;
+  run_attempt: number;
 };
 type Runs = { workflow_runs: Run[] };
 type AlertEnv = Pick<
@@ -39,15 +40,55 @@ function githubHeaders(token: string): Headers {
   return headers;
 }
 
-async function githubGet<T>(url: string, token: string, fetcher: FetchLike): Promise<T> {
-  const response = await fetcher(url, {
-    headers: githubHeaders(token),
-    signal: AbortSignal.timeout(15_000),
-  });
-  if (!response.ok) {
-    throw new Error(`GitHub runs: HTTP ${String(response.status)}`);
+function retryAfterMs(hint: null | string) {
+  if (hint === null) {
+    return 0;
   }
-  return await response.json<T>();
+  return /^\d+$/u.test(hint) ? Number(hint) * 1000 : Date.parse(hint) - Date.now();
+}
+
+// The cron can absorb one short retry. Leave longer rate limits for the next poll.
+function githubRetryDelay({ headers, status }: Response): null | number {
+  const canIndicateLimit = [403, 429].includes(status);
+  if (!canIndicateLimit && status < 500) {
+    return null;
+  }
+  const hint = headers.get("Retry-After");
+  const isExhausted = headers.get("X-RateLimit-Remaining") === "0";
+  const reset = isExhausted ? Number(headers.get("X-RateLimit-Reset")) * 1000 : 0;
+  if (status === 403 && !isExhausted && hint === null) {
+    return null;
+  }
+  const delay = Math.max(0, retryAfterMs(hint), reset - Date.now());
+  if (delay === 0 && canIndicateLimit) {
+    return 60_000;
+  }
+  return delay <= 60_000 ? Math.max(1000, delay) : null;
+}
+
+async function githubGet<T>(url: string, token: string, fetcher: FetchLike): Promise<T> {
+  // Reads are idempotent. A lost dispatch response may already have queued a run.
+  for (let attempt = 0; ; attempt++) {
+    let delay: null | number = 1000;
+    try {
+      const response = await fetcher(url, {
+        headers: githubHeaders(token),
+        signal: AbortSignal.timeout(15_000),
+      });
+      if (response.ok) {
+        return await response.json<T>();
+      }
+      delay = githubRetryDelay(response);
+      await response.body?.cancel();
+      throw new Error(`GitHub runs: HTTP ${String(response.status)}`);
+    } catch (error) {
+      if (attempt === 1 || delay === null || error instanceof SyntaxError) {
+        throw error;
+      }
+      const wait = delay;
+      await new Promise<void>((resolve) => setTimeout(resolve, wait));
+    }
+  }
 }
 
 async function listRuns(token: string, fetcher: FetchLike) {
@@ -86,40 +127,48 @@ export async function dispatchFrontendVerification(
 
 type GitHub = { token: string; fetcher: FetchLike };
 
-// GitHub can report job-level timeouts as cancellations. Queue time is not execution time.
-async function hasHitJobLimit(run: Run, { token, fetcher }: GitHub) {
-  type Job = { conclusion: string; started_at: string; completed_at: string };
-  const limitMs = 15 * 60_000;
-  const { jobs } = await githubGet<{ jobs: Job[] }>(
-    `${ACTIONS}/runs/${run.id}/jobs`,
-    token,
-    fetcher,
-  );
-  return jobs.some(
-    (job) =>
-      job.conclusion === "cancelled" &&
-      Date.parse(job.completed_at) - Date.parse(job.started_at) >= limitMs,
-  );
+type Reason = "mismatch" | "unknown" | "unverified";
+
+type Artifacts = { artifacts: { name: string }[]; total_count: number };
+
+function reportReason(run: Run, reports: Artifacts): Reason {
+  // Artifacts from older attempts of a rerun can share the same run ID.
+  const prefix = `frontend-verification-${run.id}-${run.run_attempt}-`;
+  const current = reports.artifacts.filter(({ name }) => name.startsWith(prefix));
+  const [report] = current;
+  if (
+    report === undefined ||
+    current.length > 1 ||
+    reports.total_count > reports.artifacts.length
+  ) {
+    return "unknown";
+  }
+  const status = report.name.slice(prefix.length);
+  return status === "unverified" || status === "mismatch" ? status : "unknown";
 }
 
-const failures = new Set(["failure", "startup_failure", "timed_out"]);
-function recentOutcomes(history: Runs) {
-  let latest: Run | undefined;
-  let recoveryMs = 0;
-  for (const run of history.workflow_runs) {
-    if (run.status !== "completed") {
-      continue;
-    }
-    if (run.conclusion === "success") {
-      recoveryMs = Math.max(recoveryMs, Date.parse(run.updated_at));
-    } else if (
-      failures.has(run.conclusion ?? "") &&
-      (latest === undefined || run.updated_at > latest.updated_at)
-    ) {
-      latest = run;
-    }
+async function failureReason(run: Run, { token, fetcher }: GitHub): Promise<Reason> {
+  if (run.conclusion === "cancelled" || run.conclusion === "timed_out") {
+    return "unverified";
   }
-  return { latest, recoveryMs };
+  if (
+    run.conclusion !== "failure" ||
+    !Number.isSafeInteger(run.run_attempt) ||
+    run.run_attempt < 1
+  ) {
+    return "unknown";
+  }
+  try {
+    const reports = await githubGet<Artifacts>(
+      `${ACTIONS}/runs/${run.id}/artifacts?per_page=100`,
+      token,
+      fetcher,
+    );
+    return reportReason(run, reports);
+  } catch {
+    // A missing report or failed lookup must never postpone a possible integrity alert.
+    return "unknown";
+  }
 }
 
 async function lastSuccess(history: Runs, github: GitHub, recentMs: number) {
@@ -133,45 +182,60 @@ async function lastSuccess(history: Runs, github: GitHub, recentMs: number) {
 }
 
 async function incidentHistory(history: Runs, github: GitHub) {
-  const recent = recentOutcomes(history);
-  const recoveryMs = await lastSuccess(history, github, recent.recoveryMs);
-  // An ordinary failure is enough evidence even if the jobs API is unavailable.
-  if (recent.latest !== undefined && Date.parse(recent.latest.updated_at) > recoveryMs) {
-    return { latest: recent.latest, recoveryMs };
-  }
-  for (const run of history.workflow_runs) {
-    if (
-      run.status === "completed" &&
-      run.conclusion === "cancelled" &&
-      Date.parse(run.updated_at) > recoveryMs &&
-      (await hasHitJobLimit(run, github))
-    ) {
-      return { latest: { ...run, conclusion: "timed_out" }, recoveryMs };
+  const completed = history.workflow_runs.filter(({ status }) => status === "completed");
+  const recent = completed.filter(({ conclusion }) => conclusion === "success");
+  const recoveryMs = await lastSuccess(
+    history,
+    github,
+    Math.max(0, ...recent.map((run) => Date.parse(run.updated_at))),
+  );
+  const failures = completed
+    .filter(
+      (run) =>
+        run.conclusion !== "skipped" &&
+        run.conclusion !== "neutral" &&
+        Date.parse(run.updated_at) > recoveryMs,
+    )
+    .toSorted((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at));
+
+  // Polling the same run twice never counts as two failures. A later timeout must
+  // not hide a mismatch that finished between polls or whose delivery failed.
+  for (const run of failures) {
+    const reason = await failureReason(run, github);
+    if (reason !== "unverified") {
+      return { run, recoveryMs, reason };
     }
   }
-  return { latest: undefined, recoveryMs };
+  const [latest, previous] = failures;
+  return latest === undefined || previous === undefined
+    ? undefined
+    : { run: latest, recoveryMs, reason: "unverified" as const };
 }
 
+const messages = {
+  mismatch: "Проверка сайта выявила расхождение.",
+  unknown: "Не прошла проверка сайта. Причину установить не удалось.",
+  unverified: "Не удалось проверить сайт два раза подряд.",
+};
+
 async function reportFailure(env: AlertEnv, github: GitHub, history: Runs) {
-  const { fetcher } = github;
-  const { latest, recoveryMs } = await incidentHistory(history, github);
-  if (latest === undefined) {
+  const incident = await incidentHistory(history, github);
+  if (incident === undefined) {
     return;
   }
-  const reason =
-    latest.conclusion === "timed_out" ? "Истекло время выполнения" : "Ошибка выполнения";
+  const { run, recoveryMs, reason } = incident;
   await didSendOwnerAlert(
     env,
     new TrackedD1(env.DB),
     {
-      key: "lastFrontendFailureAt",
+      key: reason === "unverified" ? "lastFrontendUnverifiedAt" : "lastFrontendFailureAt",
       lastSuccessMs: recoveryMs,
-      failureMs: Date.parse(latest.updated_at),
+      failureMs: Date.parse(run.updated_at),
     },
-    `Не прошла проверка сайта. ${reason}.
-https://github.com/iamnalinor/hse-lecture-notes/actions/runs/${latest.id}`,
+    `${messages[reason]}
+https://github.com/iamnalinor/hse-lecture-notes/actions/runs/${run.id}`,
     Date.now(),
-    fetcher,
+    github.fetcher,
   );
 }
 

@@ -10,6 +10,7 @@ export type AlertKey =
   | "lastFrontendDispatchErrorAt"
   | "lastFrontendFailureAt"
   | "lastFrontendStuckAt"
+  | "lastFrontendUnverifiedAt"
   | "lastGradeSourceErrorAt"
   | "lastGuestExceededAt"
   | "lastHomeworkSourceErrorAt"
@@ -50,6 +51,8 @@ export async function didSendOwnerAlert(
     leasePath,
     leaseUntil,
     sentPath,
+    // A reported mismatch mutes outages until recovery. An outage never mutes a mismatch.
+    suppressPath: key === "lastFrontendUnverifiedAt" ? "$.lastFrontendFailureAt" : null,
     cutoff,
     nowMs,
   });
