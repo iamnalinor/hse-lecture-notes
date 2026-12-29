@@ -6,6 +6,8 @@
     "scripts/*.ts",
     "scripts/integrity/{install-package,serve-builds,verify,write-build-info}.ts",
     "tests/scripts/integrity/*.test.ts",
+    // A spawned CLI process loads this file with --preload.
+    "tests/scripts/integrity/verify-cli-fixture.ts",
     "tests/scripts/bun/*.test.ts",
     "src/app/render-page.tsx",
     "*.config.ts",
