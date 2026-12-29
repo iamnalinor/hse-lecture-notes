@@ -31,6 +31,8 @@ async function readRound(
 ) {
   let cursor = 0;
   let delay = 0;
+  // Retry-After counts from the response, not from the end of a pass that may take minutes.
+  let retryAt = 0;
   const failures: SiteCheck[] = [];
   let fatal: Error | undefined;
   const checkOne = async (check: SiteCheck) => {
@@ -41,7 +43,8 @@ async function readRound(
       if (error instanceof IntegrityMismatch) {
         mismatches.set(check, error.message);
       } else if (error instanceof TransientError) {
-        delay = Math.max(delay, error.retryAfterMs, backoff(round, true));
+        delay = Math.max(delay, backoff(round, true));
+        retryAt = Math.max(retryAt, Date.now() + error.retryAfterMs);
       } else {
         fatal = finalFailure(fatal, error, check.path);
         return;
@@ -66,7 +69,7 @@ async function readRound(
   if (Date.now() >= verificationDeadline) {
     throw new Unavailable("Site verification deadline reached");
   }
-  return { failures, delay };
+  return { failures, delay: Math.max(delay, retryAt - Date.now()) };
 }
 
 async function readPending(

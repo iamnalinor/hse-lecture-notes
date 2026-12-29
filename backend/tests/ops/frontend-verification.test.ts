@@ -11,6 +11,10 @@ type FetchInput = Request | string | URL;
 function fakeGitHub(responses: Record<string, unknown>) {
   type Call = { url: string; method: string; auth: null | string; body: null | string };
   const calls: Call[] = [];
+  const replies: Record<string, unknown> = {
+    ...responses,
+    "/artifacts": { artifacts: [], total_count: 0 },
+  };
   const fetcher = async (input: FetchInput, init?: RequestInit) => {
     const url = input instanceof Request ? input.url : String(input);
     expect(init?.signal).toBeInstanceOf(AbortSignal);
@@ -21,9 +25,9 @@ function fakeGitHub(responses: Record<string, unknown>) {
       auth: headers.get("Authorization"),
       body: typeof init?.body === "string" ? init.body : null,
     });
-    const key = Object.keys(responses).find((prefix) => url.includes(prefix));
+    const key = Object.keys(replies).find((prefix) => url.includes(prefix));
     await Promise.resolve();
-    const reply = key === undefined ? new Response(null, { status: 204 }) : responses[key];
+    const reply = key === undefined ? new Response(null, { status: 204 }) : replies[key];
     return reply instanceof Response ? reply : Response.json(reply);
   };
   return { calls, fetcher };
@@ -414,6 +418,34 @@ test("a real mismatch escalates an ongoing outage once, even between polls", asy
   expect(await poll(mismatch, artifact(6, "mismatch"))).toEqual([]);
   const outage = runs([runAt(8, "timed_out"), runAt(7, "cancelled")]);
   expect(await poll(outage)).toEqual([]);
+});
+
+test("a mismatch follows an unknown reason once and takes priority over it", async () => {
+  const poll = incidentPoller();
+  const denied = { "/runs/2/artifacts": new Response(null, { status: 403 }) };
+  const second = runAt(2, "failure");
+  const unknown = await poll(runs([second]), denied);
+  expect(unknown).toHaveLength(1);
+  expect(unknown[0]?.body).toContain("Причину установить не удалось");
+  const history = runs([runAt(4, "failure"), runAt(3, "failure"), second]);
+  const reports = { ...artifact(4, "unknown"), ...artifact(3, "mismatch"), ...denied };
+  const alerts = await poll(history, reports);
+  expect(alerts).toHaveLength(1);
+  expect(alerts[0]?.body).toContain("/runs/3");
+  expect(await poll(history, reports)).toEqual([]);
+  const later = runs([runAt(5, "failure")]);
+  expect(await poll(later, artifact(5, "unknown"))).toEqual([]);
+});
+
+test("a denied report lookup leaves older runs to the next poll", async () => {
+  const poll = incidentPoller();
+  const history = runs([runAt(2, "cancelled"), runAt(1, "failure")]);
+  const mismatch = artifact(1, "mismatch");
+  const denied = { "/runs/2/artifacts": new Response(null, { status: 403 }), ...mismatch };
+  expect(await poll(history, denied)).toEqual([]);
+  const alerts = await poll(history, { ...artifact(2, "unverified"), ...mismatch });
+  expect(alerts).toHaveLength(1);
+  expect(alerts[0]?.body).toContain("/runs/1");
 });
 
 test("retries a rejected outage alert after the lease expires", async () => {

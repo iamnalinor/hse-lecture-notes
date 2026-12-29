@@ -104,6 +104,22 @@ test("six failed site attempts have growing, jittered pauses and enough time for
   }
 });
 
+test("Retry-After counts from the response, not from the end of a long pass", async () => {
+  const { sleeps, advance } = clock();
+  const fetcher = mockFetch()
+    .mockResolvedValueOnce(new Response(null, { status: 429, headers: { "Retry-After": "360" } }))
+    .mockImplementationOnce(async () => {
+      // Let the concurrent 429 be recorded before the slow file finishes.
+      await new Promise((resolve) => setImmediate(resolve));
+      advance(130_000);
+      return ok();
+    })
+    .mockImplementation(() => Promise.resolve(ok()));
+  await runFiles([wasm, other]);
+  expect(fetcher).toHaveBeenCalledTimes(3);
+  expect(sleeps).toEqual([230_000]);
+});
+
 test("clips a request to the remaining eight-minute budget and never sleeps past it", async () => {
   const { sleeps, advance } = clock();
   const limits = spyOn(AbortSignal, "timeout");

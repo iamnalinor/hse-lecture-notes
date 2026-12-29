@@ -2,7 +2,7 @@ import type { Env, FetchLike } from "../types";
 
 import { TrackedD1 } from "../db";
 import { logEvent } from "../logger";
-import { didSendOwnerAlert } from "./telegram-alerts";
+import { type AlertKey, didSendOwnerAlert } from "./telegram-alerts";
 
 // The public frontend verification (`.github/workflows/verify-frontend-deploy.yml`) runs every
 // five minutes: GitHub's own `schedule` fires hours late, so the Worker cron dispatches it.
@@ -144,15 +144,17 @@ function reportReason(run: Run, reports: Artifacts): Reason {
   return current[0]?.name === `${prefix}unverified` ? "unverified" : "unknown";
 }
 
-async function failureReason(run: Run, { token, fetcher }: GitHub): Promise<Reason> {
+type Finding = { reason: Reason; isLookupFailed?: true };
+
+async function failureReason(run: Run, { token, fetcher }: GitHub): Promise<Finding> {
   const isInterrupted = run.conclusion === "cancelled" || run.conclusion === "timed_out";
   if (!isInterrupted && run.conclusion !== "failure") {
-    return "unknown";
+    return { reason: "unknown" };
   }
   // Cancellation can happen after the verifier has already published a mismatch.
   const fallback = isInterrupted ? "unverified" : "unknown";
   if (!Number.isSafeInteger(run.run_attempt) || run.run_attempt < 1) {
-    return fallback;
+    return { reason: fallback };
   }
   try {
     const reports = await githubGet<Artifacts>(
@@ -161,9 +163,9 @@ async function failureReason(run: Run, { token, fetcher }: GitHub): Promise<Reas
       fetcher,
     );
     const reason = reportReason(run, reports);
-    return reason === "unknown" ? fallback : reason;
+    return { reason: reason === "unknown" ? fallback : reason };
   } catch {
-    return fallback;
+    return { reason: fallback, isLookupFailed: true };
   }
 }
 
@@ -175,6 +177,29 @@ async function lastSuccess(history: Runs, github: GitHub, recentMs: number) {
   const previous = await githubGet<Runs>(url, github.token, github.fetcher);
   const success = previous.workflow_runs[0];
   return success === undefined ? 0 : Date.parse(success.updated_at);
+}
+
+/** The most certain reason among the failures since the last success, newest first. */
+async function selectIncident(
+  failures: Run[],
+  github: GitHub,
+): Promise<undefined | { run: Run; reason: Reason }> {
+  // Polling the same run twice never counts as two failures. A later run must
+  // not hide a mismatch that finished between polls or whose delivery failed.
+  const examined: { run: Run; reason: Reason }[] = [];
+  for (const run of failures) {
+    const { reason, isLookupFailed } = await failureReason(run, github);
+    if (reason === "mismatch") {
+      return { run, reason };
+    }
+    examined.push({ run, reason });
+    // GitHub is limiting or failing reads: the next poll looks at the older runs.
+    if (isLookupFailed === true) {
+      break;
+    }
+  }
+  const unknown = examined.find(({ reason }) => reason === "unknown");
+  return unknown ?? (examined.length < 2 ? undefined : examined[0]);
 }
 
 async function incidentHistory(history: Runs, github: GitHub) {
@@ -194,19 +219,15 @@ async function incidentHistory(history: Runs, github: GitHub) {
     )
     .toSorted((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at));
 
-  // Polling the same run twice never counts as two failures. A later timeout must
-  // not hide a mismatch that finished between polls or whose delivery failed.
-  for (const run of failures) {
-    const reason = await failureReason(run, github);
-    if (reason !== "unverified") {
-      return { run, recoveryMs, reason };
-    }
-  }
-  const [latest, previous] = failures;
-  return latest === undefined || previous === undefined
-    ? undefined
-    : { run: latest, recoveryMs, reason: "unverified" as const };
+  const incident = await selectIncident(failures, github);
+  return incident === undefined ? undefined : { ...incident, recoveryMs };
 }
+
+const alertKeys: Record<Reason, AlertKey> = {
+  mismatch: "lastFrontendMismatchAt",
+  unknown: "lastFrontendUnknownAt",
+  unverified: "lastFrontendUnverifiedAt",
+};
 
 const messages = {
   mismatch: "Проверка сайта выявила расхождение.",
@@ -224,7 +245,7 @@ async function reportFailure(env: AlertEnv, github: GitHub, history: Runs) {
     env,
     new TrackedD1(env.DB),
     {
-      key: reason === "unverified" ? "lastFrontendUnverifiedAt" : "lastFrontendMismatchAt",
+      key: alertKeys[reason],
       lastSuccessMs: recoveryMs,
       failureMs: Date.parse(run.updated_at),
     },
