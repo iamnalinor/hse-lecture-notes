@@ -31,7 +31,6 @@ export type ChatContextValue = {
   readonly isLoginBusy: boolean;
   readonly loginError: null | string;
   readonly maxQuestionChars: number;
-  readonly telegramLoadFailed: boolean;
   readonly isOpen: boolean;
   readonly isStreaming: boolean;
   /** The thread on screen did not load: no messages, nothing to send into, only a retry or a way out. */

@@ -6,6 +6,7 @@ import type {
   ChatUser,
 } from "#web/domain/chat/model.ts";
 
+import { TelegramLoginError } from "./abort.ts";
 import { BrowserVerificationError, ensureBrowserAllowance } from "./access.ts";
 import { apiJson, describeApiFailure, getChatEnvConfig, isExpiredSession } from "./http.ts";
 import { runStatusResponse, TelegramSessionSchema, threadResponse } from "./response-schemas.ts";
@@ -16,7 +17,7 @@ import {
   replaceChatAuth,
   withChatLock,
 } from "./storage.ts";
-import { openTelegramLoginPopup, type TurnstileHooks } from "./widgets.ts";
+import { loadTelegramSdk, openTelegramLoginPopup, type TurnstileHooks } from "./widgets.ts";
 
 export { type ChatAccess, ensureChatAllowance } from "./account.ts";
 export { getChatEnvConfig, isChatConfigured } from "./http.ts";
@@ -127,6 +128,16 @@ export const loginViaTelegram = async (
   turnstileHooks: TurnstileHooks,
 ): Promise<{ readonly user: ChatUser; readonly tier: ChatTier }> => {
   const { browserToken, sessionToken } = readStoredAuth();
+  const pending = loadTelegramSdk("login");
+  if (pending !== null) {
+    await pending;
+    assertSameSession(sessionToken);
+    // The browser may have withdrawn permission to open a popup while the script loaded.
+    const activation = globalThis.navigator.userActivation as undefined | UserActivation;
+    if (activation?.isActive !== true) {
+      throw new TelegramLoginError("activation_expired");
+    }
+  }
   const idToken = await getLoginToken(turnstileHooks, browserToken === null);
   return await withChatLock("telegram-login", async () => {
     assertSameSession(sessionToken);

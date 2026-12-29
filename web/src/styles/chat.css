@@ -70,13 +70,10 @@
   background: none;
   color: var(--muted);
 }
-.ai-text-btn svg {
+.ai-text-btn svg,
+.ai-text-btn .ai-spin {
   width: 16px;
   height: 16px;
-}
-.ai-text-btn .ai-spin {
-  width: 12px;
-  height: 12px;
 }
 
 /* Thread history */
@@ -1005,6 +1002,10 @@
 .ai-plate-actions .ai-btn {
   flex: 1;
 }
+.ai-plate-actions .ai-spin {
+  width: 18px;
+  height: 18px;
+}
 .ai-plate-quote {
   margin: -6px -8px 12px;
 }
@@ -1033,8 +1034,23 @@
   font: inherit;
   cursor: pointer;
 }
-.ai-caption button:hover {
+.ai-caption button:hover:not(:disabled) {
   text-decoration: underline;
+}
+.ai-caption button:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+.ai-caption button[aria-busy] {
+  position: relative;
+  padding-inline-start: 16px;
+}
+.ai-caption .ai-spin {
+  position: absolute;
+  inset-inline-start: 0;
+  top: 2px;
+  width: 12px;
+  height: 12px;
 }
 .ai-caption time {
   font-variant-numeric: tabular-nums;

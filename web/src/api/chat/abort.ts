@@ -1,5 +1,10 @@
 export class TelegramLoginError extends Error {
-  readonly reason: "blocked" | "missing_token" | "timeout";
+  readonly reason:
+    | "activation_expired"
+    | "blocked"
+    | "missing_token"
+    | "sdk_unavailable"
+    | "timeout";
 
   constructor(reason: TelegramLoginError["reason"]) {
     super(`Telegram login failed: ${reason}`);

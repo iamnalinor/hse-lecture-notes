@@ -4,6 +4,7 @@ import { mockMessageStream } from "./chat-stream.ts";
 
 export const suggestion = "Какие правила блокирующего экзамена по алгебре?";
 export const userQuestion = "Почему так?";
+export const savedAnswer = "Производная квадрата равна удвоенному аргументу.";
 const now = Date.now();
 const user = {
   id: "u",
@@ -24,7 +25,7 @@ const answer = {
   id: "a",
   seq: 2,
   role: "assistant",
-  contentTex: "Производная квадрата равна удвоенному аргументу.",
+  contentTex: savedAnswer,
   suggestion,
 };
 const thread = {

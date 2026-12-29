@@ -133,8 +133,6 @@ export const useChatAuthState = () => {
 };
 
 type LoginDeps = {
-  readonly telegramSdk: "failed" | "loading" | "ready";
-  readonly retryTelegram: () => Promise<void>;
   readonly setQuestionLimit: (limit: number | undefined, expiresAt: number) => void;
   readonly turnstileHooks: TurnstileHooks;
 };
@@ -187,6 +185,12 @@ const useLoginCheck = (deps: LoginDeps) => {
 
 const describeLoginError = (error: unknown): string => {
   if (error instanceof TelegramLoginError) {
+    if (error.reason === "sdk_unavailable") {
+      return "Telegram не открылся. Попробуй ещё раз.";
+    }
+    if (error.reason === "activation_expired") {
+      return "Нажми ещё раз, чтобы открыть Telegram.";
+    }
     if (error.reason === "blocked") {
       return "Политика безопасности страницы (CSP) заблокировала запрос входа через Telegram. Открой страницу во внешнем браузере.";
     }
@@ -206,15 +210,11 @@ export const useTelegramAuthActions = (deps: LoginDeps) => {
   };
   const [attempt, setAttempt] = useState<Attempt | null>(null);
   const isLoginBusy = attempt?.status === "busy";
-  const { checkLogin, ...verification } = useLoginCheck(deps);
+  const { checkLogin, clearVerificationError, ...verification } = useLoginCheck(deps);
   const { checkingLogin } = verification;
   const login = useCallback(
     async (onLogin: (account: ChatUser) => void): Promise<void> => {
-      if (isLoginBusy || checkingLogin || deps.telegramSdk === "loading") {
-        return;
-      }
-      if (deps.telegramSdk === "failed") {
-        await deps.retryTelegram();
+      if (isLoginBusy || checkingLogin) {
         return;
       }
       const { sessionToken } = readStoredAuth();
@@ -237,18 +237,17 @@ export const useTelegramAuthActions = (deps: LoginDeps) => {
     [checkingLogin, checkLogin, deps, isLoginBusy],
   );
 
-  const loadError =
-    deps.telegramSdk === "failed"
-      ? "Telegram не загрузился. Повтори попытку или открой страницу во внешнем браузере."
-      : null;
   return {
     ...verification,
-    isLoginBusy: isLoginBusy || checkingLogin || deps.telegramSdk === "loading",
+    clearLoginErrors: () => {
+      clearVerificationError();
+      setAttempt((prev) => (prev?.status === "failed" ? null : prev));
+    },
+    isLoginBusy: isLoginBusy || checkingLogin,
     loginError:
       attempt?.status === "failed" && attempt.token === readStoredAuth().sessionToken
         ? attempt.message
-        : loadError,
-    telegramLoadFailed: deps.telegramSdk === "failed",
+        : null,
     login,
   };
 };

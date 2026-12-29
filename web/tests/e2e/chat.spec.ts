@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 
-import { mockChat, openSavedChat, suggestion, userQuestion } from "./support/chat.ts";
+import { mockChat, openSavedChat, savedAnswer, suggestion, userQuestion } from "./support/chat.ts";
 import { mockSiteData } from "./support/site-data.ts";
 import { installFakeVisualViewport, setKeyboardHeight } from "./support/visual-viewport.ts";
 
@@ -824,9 +824,29 @@ test("a second tab honors the browser check wait after the first tab closes", as
   expect(await turnstileRenders(second)).toBe(0);
 });
 
+const telegramScript = "https://oauth.telegram.org/js/telegram-login.js*";
+const guestLogin = (page: Page) => page.getByRole("button", { name: "Войти", exact: true });
+
+const mockGuestChat = async (page: Page) => {
+  const mock = await mockChat(page, { isEmptyThread: true, visitor: "guest" });
+  await passingTurnstile(page);
+  return mock;
+};
+
+const delayTelegram = async (page: Page) => {
+  const sdk = Promise.withResolvers<undefined>();
+  await page.route(telegramScript, async (route) => {
+    await sdk.promise;
+    await route.fallback();
+  });
+  return () => {
+    sdk.resolve(undefined);
+  };
+};
+
 const mockTelegramExchange = async (page: Page) => {
   const browserTokens: (string | undefined)[] = [];
-  await page.route("https://oauth.telegram.org/**", (route) =>
+  await page.route(telegramScript, (route) =>
     route.fulfill({
       contentType: "application/javascript",
       body: "window.Telegram={Login:{auth:(_options,callback)=>callback({id_token:'telegram-e2e'})}};",
@@ -852,14 +872,128 @@ const mockTelegramExchange = async (page: Page) => {
   return browserTokens;
 };
 
+for (const failure of ["aborted", "hanging"]) {
+  test(`guest chat stays usable when the Telegram script is ${failure}`, async ({ page }) => {
+    // A first-time guest reads history once the first answer finishes. Return the same turn there.
+    const mock = await mockChat(page, { visitor: "guest" });
+    await passingTurnstile(page);
+    const requested = page.waitForRequest(telegramScript);
+    await page.route(telegramScript, async (route) => {
+      if (failure === "aborted") {
+        await route.abort();
+      }
+    });
+    const input = await openChat(page);
+    await requested;
+    const login = guestLogin(page);
+    await expect(login).toBeEnabled();
+    await expect(login).toHaveAttribute("aria-busy", "false");
+    await expect(login.locator(".ai-spin")).toHaveCount(0);
+    await expect(page.locator(".ai-bottom [role=status]")).toHaveCount(0);
+
+    await input.fill(userQuestion);
+    await input.press("Enter");
+    await mock.received;
+    expect(mock.sent[0]).toMatchObject({ sessionToken: null, text: userQuestion });
+    await expect(page.locator(".ai-title")).toHaveText("Новая тема");
+    mock.complete(undefined, savedAnswer);
+    await expect(page.getByText(savedAnswer)).toBeVisible();
+    await expect(login).toBeEnabled();
+    await expect(page.locator(".ai-bottom [role=status]")).toHaveCount(0);
+  });
+}
+
+test("the guest limit keeps its Telegram login button after a failed preload", async ({ page }) => {
+  const mock = await mockChat(page, {
+    isEmptyThread: true,
+    shouldHoldMeta: true,
+    visitor: "guest",
+  });
+  await passingTurnstile(page);
+  let requests = 0;
+  await page.route(telegramScript, async (route) => {
+    requests++;
+    await route.abort();
+  });
+  const input = await openChat(page);
+  await input.fill(userQuestion);
+  await input.press("Enter");
+  await mock.received;
+  mock.send({
+    type: "error",
+    code: "guest_budget_exceeded",
+    message: "Гостевой лимит исчерпан.",
+    block: { code: "guest_budget_exceeded" },
+  });
+  mock.end();
+  const login = page.getByRole("button", { name: "Войти через Telegram" });
+  await expect(login).toBeEnabled();
+  expect(requests).toBe(1);
+  await login.click();
+  await expect(page.getByText(/Telegram не открылся/u)).toBeVisible();
+  expect(requests).toBe(2);
+  await expect(login).toBeEnabled();
+});
+
+test("a failed Telegram account switch clears its error on send and keeps the account", async ({
+  page,
+}) => {
+  const mock = await mockChat(page, { isEmptyThread: true });
+  await page.route(telegramScript, (route) => route.abort());
+  const release = await delayTelegram(page);
+  const input = await openChat(page);
+  const change = page.getByRole("button", { name: "Сменить аккаунт" });
+  await expect(change).toBeEnabled();
+  await change.click();
+  await expect(change).toBeDisabled();
+  await expect(change).toHaveAttribute("aria-busy", "true");
+  release();
+  const error = page.getByText(/Telegram не открылся/u);
+  await expect(error).toBeVisible();
+  await expect(change).toBeEnabled();
+  await input.fill(userQuestion);
+  await input.press("Enter");
+  await mock.received;
+  await expect(error).toBeHidden();
+  expect(mock.sent[0]).toMatchObject({ sessionToken: "session-e2e", text: userQuestion });
+  mock.complete();
+});
+
+test("a guest login times out after five seconds and retries while the first request hangs", async ({
+  page,
+}) => {
+  await page.clock.install();
+  await mockGuestChat(page);
+  const exchanges = await mockTelegramExchange(page);
+  const releaseRetry = await delayTelegram(page);
+  // Keep the first request in flight even when the application removes the script element.
+  await page.route(telegramScript, () => undefined, { times: 1 });
+  const preload = page.waitForRequest(telegramScript);
+  await openChat(page);
+  await preload;
+  const login = guestLogin(page);
+  await login.click();
+  await expect(login).toBeDisabled();
+  await page.clock.fastForward(5000);
+  const error = page.getByText(/Telegram не открылся/u);
+  await expect(error).toBeVisible();
+  await expect(login).toBeEnabled();
+  const requestedAgain = page.waitForRequest(telegramScript);
+  await login.click();
+  await requestedAgain;
+  await expect(error).toBeHidden();
+  releaseRetry();
+  await expect(page.getByText(/Ты вошел как Albert/u)).toBeVisible();
+  expect(exchanges).toEqual(["browser-e2e"]);
+});
+
 test("a first Telegram login keeps one browser check and sends the first question as the account", async ({
   page,
 }) => {
-  const mock = await mockChat(page, { isEmptyThread: true, visitor: "guest" });
+  const mock = await mockGuestChat(page);
   const browserTokens = await mockTelegramExchange(page);
-  await passingTurnstile(page);
   const input = await openChat(page);
-  await page.getByRole("button", { name: "Войти", exact: true }).click();
+  await guestLogin(page).click();
   await expect(page.getByText(/Ты вошел как Albert/u)).toBeVisible();
   await input.fill("Объясни правило");
   await input.press("Enter");
@@ -875,9 +1009,8 @@ for (const hasBrowser of [false, true]) {
   test(`Telegram login shows the browser check refusal ${hasBrowser ? "after" : "before"} authentication`, async ({
     page,
   }) => {
-    await mockChat(page, { isEmptyThread: true, visitor: "guest" });
+    await mockGuestChat(page);
     const browserTokens = await mockTelegramExchange(page);
-    await passingTurnstile(page);
     const counter = await refuseBrowserCheck(page, true);
     const input = await openChat(page);
     if (hasBrowser) {
@@ -885,7 +1018,7 @@ for (const hasBrowser of [false, true]) {
         localStorage.setItem("hse_chat_browser_token", "browser-e2e");
       });
     }
-    await page.getByRole("button", { name: "Войти", exact: true }).click();
+    await guestLogin(page).click();
     await expect(page.getByText(RATE_LIMIT_TEXT)).toBeVisible();
     expect(counter.checks).toBe(1);
     expect(browserTokens).toEqual(hasBrowser ? ["browser-e2e"] : []);
@@ -935,34 +1068,48 @@ for (const path of ["/calculus", "/"]) {
   });
 }
 
-test("guest login waits for the SDK, then opens Telegram from the first enabled click", async ({
+test("a guest can click before the SDK arrives and open Telegram with that click", async ({
   page,
 }) => {
-  const sdk = Promise.withResolvers<boolean>();
-  await page.route("https://oauth.telegram.org/**", async (route) => {
-    await sdk.promise;
+  await mockGuestChat(page);
+  await page.route(telegramScript, async (route) => {
     await route.fulfill({
       contentType: "application/javascript",
       body: 'window.Telegram={Login:{auth:()=>{document.body.dataset.telegramActivation=String(navigator.userActivation.isActive); window.open("about:blank", "_blank");}}};',
     });
   });
-  await page.route("https://challenges.cloudflare.com/**", (route) =>
-    route.fulfill({
-      contentType: "application/javascript",
-      body: "window.turnstile={render:()=> 'pending',reset:()=>{}};",
-    }),
-  );
+  const release = await delayTelegram(page);
   await openChat(page);
-  const login = page.getByRole("button", { name: "Войти", exact: true });
-  try {
-    await expect(login).toBeDisabled({ timeout: 1000 });
-  } finally {
-    sdk.resolve(true);
-  }
-  const popup = page.waitForEvent("popup");
+  const login = guestLogin(page);
+  await expect(login).toBeEnabled();
   await login.click();
+  await expect(login).toHaveAttribute("aria-busy", "true");
+  await expect(login).toBeDisabled();
+  const popup = page.waitForEvent("popup");
+  release();
   await (await popup).close();
   await expect(page.locator("body")).toHaveAttribute("data-telegram-activation", "true");
+});
+
+test("Telegram waits for another click when activation expires during loading", async ({
+  page,
+}) => {
+  await mockGuestChat(page);
+  const exchanges = await mockTelegramExchange(page);
+  const release = await delayTelegram(page);
+  await openChat(page);
+  const login = guestLogin(page);
+  await login.click();
+  await page.evaluate(() => {
+    Object.defineProperty(globalThis.navigator, "userActivation", { value: { isActive: false } });
+  });
+  release();
+  await expect(login).toBeEnabled();
+  await expect(page.getByText(/Нажми ещё раз/u)).toBeVisible();
+  expect(exchanges).toHaveLength(0);
+  await login.click();
+  await expect(page.getByText(/Ты вошел как Albert/u)).toBeVisible();
+  expect(exchanges).toEqual(["browser-e2e"]);
 });
 
 const boxOf = async (locator: Locator) => {

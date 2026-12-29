@@ -23,41 +23,43 @@ const getWindow = (): Window & {
   turnstile?: TurnstileApi;
 } => globalThis.window;
 
-const scripts = new Map<string, Promise<void>>();
+type ScriptLoad = { readonly loaded: Promise<void>; readonly discard: () => void };
+const scripts = new Map<string, ScriptLoad>();
 
 const TELEGRAM_SDK_URL = "https://oauth.telegram.org/js/telegram-login.js";
 const TELEGRAM_SDK_ID = "hse-telegram-login-script";
 
-const loadExternalScript = (src: string, id: string): Promise<void> => {
+const loadExternalScript = (src: string, id: string): ScriptLoad => {
   const existing = scripts.get(id);
   if (existing !== undefined) {
     return existing;
   }
-  const pending = new Promise<void>((resolve, reject) => {
-    const script = document.createElement("script");
-    script.id = id;
-    script.src = src;
-    script.async = true;
-    script.addEventListener(
-      "load",
-      () => {
-        resolve();
-      },
-      { once: true },
-    );
-    script.addEventListener(
-      "error",
-      () => {
-        script.remove();
-        scripts.delete(id);
-        reject(new Error(`Failed to load ${src}`));
-      },
-      { once: true },
-    );
-    document.head.append(script);
-  });
-  scripts.set(id, pending);
-  return pending;
+  const script = document.createElement("script");
+  script.id = id;
+  script.src = src;
+  script.async = true;
+  const { promise: loaded, resolve, reject } = Promise.withResolvers<undefined>();
+  const discard = () => {
+    // A late error on a detached script must not evict a newer request.
+    if (scripts.get(id)?.loaded !== loaded) {
+      return;
+    }
+    scripts.delete(id);
+    script.remove();
+    reject(new Error(`Failed to load ${src}`));
+  };
+  script.addEventListener(
+    "load",
+    () => {
+      resolve(undefined);
+    },
+    { once: true },
+  );
+  script.addEventListener("error", discard, { once: true });
+  const load = { loaded, discard };
+  document.head.append(script);
+  scripts.set(id, load);
+  return load;
 };
 
 const fpCache: { value: null | string } = { value: null };
@@ -110,7 +112,7 @@ const mountTurnstile = async (
   await loadExternalScript(
     "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit",
     "hse-turnstile-script",
-  );
+  ).loaded;
   const api = getWindow().turnstile;
   const container = hooks.getContainer();
   if (api === undefined || container === null) {
@@ -151,20 +153,40 @@ export const warmupChatWidgets = (siteKey: string, hooks: TurnstileHooks): void 
   }
 };
 
-/** Prepare the SDK before enabling the login button, so even Safari keeps the click activation. */
-export const loadTelegramSdk = async (): Promise<void> => {
-  if (getWindow().Telegram?.Login !== undefined) {
-    return;
-  }
-  await loadExternalScript(TELEGRAM_SDK_URL, TELEGRAM_SDK_ID);
-  if (getWindow().Telegram?.Login !== undefined) {
-    return;
-  }
-
-  scripts.delete(TELEGRAM_SDK_ID);
-  document.querySelector(`#${TELEGRAM_SDK_ID}`)?.remove();
-  throw new Error("Telegram Login SDK unavailable");
+const telegramSdk = (): TelegramLoginSdk | undefined => {
+  const sdk = getWindow().Telegram?.Login;
+  return typeof sdk?.auth === "function" ? sdk : undefined;
 };
+
+const telegramScript = { src: TELEGRAM_SDK_URL };
+const waitForTelegramSdk = async (purpose: "login" | "preload"): Promise<void> => {
+  let timeout: ReturnType<typeof globalThis.setTimeout> | undefined;
+  try {
+    const script = loadExternalScript(telegramScript.src, TELEGRAM_SDK_ID);
+    if (purpose === "login") {
+      timeout = globalThis.setTimeout(() => {
+        // Removing the script may still leave a request in flight for the same URL.
+        telegramScript.src = `${TELEGRAM_SDK_URL}?retry=${Date.now()}`;
+        script.discard();
+      }, 5000);
+    }
+    await script.loaded;
+    if (telegramSdk() === undefined) {
+      script.discard();
+      throw new Error("Telegram Login SDK unavailable");
+    }
+  } catch {
+    if (purpose === "login") {
+      throw new TelegramLoginError("sdk_unavailable");
+    }
+  } finally {
+    globalThis.clearTimeout(timeout);
+  }
+};
+
+/** A ready SDK returns null so the caller can open the popup in the click stack, without awaiting. */
+export const loadTelegramSdk = (purpose: "login" | "preload"): null | Promise<void> =>
+  telegramSdk() === undefined ? waitForTelegramSdk(purpose) : null;
 
 const warmupTurnstile = async (siteKey: string, hooks: TurnstileHooks): Promise<void> => {
   try {
@@ -200,7 +222,7 @@ export const openTelegramLoginPopup = async (clientId: string): Promise<string> 
   if (clientId === "") {
     throw new Error("Telegram client ID is not configured");
   }
-  const sdk = getWindow().Telegram?.Login;
+  const sdk = telegramSdk();
   if (sdk === undefined) {
     throw new Error("Telegram Login SDK unavailable");
   }

@@ -26,7 +26,7 @@ const isBusy = (thr: SendHookDeps["thr"]): boolean =>
 const retryAnswer = async (
   assistantMsgId: string,
   thr: SendHookDeps["thr"],
-  stream: ChatStreamController,
+  sendQuestion: ChatStreamController["sendQuestion"],
 ): Promise<void> => {
   const idx = thr.messages.findIndex((m) => m.id === assistantMsgId);
   const userMsg = idx > 0 ? thr.messages[idx - 1] : undefined;
@@ -38,7 +38,7 @@ const retryAnswer = async (
   ) {
     return;
   }
-  await stream.sendQuestion({
+  await sendQuestion({
     activeThreadId: thr.activeThreadId,
     docContext: userMsg.page,
     quote: userMsg.quote,
@@ -58,8 +58,12 @@ export const chatSendActions = ({
   block,
   tgAuth,
 }: SendHookDeps) => {
+  const sendQuestion: ChatStreamController["sendQuestion"] = async (question) => {
+    tgAuth.clearLoginErrors();
+    await stream.sendQuestion(question);
+  };
   const send = async (overrideText = draft): Promise<void> => {
-    if (isBusy(thr)) {
+    if (block !== null || isBusy(thr)) {
       return;
     }
     const text = overrideText.trim();
@@ -67,7 +71,7 @@ export const chatSendActions = ({
     if (text === "" && quote === null) {
       return;
     }
-    await stream.sendQuestion({ activeThreadId: thr.activeThreadId, docContext, quote, text });
+    await sendQuestion({ activeThreadId: thr.activeThreadId, docContext, quote, text });
   };
 
   return {
@@ -77,7 +81,7 @@ export const chatSendActions = ({
       }
       const question = questions.find((item) => item.id === id);
       if (question === undefined) {
-        await retryAnswer(id, thr, stream);
+        await retryAnswer(id, thr, sendQuestion);
         return;
       }
       if (question.threadId !== thr.activeThreadId) {
@@ -87,15 +91,8 @@ export const chatSendActions = ({
         editQuestion(id);
         return;
       }
-      tgAuth.clearVerificationError();
-      await stream.sendQuestion(repeatArgs(question));
+      await sendQuestion(repeatArgs(question));
     },
-    send: async (text?: string) => {
-      if (block !== null) {
-        return;
-      }
-      tgAuth.clearVerificationError();
-      await send(text);
-    },
+    send,
   };
 };
