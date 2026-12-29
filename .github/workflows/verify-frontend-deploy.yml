@@ -58,13 +58,6 @@ jobs:
         if: failure() && (steps.checkout.outcome == 'failure' || steps.bun.outcome == 'failure')
         run: |
           echo '{"status":"unverified","failed":"Checkout or Bun setup failed"}' > "$RUNNER_TEMP/frontend-verification.json"
-      # Validators are written as soon as the files match, so keep them after a later failure.
-      - uses: actions/cache/save@v6
-        if: always()
-        continue-on-error: true
-        with:
-          path: ${{ runner.temp }}/frontend-runner-validators.json
-          key: frontend-verify-v3-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Read verification status
         id: result
         if: always()
@@ -79,3 +72,10 @@ jobs:
           if-no-files-found: error
           path: ${{ runner.temp }}/frontend-verification.json
           retention-days: 90
+      # Publish the report first so a cancelled cache save cannot hide a mismatch.
+      - uses: actions/cache/save@v6
+        if: always()
+        continue-on-error: true
+        with:
+          path: ${{ runner.temp }}/frontend-runner-validators.json
+          key: frontend-verify-v3-${{ github.run_id }}-${{ github.run_attempt }}

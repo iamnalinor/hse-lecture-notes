@@ -4,7 +4,13 @@ import type { globalpingChecks } from "./globalping.ts";
 
 import { activeRelease, type BuildInfo, origin, type Release } from "./deployment.ts";
 import { hln } from "./provenance.ts";
-import { checkFile, entryRereads, readEvidence, type Validator } from "./site-fetch.ts";
+import {
+  checkFile,
+  entryRereads,
+  readEvidence,
+  readEvidenceOnce,
+  type Validator,
+} from "./site-fetch.ts";
 import { readInRounds } from "./site-rounds.ts";
 
 export const args = process.argv.slice(2);
@@ -117,8 +123,15 @@ function countBytes(result: { transferred: null | number; length: number }) {
   report.unknownTransferSizes += result.transferred === null ? 1 : 0;
 }
 
-export async function readProof(path: string, limit: number): ReturnType<typeof readEvidence> {
-  const result = await readEvidence(origin, path, limit);
+export async function readProof(
+  path: string,
+  limit: number,
+  isReread = false,
+): ReturnType<typeof readEvidence> {
+  // After a mismatch, each CDN reread gets a single fresh connection.
+  const result = isReread
+    ? await readEvidenceOnce(origin + path, limit, true)
+    : await readEvidence(origin, path, limit);
   countBytes(result);
   return result;
 }

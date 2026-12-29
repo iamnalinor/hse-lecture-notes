@@ -98,16 +98,23 @@ async function readPending(
 a mismatch. Losing a later request or failing to confirm the deployment cannot clear it. */
 export async function readInRounds(checks: SiteCheck[], reader: FileChecks): Promise<void> {
   const mismatches = new Map<SiteCheck, string>();
+  let checked = 0;
+  const read: FileChecks["read"] = async (check, round) => {
+    await reader.read(check, round);
+    checked++;
+  };
   try {
-    const missing = await readPending(checks, reader, mismatches);
+    const missing = await readPending(checks, { ...reader, read }, mismatches);
     if (missing > 0) {
-      throw new Unavailable(
-        `Checked ${checks.length - missing}/${checks.length} resources. Could not verify ${missing}`,
-      );
+      throw new Unavailable(`Could not verify ${missing}`);
     }
   } catch (error) {
     if (mismatches.size > 0) {
       throw new IntegrityMismatch([...mismatches.values()].join("\n"), { cause: error });
+    }
+    if (error instanceof Unavailable) {
+      const message = `Checked ${checked}/${checks.length} resources. ${error.message}`;
+      throw new Unavailable(message, { cause: error });
     }
     throw error;
   }

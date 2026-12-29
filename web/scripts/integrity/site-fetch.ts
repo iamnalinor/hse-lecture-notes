@@ -193,15 +193,33 @@ async function requireStatus(response: Response, url: string, expected: number) 
   );
 }
 
-export async function readEvidence(origin: string, path: string, limit: number): Promise<Evidence> {
-  const url = origin + path;
+async function requireResourceType(response: Response, url: string, file = url) {
+  // The MIME type is already evidence even if the body subsequently stalls.
+  const mime = response.headers.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase();
+  if (mime !== "text/html" || /\.html?$/iu.test(file)) {
+    return;
+  }
+  await cancelBody(response.body);
+  throw new IntegrityMismatch(
+    `Resource type for ${url} — HTTP ${response.status}, received HTML instead of the requested resource`,
+  );
+}
+
+export async function readEvidenceOnce(
+  url: string,
+  limit: number,
+  isFresh: boolean,
+): Promise<Evidence> {
   const headers = new Headers({ "Cache-Control": "no-cache" });
+  const response = await request(url, fetch, { headers, fresh: isFresh });
+  await requireStatus(response, url, 200);
+  await requireResourceType(response, url);
+  return await readResource(response, url, limit);
+}
+
+export async function readEvidence(origin: string, path: string, limit: number): Promise<Evidence> {
   return await retryNetwork(
-    async (round) => {
-      const response = await request(url, fetch, { headers, fresh: round > 0 });
-      await requireStatus(response, url, 200);
-      return await readResource(response, url, limit);
-    },
+    async (round) => await readEvidenceOnce(origin + path, limit, round > 0),
     { site: true },
   );
 }
@@ -247,14 +265,7 @@ async function verifyResponse(
   response: Response,
 ) {
   await requireStatus(response, url, check.status);
-  // The MIME type is already evidence even if the body subsequently stalls.
-  const mime = response.headers.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase();
-  if (mime === "text/html" && !/\.html?$/iu.test(check.file)) {
-    await cancelBody(response.body);
-    throw new IntegrityMismatch(
-      `Resource type for ${url} — HTTP ${response.status}, received HTML instead of the requested resource`,
-    );
-  }
+  await requireResourceType(response, url, check.file);
   const result = await readResource(response, url);
   if (result.digest !== check.digest) {
     throw new IntegrityMismatch(

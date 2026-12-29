@@ -50,10 +50,10 @@ import {
 
 const { join } = path;
 
-async function evidence(release: Release, temp: string) {
-  const list = await readProof(`/${manifest}`, 4 * 1024 ** 2);
+async function evidence(release: Release, temp: string, isReread: boolean) {
+  const list = await readProof(`/${manifest}`, 4 * 1024 ** 2, isReread);
   report.observedManifest = list.digest;
-  const attestation = await readProof(`/${bundle}`, 4 * 1024 ** 2);
+  const attestation = await readProof(`/${bundle}`, 4 * 1024 ** 2, isReread);
   const listPath = join(temp, manifest);
   const bundlePath = join(temp, bundle);
   await Promise.all([Bun.write(listPath, list.bytes), Bun.write(bundlePath, attestation.bytes)]);
@@ -83,12 +83,12 @@ async function loadEvidence(release: Release, temp: string) {
         await confirmStillActive(release);
         await pause(5000 * attempt);
       }
-      return await evidence(release, temp);
+      return await evidence(release, temp, attempt > 0);
     } catch (error) {
       if (!isCi || attempt === 2 || !(error instanceof IntegrityMismatch)) {
         throw mismatch ?? error;
       }
-      mismatch = error;
+      mismatch ??= error;
       warn([error.message]);
     }
   }

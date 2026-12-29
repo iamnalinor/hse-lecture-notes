@@ -23,7 +23,8 @@ function fakeGitHub(responses: Record<string, unknown>) {
     });
     const key = Object.keys(responses).find((prefix) => url.includes(prefix));
     await Promise.resolve();
-    return key === undefined ? new Response(null, { status: 204 }) : Response.json(responses[key]);
+    const reply = key === undefined ? new Response(null, { status: 204 }) : responses[key];
+    return reply instanceof Response ? reply : Response.json(reply);
   };
   return { calls, fetcher };
 }
@@ -246,9 +247,9 @@ const runAt = (id: number, conclusion: string) => ({
   updated_at: new Date(Date.UTC(2026, 11, 20, 0, id)).toISOString(),
 });
 
-function incidentPoller() {
+function incidentPoller(db = new SqliteD1Shim()) {
   const env = {
-    DB: new SqliteD1Shim().asD1(),
+    DB: db.asD1(),
     FRONTEND_VERIFY_GITHUB_TOKEN: "private-token",
     TELEGRAM_BOT_TOKEN: "bot-secret",
     OWNER_TELEGRAM_ID: "42",
@@ -288,9 +289,24 @@ function artifact(id: number, status: string, attempt = 1) {
   return {
     [`/runs/${id}/artifacts`]: {
       artifacts: [{ name: `frontend-verification-${id}-${attempt}-${status}` }],
+      total_count: 1,
     },
   };
 }
+
+test("the legacy delivery marker cannot suppress the first mismatch after the upgrade", async () => {
+  const db = new SqliteD1Shim();
+  const legacy = { lastFrontendFailureAt: Date.parse(runAt(1, "failure").updated_at) };
+  const seeded = db.sqlite
+    .query("UPDATE service_config SET value_json = ? WHERE key = 'alerts_state'")
+    .run(JSON.stringify(legacy));
+  expect(seeded.changes).toBe(1);
+  const poll = incidentPoller(db);
+  const history = runs([runAt(2, "failure")]);
+  const reason = artifact(2, "mismatch");
+  expect(await poll(history, reason)).toHaveLength(1);
+  expect(await poll(history, reason)).toEqual([]);
+});
 
 test("counts distinct unverified runs, skips pending work and resets on success", async () => {
   const poll = incidentPoller();
@@ -325,6 +341,36 @@ test("cancelled and timed-out runs count regardless of job or queue duration", a
   const cancelled = runAt(5, "cancelled");
   expect(await poll(runs([cancelled, next, recovered]))).toHaveLength(1);
 });
+
+for (const conclusion of ["cancelled", "timed_out"]) {
+  test(`a ${conclusion} run still reports a mismatch from its current attempt`, async () => {
+    const poll = incidentPoller();
+    const interrupted = { ...runAt(1, conclusion), run_attempt: 2 };
+    const history = runs([interrupted]);
+    const reports = artifact(1, "mismatch", 2);
+    const alerts = await poll(history, reports);
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0]?.body).toContain("выявила расхождение");
+    expect(await poll(history, reports)).toEqual([]);
+  });
+
+  test(`a ${conclusion} run without a current mismatch counts as one incomplete check`, async () => {
+    for (const reports of [
+      artifact(1, "mismatch"),
+      artifact(1, "unverified", 2),
+      { "/runs/1/artifacts": { total_count: 0, artifacts: [] } },
+      { "/runs/1/artifacts": new Response(null, { status: 403 }) },
+    ]) {
+      const poll = incidentPoller();
+      const interrupted = { ...runAt(1, conclusion), run_attempt: 2 };
+      expect(await poll(runs([interrupted]), reports)).toEqual([]);
+      const next = runs([runAt(2, "failure"), interrupted]);
+      const alerts = await poll(next, { ...reports, ...artifact(2, "unverified") });
+      expect(alerts).toHaveLength(1);
+      expect(alerts[0]?.body).toContain("два раза подряд");
+    }
+  });
+}
 
 test("mismatch and missing, stale or unknown reasons alert immediately", async () => {
   for (const extra of [

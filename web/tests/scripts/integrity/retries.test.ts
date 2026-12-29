@@ -109,10 +109,26 @@ test("clips a request to the remaining eight-minute budget and never sleeps past
   const limits = spyOn(AbortSignal, "timeout");
   advance(479_000);
   const fetcher = mockFetch().mockRejectedValue(timeout());
-  expect(await rejectionMessage(runFiles())).toContain("deadline");
+  const message = await rejectionMessage(runFiles());
+  expect(message).toContain("deadline");
+  expect(message).toContain("0/1");
   expect(fetcher).toHaveBeenCalledTimes(1);
   expect(limits.mock.calls[0]?.[0]).toBeLessThanOrEqual(1000);
   expect(sleeps).toEqual([]);
+});
+
+test("the deadline reports progress across all passes", async () => {
+  const { advance } = clock();
+  mockFetch()
+    .mockResolvedValueOnce(ok())
+    .mockRejectedValueOnce(timeout())
+    .mockImplementation(() => {
+      advance(480_000);
+      return Promise.reject(timeout());
+    });
+  const message = await rejectionMessage(runFiles([wasm, other]));
+  expect(message).toContain("deadline");
+  expect(message).toContain("1/2");
 });
 
 test("a transport retry cannot grant a fourth read to a digest or MIME mismatch", async () => {
@@ -171,6 +187,31 @@ test("proofs retry a lost response but never a partial response", async () => {
   expect((await readEvidence(origin, "/proof", 100)).digest).toBe(wasm.digest);
   expect(await rejectionMessage(readEvidence(origin, "/proof", 100))).toContain("HTTP 206");
   expect(fetcher).toHaveBeenCalledTimes(3);
+});
+
+test("HTML in place of a proof is a mismatch before a stalled body can time out", async () => {
+  const { sleeps } = clock();
+  let reads = 0;
+  const fetcher = mockFetch().mockImplementation(() => {
+    const body = new ReadableStream<Uint8Array>(
+      {
+        pull(controller) {
+          reads++;
+          controller.error(timeout());
+        },
+      },
+      { highWaterMark: 0 },
+    );
+    return Promise.resolve(
+      new Response(body, { headers: { "Content-Type": "Text/HTML; charset=utf-8" } }),
+    );
+  });
+  for (const path of ["/SHA256SUMS", "/SHA256SUMS.sigstore.json", "/build-info.json"]) {
+    await expect(readEvidence(origin, path, 100)).rejects.toBeInstanceOf(IntegrityMismatch);
+  }
+  expect(fetcher).toHaveBeenCalledTimes(3);
+  expect(reads).toBe(0);
+  expect(sleeps).toEqual([]);
 });
 
 test("retries a resolver timeout but keeps a negative DNS answer in Node and Bun", async () => {

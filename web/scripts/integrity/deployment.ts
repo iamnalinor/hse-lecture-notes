@@ -34,7 +34,7 @@ export type BuildInfo = {
 };
 
 const isPositive = (id: number) => Number.isSafeInteger(id) && id > 0;
-const unavailable = (reason: string): never => {
+const failFreshnessCheck = (reason: string): never => {
   throw new Error(`GitHub Pages check — deployment freshness not confirmed: ${reason}`);
 };
 
@@ -64,7 +64,7 @@ function deploymentIds(status: Status, deployment: Deployment) {
     !sha.test(deployment.sha) ||
     !Number.isFinite(Date.parse(status.created_at))
   ) {
-    return unavailable(
+    return failFreshnessCheck(
       `could not link successful deployment ${deployment.id} to the trusted workflow`,
     );
   }
@@ -72,7 +72,7 @@ function deploymentIds(status: Status, deployment: Deployment) {
   const jobId = Number(match[2]);
   return isPositive(runId) && isPositive(jobId)
     ? { runId, jobId }
-    : unavailable("invalid workflow run URL");
+    : failFreshnessCheck("invalid workflow run URL");
 }
 async function verifiedJob(deployment: Deployment, runId: number, jobId: number) {
   const job = await github<Job>(`${api}/actions/jobs/${jobId}`);
@@ -83,7 +83,7 @@ async function verifiedJob(deployment: Deployment, runId: number, jobId: number)
     job.conclusion === "success" &&
     job.head_sha === deployment.sha
     ? job
-    : unavailable(`job ${jobId} does not match deployment ${deployment.id}`);
+    : failFreshnessCheck(`job ${jobId} does not match deployment ${deployment.id}`);
 }
 async function confirmRun(deployment: Deployment, runId: number, job: Job) {
   type Run = {
@@ -103,7 +103,7 @@ async function confirmRun(deployment: Deployment, runId: number, job: Job) {
     run.head_branch !== "main" ||
     run.conclusion !== "success"
   ) {
-    return unavailable(
+    return failFreshnessCheck(
       `unexpected workflow or result for run ${runId}, attempt ${job.run_attempt}`,
     );
   }
@@ -114,7 +114,7 @@ export async function activeRelease(): Promise<Release> {
   );
   for (const [index, deployment] of deployments.entries()) {
     if (!isPositive(deployment.id)) {
-      return unavailable("invalid deployment ID");
+      return failFreshnessCheck("invalid deployment ID");
     }
     const [status] = await github<Status[]>(
       `${api}/deployments/${deployment.id}/statuses?per_page=1`,
@@ -137,7 +137,7 @@ export async function activeRelease(): Promise<Release> {
       utc: new Date(status.created_at).toISOString(),
     };
   }
-  return unavailable("no confirmed successful deployment on GitHub");
+  return failFreshnessCheck("no confirmed successful deployment on GitHub");
 }
 
 export function confirmBuildInfo(info: BuildInfo | null, release: Release): void {
@@ -149,7 +149,7 @@ export function confirmBuildInfo(info: BuildInfo | null, release: Release): void
     !sha.test(info.notesSha) ||
     !isPositive(info.notesRun)
   ) {
-    return unavailable("build metadata does not match the GitHub deployment");
+    return failFreshnessCheck("build metadata does not match the GitHub deployment");
   }
 }
 

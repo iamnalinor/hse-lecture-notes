@@ -90,6 +90,16 @@ def test_verification_triggers_backend_checks_without_deploy_or_issue_writes():
     assert "gh issue" not in (WORKFLOWS / name).read_text()
 
 
+def test_verification_uploads_the_report_before_saving_optional_validators():
+    steps = workflow("verify-frontend-deploy.yml")["jobs"]["verify"]["steps"]
+    upload = next(
+        i for i, step in enumerate(steps) if step.get("uses", "").startswith("actions/upload-artifact@")
+    )
+    save = next(i for i, step in enumerate(steps) if step.get("uses", "").startswith("actions/cache/save@"))
+    assert steps[upload]["if"] == "always()"
+    assert upload < save
+
+
 def test_production_d1_writers_wait_in_the_same_queue():
     index = workflow("chat-index.yml")["jobs"]["chat-index"]
     deploy = workflow("backend.yml")["jobs"]["deploy"]

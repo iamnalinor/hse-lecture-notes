@@ -135,28 +135,24 @@ function reportReason(run: Run, reports: Artifacts): Reason {
   // Artifacts from older attempts of a rerun can share the same run ID.
   const prefix = `frontend-verification-${run.id}-${run.run_attempt}-`;
   const current = reports.artifacts.filter(({ name }) => name.startsWith(prefix));
-  const [report] = current;
-  if (
-    report === undefined ||
-    current.length > 1 ||
-    reports.total_count > reports.artifacts.length
-  ) {
+  if (current.some(({ name }) => name === `${prefix}mismatch`)) {
+    return "mismatch";
+  }
+  if (current.length !== 1 || reports.total_count > reports.artifacts.length) {
     return "unknown";
   }
-  const status = report.name.slice(prefix.length);
-  return status === "unverified" || status === "mismatch" ? status : "unknown";
+  return current[0]?.name === `${prefix}unverified` ? "unverified" : "unknown";
 }
 
 async function failureReason(run: Run, { token, fetcher }: GitHub): Promise<Reason> {
-  if (run.conclusion === "cancelled" || run.conclusion === "timed_out") {
-    return "unverified";
-  }
-  if (
-    run.conclusion !== "failure" ||
-    !Number.isSafeInteger(run.run_attempt) ||
-    run.run_attempt < 1
-  ) {
+  const isInterrupted = run.conclusion === "cancelled" || run.conclusion === "timed_out";
+  if (!isInterrupted && run.conclusion !== "failure") {
     return "unknown";
+  }
+  // Cancellation can happen after the verifier has already published a mismatch.
+  const fallback = isInterrupted ? "unverified" : "unknown";
+  if (!Number.isSafeInteger(run.run_attempt) || run.run_attempt < 1) {
+    return fallback;
   }
   try {
     const reports = await githubGet<Artifacts>(
@@ -164,10 +160,10 @@ async function failureReason(run: Run, { token, fetcher }: GitHub): Promise<Reas
       token,
       fetcher,
     );
-    return reportReason(run, reports);
+    const reason = reportReason(run, reports);
+    return reason === "unknown" ? fallback : reason;
   } catch {
-    // A missing report or failed lookup must never postpone a possible integrity alert.
-    return "unknown";
+    return fallback;
   }
 }
 
@@ -228,7 +224,7 @@ async function reportFailure(env: AlertEnv, github: GitHub, history: Runs) {
     env,
     new TrackedD1(env.DB),
     {
-      key: reason === "unverified" ? "lastFrontendUnverifiedAt" : "lastFrontendFailureAt",
+      key: reason === "unverified" ? "lastFrontendUnverifiedAt" : "lastFrontendMismatchAt",
       lastSuccessMs: recoveryMs,
       failureMs: Date.parse(run.updated_at),
     },
