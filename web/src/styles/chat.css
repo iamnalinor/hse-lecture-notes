@@ -46,6 +46,29 @@
   display: flow-root;
 }
 
+/* Keep the visible login controls in place and extend their hit areas vertically. */
+.ai-text-btn,
+.ai-plate-actions .ai-btn,
+.ai-caption button[aria-busy] {
+  position: relative;
+}
+.ai-text-btn::after,
+.ai-plate-actions .ai-btn::after,
+.ai-caption button[aria-busy]::after {
+  content: "";
+  position: absolute;
+  inset: -6px 0;
+}
+.ai-plate-actions .ai-btn::after {
+  inset-block: -2px;
+}
+@media (any-pointer: coarse) {
+  .ai-caption button[aria-busy]::after {
+    /* The bottom of the mobile panel has 12px of padding. */
+    inset-block: -16px -12px;
+  }
+}
+
 .ai-text-btn {
   display: inline-flex;
   align-items: center;
@@ -65,9 +88,10 @@
 .ai-text-btn:hover {
   background: color-mix(in srgb, var(--def) 10%, transparent);
 }
-.ai-text-btn:disabled {
+.ai-text-btn:disabled,
+.ai-caption button[aria-busy="true"] {
   cursor: default;
-  background: none;
+  background: var(--rule);
   color: var(--muted);
 }
 .ai-text-btn svg,
@@ -1042,7 +1066,6 @@
   cursor: default;
 }
 .ai-caption button[aria-busy] {
-  position: relative;
   padding-inline-start: 16px;
 }
 .ai-caption .ai-spin {
@@ -1184,9 +1207,6 @@
     animation: none;
     background: none;
     color: var(--ink);
-  }
-  .ai-spin {
-    animation-duration: 2.4s;
   }
   .ai-flash-block {
     animation: none;

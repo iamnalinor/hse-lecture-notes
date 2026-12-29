@@ -3,12 +3,15 @@ export class TelegramLoginError extends Error {
     | "activation_expired"
     | "blocked"
     | "missing_token"
+    | "popup_blocked"
     | "sdk_unavailable"
     | "timeout";
+  readonly sdkFailure: "load" | "timeout" | undefined;
 
-  constructor(reason: TelegramLoginError["reason"]) {
+  constructor(reason: TelegramLoginError["reason"], sdkFailure?: TelegramLoginError["sdkFailure"]) {
     super(`Telegram login failed: ${reason}`);
     this.reason = reason;
+    this.sdkFailure = sdkFailure;
   }
 }
 

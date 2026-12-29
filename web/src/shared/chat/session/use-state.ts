@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import type { TurnstileHooks } from "#web/api/chat/widgets.ts";
 
@@ -183,33 +183,101 @@ const useLoginCheck = (deps: LoginDeps) => {
   };
 };
 
-const describeLoginError = (error: unknown): string => {
-  if (error instanceof TelegramLoginError) {
-    if (error.reason === "sdk_unavailable") {
-      return "Telegram не открылся. Попробуй еще раз.";
-    }
-    if (error.reason === "activation_expired") {
-      return "Нажми еще раз, чтобы открыть Telegram.";
-    }
-    if (error.reason === "blocked") {
-      return "Политика безопасности страницы (CSP) заблокировала запрос входа через Telegram. Открой страницу во внешнем браузере.";
-    }
-    if (error.reason === "timeout") {
-      return "Telegram не ответил за 3 минуты. Обнови страницу или открой ее во внешнем браузере.";
-    }
-    return "Telegram не вернул токен входа. Повтори попытку.";
-  }
-  return error instanceof BrowserVerificationError
-    ? error.message
-    : `Не удалось войти через Telegram: ${failureDetail(error)}`;
+const telegramErrors = {
+  activation_expired: "Нажми еще раз, чтобы открыть Telegram.",
+  popup_blocked:
+    "Браузер заблокировал окно Telegram. Разреши всплывающие окна для этого сайта и попробуй еще раз.",
+  blocked:
+    "Политика безопасности страницы (CSP) заблокировала запрос входа через Telegram. Открой страницу во внешнем браузере.",
+  timeout: "Telegram не ответил за 3 минуты. Обнови страницу или открой ее во внешнем браузере.",
+  missing_token: "Telegram не вернул токен входа. Повтори попытку.",
 };
 
-export const useTelegramAuthActions = (deps: LoginDeps) => {
+const describeLoginError = (error: unknown): string => {
+  if (!(error instanceof TelegramLoginError)) {
+    return error instanceof BrowserVerificationError
+      ? error.message
+      : `Не удалось войти через Telegram: ${failureDetail(error)}`;
+  }
+  if (error.reason === "sdk_unavailable") {
+    return error.sdkFailure === "timeout"
+      ? "Скрипт Telegram не загрузился за 5 секунд. Попробуй еще раз."
+      : "Не удалось загрузить скрипт Telegram. Попробуй еще раз.";
+  }
+  return telegramErrors[error.reason];
+};
+
+const useLoginAttempt = (isOpen: boolean, hooks: TurnstileHooks) => {
   type Attempt = ({ status: "busy" } | { status: "failed"; message: string }) & {
     token: null | string;
   };
   const [attempt, setAttempt] = useState<Attempt | null>(null);
-  const isLoginBusy = attempt?.status === "busy";
+  const activeRef = useRef<AbortController | null>(null);
+  useLayoutEffect(() => {
+    if (!isOpen) {
+      return;
+    }
+    return () => {
+      // Only the SDK wait observes this signal. An open popup survives a panel remount.
+      activeRef.current?.abort();
+    };
+  }, [isOpen]);
+  useLayoutEffect(() => {
+    if (attempt === null) {
+      return;
+    }
+    return subscribeAuthStorage(() => {
+      if (attempt.token === readStoredAuth().sessionToken) {
+        return;
+      }
+      activeRef.current?.abort();
+      activeRef.current = null;
+      setAttempt(null);
+    });
+  }, [attempt]);
+  const authenticate = useCallback(async () => {
+    const { sessionToken } = readStoredAuth();
+    const controller = new AbortController();
+    activeRef.current = controller;
+    setAttempt({ token: sessionToken, status: "busy" });
+    try {
+      const res = await loginViaTelegram(hooks, controller.signal);
+      if (activeRef.current !== controller) {
+        return null;
+      }
+      setAttempt(null);
+      return res.user;
+    } catch (error) {
+      if (activeRef.current === controller) {
+        setAttempt(
+          error instanceof TelegramLoginCancelled
+            ? null
+            : { token: sessionToken, status: "failed", message: describeLoginError(error) },
+        );
+      }
+      return null;
+    } finally {
+      if (activeRef.current === controller) {
+        activeRef.current = null;
+      }
+    }
+  }, [hooks]);
+  const current = attempt?.token === readStoredAuth().sessionToken ? attempt : null;
+  return {
+    authenticate,
+    isLoginBusy: current?.status === "busy",
+    loginError: current?.status === "failed" ? current.message : null,
+    clearLoginError: () => {
+      setAttempt((prev) => (prev?.status === "failed" ? null : prev));
+    },
+  };
+};
+
+export const useTelegramAuthActions = (deps: LoginDeps & { readonly isOpen: boolean }) => {
+  const { authenticate, isLoginBusy, loginError, clearLoginError } = useLoginAttempt(
+    deps.isOpen,
+    deps.turnstileHooks,
+  );
   const { checkLogin, clearVerificationError, ...verification } = useLoginCheck(deps);
   const { checkingLogin } = verification;
   const login = useCallback(
@@ -217,37 +285,26 @@ export const useTelegramAuthActions = (deps: LoginDeps) => {
       if (isLoginBusy || checkingLogin) {
         return;
       }
-      const { sessionToken } = readStoredAuth();
-      setAttempt({ token: sessionToken, status: "busy" });
-      try {
-        const res = await loginViaTelegram(deps.turnstileHooks);
-        onLogin(res.user);
-        announceLogin();
-      } catch (error) {
-        setAttempt(
-          error instanceof TelegramLoginCancelled
-            ? null
-            : { token: sessionToken, status: "failed", message: describeLoginError(error) },
-        );
+      clearVerificationError();
+      const account = await authenticate();
+      if (account === null) {
         return;
       }
-      setAttempt(null);
+      onLogin(account);
+      announceLogin();
       await checkLogin();
     },
-    [checkingLogin, checkLogin, deps, isLoginBusy],
+    [authenticate, checkingLogin, checkLogin, clearVerificationError, isLoginBusy],
   );
 
   return {
     ...verification,
     clearLoginErrors: () => {
       clearVerificationError();
-      setAttempt((prev) => (prev?.status === "failed" ? null : prev));
+      clearLoginError();
     },
     isLoginBusy: isLoginBusy || checkingLogin,
-    loginError:
-      attempt?.status === "failed" && attempt.token === readStoredAuth().sessionToken
-        ? attempt.message
-        : null,
+    loginError,
     login,
   };
 };

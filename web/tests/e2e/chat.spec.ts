@@ -826,6 +826,8 @@ test("a second tab honors the browser check wait after the first tab closes", as
 
 const telegramScript = "https://oauth.telegram.org/js/telegram-login.js*";
 const guestLogin = (page: Page) => page.getByRole("button", { name: "Войти", exact: true });
+const loginStatus = (page: Page) => page.locator('.ai-bottom [role="status"][aria-atomic="true"]');
+const telegramLoadError = "Не удалось загрузить скрипт Telegram. Попробуй еще раз.";
 
 const mockGuestChat = async (page: Page) => {
   const mock = await mockChat(page, { isEmptyThread: true, visitor: "guest" });
@@ -844,12 +846,15 @@ const delayTelegram = async (page: Page) => {
   };
 };
 
-const mockTelegramExchange = async (page: Page) => {
+const mockTelegramExchange = async (
+  page: Page,
+  script = "window.Telegram={Login:{auth:(_options,callback)=>callback({id_token:'telegram-e2e'})}};",
+) => {
   const browserTokens: (string | undefined)[] = [];
   await page.route(telegramScript, (route) =>
     route.fulfill({
       contentType: "application/javascript",
-      body: "window.Telegram={Login:{auth:(_options,callback)=>callback({id_token:'telegram-e2e'})}};",
+      body: script,
     }),
   );
   await page.route("http://127.0.0.1:8787/v1/auth/telegram", async (route) => {
@@ -889,7 +894,7 @@ for (const failure of ["aborted", "hanging"]) {
     await expect(login).toBeEnabled();
     await expect(login).toHaveAttribute("aria-busy", "false");
     await expect(login.locator(".ai-spin")).toHaveCount(0);
-    await expect(page.locator(".ai-bottom [role=status]")).toHaveCount(0);
+    await expect(loginStatus(page)).toBeEmpty();
 
     await input.fill(userQuestion);
     await input.press("Enter");
@@ -899,7 +904,7 @@ for (const failure of ["aborted", "hanging"]) {
     mock.complete(undefined, savedAnswer);
     await expect(page.getByText(savedAnswer)).toBeVisible();
     await expect(login).toBeEnabled();
-    await expect(page.locator(".ai-bottom [role=status]")).toHaveCount(0);
+    await expect(loginStatus(page)).toBeEmpty();
   });
 }
 
@@ -930,7 +935,7 @@ test("the guest limit keeps its Telegram login button after a failed preload", a
   await expect(login).toBeEnabled();
   expect(requests).toBe(1);
   await login.click();
-  await expect(page.getByText(/Telegram не открылся/u)).toBeVisible();
+  await expect(loginStatus(page)).toHaveText(telegramLoadError);
   expect(requests).toBe(2);
   await expect(login).toBeEnabled();
 });
@@ -948,7 +953,7 @@ test("a failed Telegram account switch clears its error on send and keeps the ac
   await expect(change).toBeDisabled();
   await expect(change).toHaveAttribute("aria-busy", "true");
   release();
-  const error = page.getByText(/Telegram не открылся/u);
+  const error = page.getByText(telegramLoadError);
   await expect(error).toBeVisible();
   await expect(change).toBeEnabled();
   await input.fill(userQuestion);
@@ -975,7 +980,7 @@ test("a guest login times out after five seconds and retries while the first req
   await login.click();
   await expect(login).toBeDisabled();
   await page.clock.fastForward(5000);
-  const error = page.getByText(/Telegram не открылся/u);
+  const error = page.getByText("Скрипт Telegram не загрузился за 5 секунд. Попробуй еще раз.");
   await expect(error).toBeVisible();
   await expect(login).toBeEnabled();
   const requestedAgain = page.waitForRequest(telegramScript);
@@ -1023,6 +1028,16 @@ for (const hasBrowser of [false, true]) {
     expect(counter.checks).toBe(1);
     expect(browserTokens).toEqual(hasBrowser ? ["browser-e2e"] : []);
     await expect(page.getByText(/Не удалось войти через Telegram/u)).toHaveCount(0);
+    if (!hasBrowser) {
+      return;
+    }
+    await page.evaluate(() => {
+      Object.assign(globalThis, { Telegram: { Login: { auth: () => undefined } } });
+    });
+    const change = page.getByRole("button", { name: "Сменить аккаунт" });
+    await change.click();
+    await expect(change).toHaveAttribute("aria-busy", "true");
+    await expect(page.getByText(RATE_LIMIT_TEXT)).toBeHidden();
   });
 }
 
@@ -1089,6 +1104,60 @@ test("a guest can click before the SDK arrives and open Telegram with that click
   release();
   await (await popup).close();
   await expect(page.locator("body")).toHaveAttribute("data-telegram-activation", "true");
+});
+
+test("closing the chat cancels a login waiting for Telegram but keeps the preload", async ({
+  page,
+}) => {
+  await mockGuestChat(page);
+  const exchanges = await mockTelegramExchange(
+    page,
+    "window.Telegram={Login:{auth:(_options,callback)=>{document.body.dataset.telegramAuth='called';callback({id_token:'telegram-e2e'});}}};",
+  );
+  const release = await delayTelegram(page);
+  const input = await openChat(page);
+  const login = guestLogin(page);
+  await login.click();
+  await expect(login).toBeDisabled();
+  await page.getByRole("button", { name: "Закрыть чат" }).click();
+  await expect(input).toBeHidden();
+  release();
+  await page.waitForFunction(() => "Telegram" in globalThis);
+  await page.getByTitle("Чат с ИИ").click();
+  await expect(login).toBeEnabled();
+  await expect(loginStatus(page)).toBeEmpty();
+  await expect(page.locator("body")).not.toHaveAttribute("data-telegram-auth", "called");
+  await login.click();
+  await expect(page.getByText(/Ты вошел как Albert/u)).toBeVisible();
+  expect(exchanges).toEqual(["browser-e2e"]);
+});
+
+test("a popup refusal despite active user activation releases login for another click", async ({
+  page,
+}) => {
+  await mockGuestChat(page);
+  const exchanges = await mockTelegramExchange(
+    page,
+    "window.Telegram={Login:{auth:(_options,callback)=>{if(window.open('about:blank')) callback({id_token:'telegram-e2e'});}}};",
+  );
+  const release = await delayTelegram(page);
+  await openChat(page);
+  await page.evaluate(() => {
+    Object.defineProperty(globalThis.navigator, "userActivation", { value: { isActive: true } });
+    globalThis.window.open = () => null;
+  });
+  const login = guestLogin(page);
+  await login.click();
+  release();
+  await expect(loginStatus(page)).toHaveText("Нажми еще раз, чтобы открыть Telegram.");
+  await expect(login).toBeEnabled();
+  expect(exchanges).toHaveLength(0);
+  await page.evaluate(() => {
+    globalThis.window.open = () => globalThis.window;
+  });
+  await login.click();
+  await expect(page.getByText(/Ты вошел как Albert/u)).toBeVisible();
+  expect(exchanges).toEqual(["browser-e2e"]);
 });
 
 test("Telegram waits for another click when activation expires during loading", async ({
