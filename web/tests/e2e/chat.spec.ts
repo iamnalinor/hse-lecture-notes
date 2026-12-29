@@ -206,41 +206,44 @@ test.describe("touch composer", () => {
   });
 
   for (const width of [320, 390, 768]) {
-    test(`caption buttons keep separate touch areas at ${String(width)} px`, async ({ page }) => {
-      await page.setViewportSize({ width, height: 844 });
-      await mockChat(page, { isContextLimited: true });
-      await page.goto("/");
-      await openSavedChat(page);
-      for (const name of ["создать новый чат", "Сменить аккаунт"]) {
-        const button = page.getByRole("button", { name });
-        await expect(button).toBeVisible();
-        // Walk from the center in both directions while a tap still lands on this button.
-        const area = await button.evaluate((element) => {
+    test.describe(`at ${String(width)} px`, () => {
+      // Firefox hangs when a touch page is resized, so the page opens at this width.
+      test.use({ viewport: { width, height: 844 } });
+      test("caption buttons keep separate touch areas", async ({ page }) => {
+        await mockChat(page, { isContextLimited: true });
+        await page.goto("/");
+        await openSavedChat(page);
+        for (const name of ["создать новый чат", "Сменить аккаунт"]) {
+          const button = page.getByRole("button", { name });
+          await expect(button).toBeVisible();
+          // Walk from the center in both directions while a tap still lands on this button.
+          const area = await button.evaluate((element) => {
+            const box = element.getBoundingClientRect();
+            const x = box.x + box.width / 2;
+            const y = box.y + box.height / 2;
+            const reach = (step: number) => {
+              let distance = 0;
+              while (document.elementFromPoint(x, y + step * (distance + 1)) === element) {
+                distance += 1;
+              }
+              return distance;
+            };
+            return {
+              height: reach(-1) + reach(1) + 1,
+              minimum: matchMedia("(any-pointer: coarse)").matches ? 44 : 28,
+            };
+          });
+          expect(area.height, name).toBeGreaterThanOrEqual(area.minimum);
+        }
+        // The areas above must not reach into the composer controls either.
+        const send = page.getByRole("button", { name: "Отправить" });
+        const isSendOnTop = await send.evaluate((element) => {
           const box = element.getBoundingClientRect();
-          const x = box.x + box.width / 2;
-          const y = box.y + box.height / 2;
-          const reach = (step: number) => {
-            let distance = 0;
-            while (document.elementFromPoint(x, y + step * (distance + 1)) === element) {
-              distance += 1;
-            }
-            return distance;
-          };
-          return {
-            height: reach(-1) + reach(1) + 1,
-            minimum: matchMedia("(any-pointer: coarse)").matches ? 44 : 28,
-          };
+          const hit = document.elementFromPoint(box.x + box.width / 2, box.bottom - 2);
+          return element.contains(hit);
         });
-        expect(area.height, name).toBeGreaterThanOrEqual(area.minimum);
-      }
-      // The areas above must not reach into the composer controls either.
-      const send = page.getByRole("button", { name: "Отправить" });
-      const isSendOnTop = await send.evaluate((element) => {
-        const box = element.getBoundingClientRect();
-        const hit = document.elementFromPoint(box.x + box.width / 2, box.bottom - 2);
-        return element.contains(hit);
+        expect(isSendOnTop).toBe(true);
       });
-      expect(isSendOnTop).toBe(true);
     });
   }
   test("Enter on the on-screen keyboard starts a new line; the button sends", async ({ page }) => {
