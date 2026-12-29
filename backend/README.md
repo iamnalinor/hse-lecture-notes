@@ -23,7 +23,15 @@ The site sends `POST /v1/allowance` with `browserOnly: true`, a `turnstileToken`
 - **`allowanceToken`** (`typ: "captcha_allowance"`): proof that this browser passed Turnstile, valid for 30 minutes. It carries `browserId`, `iat`, `exp` and the browser fingerprint `fingerprint` that the chat's guest quotas count on. It names no account and stores no address.
 - **`allowanceExpiresAt`** is the expiry time in Unix milliseconds.
 
-Chat alone calls `GET /v1/account` when the allowance has no cached hints. It sends `X-Browser-Token`, `X-Allowance-Token` and, for a signed-in visitor, `X-Session-Token`. The Worker checks the browser, its allowance and any supplied session before reading D1. The response gives `user` (id and name, or `null` for a guest), `tier` and `maxQuestionChars`. Only `401 session_expired` clears the stored sign-in and cancels the pending question. On other failures, including timeouts and rate limits, the site uses the last known tier and its built-in question limit and still submits the question. Chat quota and degraded state come from `/v1/messages`. eJudge never calls the account route.
+Chat alone calls `GET /v1/account` when the allowance has no cached hints. It sends `X-Browser-Token`, `X-Allowance-Token` and, for a signed-in visitor, `X-Session-Token`. The Worker checks the browser, its allowance and any supplied session before reading D1. The response gives `user` (id and name, or `null` for a guest), `tier` and `maxQuestionChars`. Only `401 session_expired` for the current token clears the stored sign-in and cancels the pending question. On other failures, including timeouts and rate limits, the site uses the last known tier and its built-in question limit and still submits the question. Chat quota and degraded state come from `/v1/messages`. eJudge never calls the account route.
+
+### Sliding Telegram sessions
+
+`issueSession` in `src/auth/session.ts` signs a browser-bound `session_v2` token for `policy.sessionTtlMs` (30 days by default). After 24 hours from its `iat`, a successful `GET /v1/account` or `GET /v1/thread` can include `renewedSessionToken` for a full term from that request. Reading history alone counts. The session must still be valid for the verified browser. The Worker copies the verified Telegram id and name, reads the tier separately from D1 and uses the policy already loaded for the request. Renewal needs no session table or extra D1 writes.
+
+Each login gets a fresh `sid` that stays the same on renewal. For a token issued before this change the original `iat` serves as its `sid` within the same browser and account. The site uses this identity to keep pending work running and replaces or expires only the exact credential sent, under the cross-tab auth lock. Concurrent requests with the same old token can each receive a renewal. The first stored replacement wins, and its own `iat` starts the next 24-hour interval. An old page ignores the extra response field. A new page keeps the existing token when an older Worker omits it.
+
+### Allowance and message admission
 
 A successful `POST /v1/allowance` also sets the first-party cookie `hse_allowance=<allowanceToken>; HttpOnly; Secure; SameSite=Lax; Path=/v1/ejudge/ws; Max-Age=1800`; a refused check (`403`, `429`) sets none. The site and the API share `nalinor.dev`, so the browser attaches it to the eJudge relay's WebSocket upgrade by itself: no token in a URL (request URLs are traced) and no extra round trip. The cookie is scoped to the relay path and never travels with chat requests. `Secure` is omitted only for plain HTTP on loopback (`wrangler dev`, E2E). CORS answers name the one origin that asked and allow credentials, never `*`, so the site calls `/v1/allowance` with `credentials: "include"`.
 
@@ -31,7 +39,7 @@ A successful `POST /v1/allowance` also sets the first-party cookie `hse_allowanc
 
 Every consumer verifies an allowance with `verifyCaptchaAllowance` (`src/allowance/captcha.ts`), which accepts `typ: "captcha_allowance"` only; the chat also requires it to belong to the frame's browser. The eJudge relay reads it from the upgrade request with `readAllowanceCookie` (`src/allowance/cookie.ts`). The question limit is signed into no token: `question_too_long` carries the `maxQuestionChars` of the policy in force, and the site corrects the limit it cached with its allowance.
 
-Prefer deploying the Worker first. The two releases run independently. Already open pages omit `browserOnly`, so the new Worker still reads D1 and returns account fields through `src/allowance/legacy.ts`. With the new site and the previous Worker, the Worker ignores `browserOnly` and issues the same token using D1. The site sends no session with that request and ignores the extra guest fields. The previous Worker lacks `GET /v1/account` and CORS support for `X-Allowance-Token`, so chat falls back to stored account hints and the default question limit. Sending a question still checks the session and limits on the server. Only the new site with the new Worker can obtain an allowance for both services during a D1 outage.
+The site and Worker can roll out independently. Pages from before the browser-only allowance was introduced omit `browserOnly`, so the Worker still reads D1 and returns account fields through `src/allowance/legacy.ts`. Workers from before that change ignore `browserOnly` and issue the same allowance using D1. With such a Worker the current site sends no session with that request and ignores the extra guest fields. If the Worker lacks `GET /v1/account` or CORS support for `X-Allowance-Token`, chat falls back to stored account hints and the default question limit. Sending a question still checks the session and limits on the server.
 
 ### Rate limits
 
@@ -191,7 +199,17 @@ bun run admin status --remote
 bun run admin set-grade-sources /private/path/grade-sources.json --remote
 ```
 
-After Telegram login, the browser stores a signed site token. The Worker checks its signature, expiry and browser ID. Switching accounts replaces the local token after the new login succeeds.
+Changing `policy.json` only affects new databases. To check the session term in an existing database, run this read-only query from `backend/`.
+
+```bash
+bunx wrangler d1 execute hse-lecture-notes --remote --command "SELECT json_extract(value_json, '$.sessionTtlMs') AS sessionTtlMs FROM service_config WHERE key = 'policy'"
+```
+
+Only if the value differs from 2,592,000,000 ms (30 days), apply a patch containing just this field to preserve the rest of the live policy.
+
+```bash
+printf '%s\n' '{"sessionTtlMs":2592000000}' | bun run admin set-policy /dev/stdin --remote
+```
 
 Authenticated accounts without a row in `telegram_account_tiers` use `default` (low bucket only). Assigned `student` and `extended` accounts have separate high and low limits over a rolling 24-hour window: configured priority buckets are used first, then high and low. Unauthenticated visitors remain `guest`. Limits are read from the database policy, independently for each tier. Tier changes apply to existing sessions on their next request: the chat reads the tier when the question arrives, never from the allowance.
 

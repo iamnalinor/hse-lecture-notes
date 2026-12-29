@@ -10,11 +10,14 @@ import { TelegramLoginCancelled, TelegramLoginError } from "./abort.ts";
 import { BrowserVerificationError, ensureBrowserAllowance } from "./access.ts";
 import { apiJson, describeApiFailure, getChatEnvConfig, isExpiredSession } from "./http.ts";
 import { runStatusResponse, TelegramSessionSchema, threadResponse } from "./response-schemas.ts";
+import { loginKey } from "./session-key.ts";
 import {
   assertSameSession,
   expireSession,
+  readLoginKey,
   readStoredAuth,
   replaceChatAuth,
+  storeRenewal,
   withChatLock,
 } from "./storage.ts";
 import { loadTelegramSdk, openTelegramLoginPopup, type TurnstileHooks } from "./widgets.ts";
@@ -62,21 +65,25 @@ const readHistoryPage = async (
   auth: StoredAuth,
   canRetry: boolean,
 ): Promise<null | ThreadResponse> => {
-  const res = await apiJson(url, { method: "GET" });
+  const res = await apiJson(url, { method: "GET" }, { auth });
+  const { sessionToken } = auth;
+  const isExpired = sessionToken !== null && isExpiredSession(res);
+  if (isExpired && (await expireSession(sessionToken)) === "expired") {
+    throw new Error(describeApiFailure(res));
+  }
   const current = readStoredAuth();
   if (!hasSameOwner(auth, current)) {
     return null;
   }
-  if (current.sessionToken !== auth.sessionToken) {
+  if (isExpired || loginKey(current.sessionToken) !== loginKey(sessionToken)) {
     return canRetry ? await readHistoryPage(url, current, false) : null;
-  }
-  if (auth.sessionToken !== null && isExpiredSession(res)) {
-    await expireSession(auth.sessionToken);
   }
   if (!res.ok) {
     throw new Error(describeApiFailure(res));
   }
-  return threadResponse.parse(res.data);
+  const { renewedSessionToken, ...page } = threadResponse.parse(res.data);
+  await storeRenewal(auth, renewedSessionToken);
+  return hasSameOwner(auth, readStoredAuth()) ? page : null;
 };
 
 /** `null`: there is no account to read for, or another one signed in meanwhile. A failed read throws. */
@@ -136,10 +143,11 @@ export const loginViaTelegram = async (
   waitSignal?: AbortSignal,
 ): Promise<{ readonly user: ChatUser; readonly tier: ChatTier }> => {
   const { browserToken, sessionToken } = readStoredAuth();
+  const expectedLogin = loginKey(sessionToken);
   const pending = loadTelegramSdk("login", waitSignal);
   if (pending !== null) {
     await pending;
-    if (waitSignal?.aborted === true || readStoredAuth().sessionToken !== sessionToken) {
+    if (waitSignal?.aborted === true || readLoginKey() !== expectedLogin) {
       throw new TelegramLoginCancelled();
     }
     // The browser may have withdrawn permission to open a popup while the script loaded.
@@ -151,7 +159,7 @@ export const loginViaTelegram = async (
   // From here on the login belongs to the popup and can outlive the chat panel.
   const idToken = await getLoginToken(turnstileHooks, browserToken === null, pending !== null);
   return await withChatLock("telegram-login", async () => {
-    assertSameSession(sessionToken);
+    const auth = assertSameSession(expectedLogin);
     const res = await apiJson(
       "/v1/auth/telegram",
       {
@@ -159,14 +167,14 @@ export const loginViaTelegram = async (
         headers: { "Content-Type": "application/json" },
         method: "POST",
       },
-      { shouldSendSession: false },
+      { auth, shouldSendSession: false },
     );
     if (!res.ok) {
       throw new Error(describeApiFailure(res));
     }
     const session = TelegramSessionSchema.parse(res.data);
     // The verified browser owns the allowance. The session supplies the new account and tier.
-    await replaceChatAuth(sessionToken, (current) =>
+    await replaceChatAuth(expectedLogin, (current) =>
       current.browserToken === session.browserToken &&
       current.allowanceToken !== null &&
       current.allowanceExpiresAt > Date.now()

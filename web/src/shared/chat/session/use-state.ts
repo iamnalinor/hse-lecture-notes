@@ -7,6 +7,7 @@ import { BrowserVerificationError, describeAllowanceError } from "#web/api/chat/
 import { ensureChatAllowance, loginViaTelegram } from "#web/api/chat/client.ts";
 import {
   announceLogin,
+  readLoginKey,
   readStoredAuth,
   readStoredDegraded,
   saveDegraded,
@@ -137,41 +138,41 @@ type LoginDeps = {
   readonly turnstileHooks: TurnstileHooks;
 };
 
-const abortOnSessionChange = (sessionToken: null | string, controller: AbortController) =>
+const abortOnSessionChange = (loginKey: null | string, controller: AbortController) =>
   subscribeAuthStorage(() => {
-    if (sessionToken !== readStoredAuth().sessionToken) {
+    if (loginKey !== readLoginKey()) {
       controller.abort();
     }
   });
 
 const useLoginCheck = (deps: LoginDeps) => {
-  type Check = { sessionToken: null | string } & (
+  type Check = { loginKey: null | string } & (
     | { status: "checking" }
     | { status: "error"; message: string }
   );
   const [check, setCheck] = useState<Check | null>(null);
   const checkLogin = useCallback(async () => {
-    const { sessionToken } = readStoredAuth();
-    const active: Check = { sessionToken, status: "checking" };
+    const loginKey = readLoginKey();
+    const active: Check = { loginKey, status: "checking" };
     const controller = new AbortController();
-    const unsubscribe = abortOnSessionChange(sessionToken, controller);
+    const unsubscribe = abortOnSessionChange(loginKey, controller);
     setCheck(active);
     try {
       const access = await ensureChatAllowance(deps.turnstileHooks, { signal: controller.signal });
-      if (sessionToken === readStoredAuth().sessionToken) {
+      if (loginKey === readLoginKey()) {
         deps.setQuestionLimit(access.maxQuestionChars, access.allowanceExpiresAt);
       }
       setCheck((prev) => (prev === active ? null : prev));
     } catch (error) {
       const result: Check | null = controller.signal.aborted
         ? null
-        : { sessionToken, status: "error", message: describeAllowanceError(error) };
+        : { loginKey, status: "error", message: describeAllowanceError(error) };
       setCheck((prev) => (prev === active ? result : prev));
     } finally {
       unsubscribe();
     }
   }, [deps]);
-  const current = check?.sessionToken === readStoredAuth().sessionToken ? check : null;
+  const current = check?.loginKey === readLoginKey() ? check : null;
   return {
     checkingLogin: current?.status === "checking",
     verificationError: current?.status === "error" ? current.message : null,
@@ -208,9 +209,9 @@ const describeLoginError = (error: unknown): string => {
 };
 
 const useLoginAttempt = (isOpen: boolean, hooks: TurnstileHooks) => {
-  type Attempt = ({ status: "busy" } | { status: "failed"; message: string }) & {
-    token: null | string;
-  };
+  type Attempt = {
+    loginKey: null | string;
+  } & ({ status: "busy" } | { status: "failed"; message: string });
   const [attempt, setAttempt] = useState<Attempt | null>(null);
   const activeRef = useRef<AbortController | null>(null);
   useLayoutEffect(() => {
@@ -227,7 +228,7 @@ const useLoginAttempt = (isOpen: boolean, hooks: TurnstileHooks) => {
       return;
     }
     return subscribeAuthStorage(() => {
-      if (attempt.token === readStoredAuth().sessionToken) {
+      if (attempt.loginKey === readLoginKey()) {
         return;
       }
       activeRef.current?.abort();
@@ -236,10 +237,10 @@ const useLoginAttempt = (isOpen: boolean, hooks: TurnstileHooks) => {
     });
   }, [attempt]);
   const authenticate = useCallback(async () => {
-    const { sessionToken } = readStoredAuth();
+    const loginKey = readLoginKey();
     const controller = new AbortController();
     activeRef.current = controller;
-    setAttempt({ token: sessionToken, status: "busy" });
+    setAttempt({ loginKey, status: "busy" });
     try {
       const res = await loginViaTelegram(hooks, controller.signal);
       if (activeRef.current !== controller) {
@@ -252,7 +253,7 @@ const useLoginAttempt = (isOpen: boolean, hooks: TurnstileHooks) => {
         setAttempt(
           error instanceof TelegramLoginCancelled
             ? null
-            : { token: sessionToken, status: "failed", message: describeLoginError(error) },
+            : { loginKey, status: "failed", message: describeLoginError(error) },
         );
       }
       return null;
@@ -262,7 +263,7 @@ const useLoginAttempt = (isOpen: boolean, hooks: TurnstileHooks) => {
       }
     }
   }, [hooks]);
-  const current = attempt?.token === readStoredAuth().sessionToken ? attempt : null;
+  const current = attempt?.loginKey === readLoginKey() ? attempt : null;
   return {
     authenticate,
     isLoginBusy: current?.status === "busy",

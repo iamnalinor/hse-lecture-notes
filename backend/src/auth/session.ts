@@ -37,6 +37,9 @@ export async function resolveBrowserToken(
 }
 
 export type VerifiedSession = {
+  browserId: string;
+  loginId: string;
+  issuedAt: number;
   expiresAt: number;
   telegramId: number;
   telegramName: string;
@@ -56,6 +59,10 @@ export async function verifyActiveSession(
   if (
     payload?.typ !== "session_v2" ||
     payload.browserId !== expectedBrowserId ||
+    (payload.sid !== undefined && !isNonEmpty(payload.sid)) ||
+    !Number.isSafeInteger(payload.iat) ||
+    payload.iat < 0 ||
+    payload.iat >= payload.exp ||
     !Number.isSafeInteger(payload.exp) ||
     !Number.isSafeInteger(payload.tgId) ||
     payload.tgId <= 0 ||
@@ -65,10 +72,51 @@ export async function verifyActiveSession(
     return null;
   }
   return {
+    browserId: payload.browserId,
+    loginId: payload.sid ?? String(payload.iat),
+    issuedAt: payload.iat * 1000,
     telegramId: payload.tgId,
     telegramName: payload.tgName,
     expiresAt: payload.exp * 1000,
   };
+}
+
+/** A new login gets a distinct id even for the same account and second. Renewal keeps it. */
+export async function issueSession(
+  env: Pick<Env, "ALLOWANCE_JWT_SECRET">,
+  account: { telegramId: number; telegramName: string; browserId: string; loginId?: string },
+  { sessionTtlMs, nowMs }: { sessionTtlMs: number; nowMs: number },
+): Promise<{ sessionToken: string; expiresAt: number }> {
+  const exp = Math.floor((nowMs + sessionTtlMs) / 1000);
+  const sessionToken = await signHs256Jwt(env.ALLOWANCE_JWT_SECRET, {
+    typ: "session_v2",
+    sid: account.loginId ?? crypto.randomUUID(),
+    tgId: account.telegramId,
+    tgName: account.telegramName,
+    browserId: account.browserId,
+    iat: Math.floor(nowMs / 1000),
+    exp,
+  } satisfies SessionJwtPayload);
+  return { sessionToken, expiresAt: exp * 1000 };
+}
+
+export async function sessionRenewal(
+  env: Pick<Env, "ALLOWANCE_JWT_SECRET">,
+  session: null | VerifiedSession,
+  sessionTtlMs: number,
+): Promise<{ renewedSessionToken?: string }> {
+  // The token may have expired while reading D1.
+  const nowMs = Date.now();
+  if (session === null || session.expiresAt <= nowMs || nowMs - session.issuedAt < 86_400_000) {
+    return {};
+  }
+  try {
+    const { sessionToken } = await issueSession(env, session, { nowMs, sessionTtlMs });
+    return { renewedSessionToken: sessionToken };
+  } catch {
+    // A failed refresh must not hide an otherwise valid page of history.
+    return {};
+  }
 }
 
 export function policyQuestionLimit(configured: number): number {
@@ -257,16 +305,14 @@ export async function handleTelegramLogin(
   const policy = await loadPolicy(db);
   const tier = await loadAccountTier(db, verified.telegramId);
 
-  const exp = Math.floor((nowMs + policy.sessionTtlMs) / 1000);
-
-  const sessionToken = await signHs256Jwt(env.ALLOWANCE_JWT_SECRET, {
-    typ: "session_v2",
-    tgId: verified.telegramId,
-    tgName: verified.telegramName,
-    browserId: btCheck.browserId,
-    iat: Math.floor(nowMs / 1000),
-    exp,
-  } satisfies SessionJwtPayload);
+  const issued = await issueSession(
+    env,
+    { ...verified, browserId: btCheck.browserId },
+    {
+      nowMs,
+      sessionTtlMs: policy.sessionTtlMs,
+    },
+  );
 
   if (verified.expiresAt <= Date.now()) {
     return {
@@ -275,22 +321,13 @@ export async function handleTelegramLogin(
     };
   }
   // Claim guest threads, running requests and recent retry keys in one transaction.
-  const tgOwnerKey = `tg:${verified.telegramId}`;
-  const brOwnerKey = `br:${btCheck.browserId}`;
+  const owner = { telegramId: verified.telegramId, browserId: btCheck.browserId, nowMs };
   await db.batch([
-    claimGuestThreadsStatement(db, {
-      telegramId: verified.telegramId,
-      browserId: btCheck.browserId,
-      nowMs,
-    }),
-    claimRunningGuestRunsStatement(db, {
-      telegramId: verified.telegramId,
-      browserId: btCheck.browserId,
-      nowMs,
-    }),
+    claimGuestThreadsStatement(db, owner),
+    claimRunningGuestRunsStatement(db, owner),
     moveRecentRunOwnerStatement(db, {
-      fromOwnerKey: brOwnerKey,
-      toOwnerKey: tgOwnerKey,
+      fromOwnerKey: `br:${owner.browserId}`,
+      toOwnerKey: `tg:${owner.telegramId}`,
       createdSince: nowMs - MIGRATION_IDEMPOTENCY_WINDOW_MS,
       nowMs,
     }),
@@ -299,11 +336,10 @@ export async function handleTelegramLogin(
   return {
     status: 200,
     body: {
-      sessionToken,
+      ...issued,
       browserToken: btCheck.browserToken,
       tier,
       user: { id: verified.telegramId, name: verified.telegramName },
-      expiresAt: exp * 1000,
     },
   };
 }

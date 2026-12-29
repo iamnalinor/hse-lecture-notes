@@ -67,11 +67,12 @@ const connectStream = (
           isAdmitted = true;
           callbacks.onMeta(meta);
         },
-        onError: (error) => {
+        onError: (error, rejectedToken) => {
+          const expiredToken = rejectedToken ?? sessionToken;
           if (error.code === "allowance_expired") {
             void invalidateAllowance(allowance.allowanceToken);
-          } else if (sessionToken !== null && error.code === "session_expired") {
-            void expireSession(sessionToken, isAdmitted ? undefined : rememberInterrupted);
+          } else if (expiredToken !== null && error.code === "session_expired") {
+            void expireSession(expiredToken, isAdmitted ? undefined : rememberInterrupted);
           }
           callbacks.onError(error);
         },

@@ -1,7 +1,7 @@
 import type { TrackedD1 } from "../db";
 import type { Env } from "../types";
 
-import { resolveBrowserToken, verifyActiveSession } from "../auth/session";
+import { resolveBrowserToken, sessionRenewal, verifyActiveSession } from "../auth/session";
 import { BROWSER_TOKEN_MESSAGE, SESSION_EXPIRED_MESSAGE } from "../http/public-error";
 import { loadPolicy } from "../quotas/policy";
 import { isNonEmpty } from "../text";
@@ -157,6 +157,7 @@ export async function handleGetThread(
   return {
     status: 200,
     body: {
+      ...(await sessionRenewal(env, session, policy.sessionTtlMs)),
       threads,
       hasMore: threadsRes.results.length > pageSize,
       thread,

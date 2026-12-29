@@ -149,6 +149,8 @@ export type BlockInfo = {
 
 export type SessionJwtPayload = {
   typ: "session_v2";
+  /** Stable across renewals. Tokens issued before sliding sessions have only iat. */
+  sid?: string;
   tgId: number;
   tgName: string;
   browserId: string;

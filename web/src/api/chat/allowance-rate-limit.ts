@@ -63,7 +63,7 @@ export const PROACTIVE_REFRESH_MARGIN_MS = 120_000;
 
 export type PendingAllowanceBase = {
   readonly controller: AbortController;
-  readonly sessionToken: null | string;
+  readonly loginKey: null | string;
   readonly refreshFor: string | undefined;
   readonly isProactive: boolean;
 };
@@ -73,14 +73,14 @@ export const canReusePendingAllowance = <T extends PendingAllowanceBase>(
   {
     isProactive,
     refreshFor,
-    sessionToken,
+    loginKey,
   }: {
     readonly isProactive: boolean;
     readonly refreshFor: string | undefined;
-    readonly sessionToken: null | string;
+    readonly loginKey: null | string;
   },
 ): pending is T =>
-  pending?.sessionToken === sessionToken &&
+  pending?.loginKey === loginKey &&
   !pending.controller.signal.aborted &&
   (!pending.isProactive || isProactive) &&
   (refreshFor === undefined || pending.refreshFor === refreshFor);

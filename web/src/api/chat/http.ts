@@ -1,4 +1,4 @@
-import { readStoredAuth } from "./storage.ts";
+import { readStoredAuth, type StoredChatAuth } from "./storage.ts";
 
 export type ChatEnvConfig = {
   readonly apiUrl: string;
@@ -19,8 +19,11 @@ export const getChatEnvConfig = (): ChatEnvConfig => {
 
 export const isChatConfigured = (): boolean => getChatEnvConfig().apiUrl !== "";
 
-const buildHeaders = (shouldSendSession: boolean, extra?: Record<string, string>): Headers => {
-  const auth = readStoredAuth();
+const buildHeaders = (
+  auth: StoredChatAuth,
+  shouldSendSession: boolean,
+  extra?: HeadersInit,
+): Headers => {
   const headers = new Headers(extra);
   if (auth.browserToken !== null) {
     headers.set("X-Browser-Token", auth.browserToken);
@@ -47,6 +50,8 @@ type ApiOptions = {
   one the eJudge relay reads). Every other call keeps `omit`: it must not depend on cookie state.
   */
   readonly credentials?: RequestCredentials;
+  /** Bind the response to the credentials actually sent, even if another tab updates storage. */
+  readonly auth?: StoredChatAuth;
   readonly shouldSendSession?: boolean;
 };
 
@@ -84,7 +89,7 @@ const retryAfterSeconds = (response: Response, data: unknown): null | number => 
 export const apiJson = async (
   path: string,
   init: RequestInit,
-  { apiOrigin, credentials = "omit", shouldSendSession = true }: ApiOptions = {},
+  { apiOrigin, auth, credentials = "omit", shouldSendSession = true }: ApiOptions = {},
 ): Promise<ApiResult> => {
   const apiUrl = apiOrigin ?? getChatEnvConfig().apiUrl;
   const response = await fetch(`${apiUrl}${path}`, {
@@ -93,7 +98,7 @@ export const apiJson = async (
     signal: init.signal ?? AbortSignal.timeout(30_000),
     headers:
       apiOrigin === undefined
-        ? buildHeaders(shouldSendSession, init.headers as Record<string, string> | undefined)
+        ? buildHeaders(auth ?? readStoredAuth(), shouldSendSession, init.headers)
         : new Headers(init.headers),
   });
   try {

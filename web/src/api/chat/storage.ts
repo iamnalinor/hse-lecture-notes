@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { ChatDegraded } from "#web/domain/chat/model.ts";
 
 import { TierSchema, UserSchema } from "./response-schemas.ts";
+import { isCurrentLegacySession, isRenewal, loginKey } from "./session-key.ts";
 
 export const KEY_AUTH = "hse_chat_auth";
 export const SESSION_EXPIRED_EVENT = "hse-chat-session-expired";
@@ -92,19 +93,6 @@ const parseJson = (raw: null | string): unknown => {
   }
 };
 
-// The server handles signature verification. This marker only identifies the retired cache format.
-const isCurrentLegacySession = (token: string): boolean => {
-  try {
-    const payload = token.split(".", 2)[1] ?? "";
-    const claims = JSON.parse(atob(payload.replaceAll("-", "+").replaceAll("_", "/"))) as {
-      typ?: unknown;
-    };
-    return claims.typ === "session_v2";
-  } catch {
-    return false;
-  }
-};
-
 export const readAllowanceRetry = (now: number) => {
   const retry = AllowanceRetrySchema.safeParse(parseJson(safeGet(KEY_ALLOWANCE_RETRY))).data;
   return retry !== undefined && retry.until > now ? retry : undefined;
@@ -164,10 +152,14 @@ const writeStoredAuth = (auth: StoredChatAuth): void => {
   }
 };
 
-export const assertSameSession = (sessionToken: null | string): void => {
-  if (sessionToken !== readStoredAuth().sessionToken) {
+export const readLoginKey = (): null | string => loginKey(readStoredAuth().sessionToken);
+
+export const assertSameSession = (expectedLogin: null | string): StoredChatAuth => {
+  const current = readStoredAuth();
+  if (expectedLogin !== loginKey(current.sessionToken)) {
     throw new Error("Chat session changed");
   }
+  return current;
 };
 
 export const withChatLock = async <T>(
@@ -183,25 +175,48 @@ export const withChatLock = async <T>(
 };
 
 export const replaceChatAuth = async (
-  sessionToken: null | string,
+  expectedLogin: null | string,
   next: ((current: StoredChatAuth) => StoredChatAuth) | StoredChatAuth,
 ): Promise<void> => {
   await withChatLock("auth-update", () => {
-    assertSameSession(sessionToken);
-    const auth = typeof next === "function" ? next(readStoredAuth()) : next;
+    const current = assertSameSession(expectedLogin);
+    const auth = typeof next === "function" ? next(current) : next;
     writeStoredAuth(auth);
-    if (sessionToken !== null && auth.sessionToken === null) {
+    if (current.sessionToken !== null && auth.sessionToken === null) {
       globalThis.window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
     }
   });
 };
 
-/** An expired account does not invalidate this browser's admission to chat and the relay. */
-export const expireSession = async (expected: string, beforeExpiry?: () => void): Promise<void> => {
+/** Only the exact credential sent may be replaced. The first tab to renew it wins. */
+export const storeRenewal = async (
+  sent: StoredChatAuth,
+  next: string | undefined,
+): Promise<void> => {
+  if (next === undefined || !isRenewal(sent.sessionToken, next)) {
+    return;
+  }
   await withChatLock("auth-update", () => {
     const current = readStoredAuth();
+    if (
+      current.sessionToken === sent.sessionToken &&
+      current.browserToken === sent.browserToken &&
+      current.user?.id === sent.user?.id
+    ) {
+      writeStoredAuth({ ...current, sessionToken: next });
+    }
+  });
+};
+
+/** An expired account does not invalidate this browser's admission to chat and the relay. */
+export const expireSession = async (
+  expected: string,
+  beforeExpiry?: () => void,
+): Promise<"expired" | "superseded"> => {
+  return await withChatLock("auth-update", () => {
+    const current = readStoredAuth();
     if (current.sessionToken !== expected) {
-      return;
+      return "superseded";
     }
     beforeExpiry?.();
     writeStoredAuth({
@@ -212,6 +227,7 @@ export const expireSession = async (expected: string, beforeExpiry?: () => void)
       maxQuestionChars: undefined,
     });
     globalThis.window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+    return "expired";
   });
 };
 
