@@ -120,6 +120,28 @@ test("Retry-After counts from the response, not from the end of a long pass", as
   expect(sleeps).toEqual([230_000]);
 });
 
+test("Retry-After also covers the time spent confirming the deployment", async () => {
+  const { sleeps, advance } = clock();
+  mockFetch()
+    .mockResolvedValueOnce(new Response(null, { status: 429, headers: { "Retry-After": "60" } }))
+    .mockResolvedValueOnce(new Response("old"))
+    .mockImplementation(() => Promise.resolve(ok()));
+  await runFiles([wasm, other], () => {
+    advance(15_000);
+    return Promise.resolve();
+  });
+  expect(sleeps).toEqual([45_000]);
+});
+
+test("HTTP 408 from the site is retried like a lost connection", async () => {
+  clock();
+  const fetcher = mockFetch()
+    .mockResolvedValueOnce(new Response(null, { status: 408 }))
+    .mockImplementation(() => Promise.resolve(ok()));
+  await runFiles();
+  expect(fetcher).toHaveBeenCalledTimes(2);
+});
+
 test("clips a request to the remaining eight-minute budget and never sleeps past it", async () => {
   const { sleeps, advance } = clock();
   const limits = spyOn(AbortSignal, "timeout");

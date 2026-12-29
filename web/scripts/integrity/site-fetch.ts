@@ -251,6 +251,8 @@ export async function checkFile(
 
   let response = await request(url, fetcher, { headers, fresh: cache?.fresh });
   if (cached !== undefined && response.status === 304) {
+    // A 304 updates stored metadata, so HTML here contradicts the cached file.
+    await requireResourceType(response, url, check.file);
     if (response.headers.get("etag") === cached.etag && isIdentity(response)) {
       return { status: 304, transferred: 0, length: 0, validator: cached };
     }

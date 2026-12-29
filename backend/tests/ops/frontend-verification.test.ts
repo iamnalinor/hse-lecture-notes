@@ -169,6 +169,36 @@ test("alerts the owner once for repeated dispatch failures and keeps logging eac
   }
 });
 
+async function dispatchAlerts(minutesSinceRun: number, status: number) {
+  const createdAt = new Date(Date.now() - minutesSinceRun * 60_000).toISOString();
+  const [run] = runs([{ conclusion: "success", updated_at: createdAt }]).workflow_runs;
+  const github = fakeGitHub({
+    "per_page=10": { workflow_runs: [{ ...run, created_at: createdAt }] },
+    "/dispatches": new Response(null, { status }),
+    sendMessage: { ok: true },
+  });
+  const env = {
+    DB: new SqliteD1Shim().asD1(),
+    FRONTEND_VERIFY_GITHUB_TOKEN: "private-token",
+    TELEGRAM_BOT_TOKEN: "bot-secret",
+    OWNER_TELEGRAM_ID: "42",
+  };
+  await scheduleVerification(env, github.fetcher);
+  return github.calls.filter((call) => call.url.endsWith("/sendMessage")).length;
+}
+
+test("a transient dispatch failure alerts only when the previous dispatch failed too", async () => {
+  const log = spyOn(console, "error").mockImplementation(() => undefined);
+  try {
+    expect(await dispatchAlerts(5, 502)).toBe(0);
+    expect(await dispatchAlerts(10, 502)).toBe(1);
+    expect(await dispatchAlerts(5, 403)).toBe(1);
+    expect(log).toHaveBeenCalledTimes(3);
+  } finally {
+    log.mockRestore();
+  }
+});
+
 test("keeps the dispatch error when alert storage is unavailable", async () => {
   const log = spyOn(console, "error").mockImplementation(() => undefined);
   const github = fakeGitHub({});
@@ -446,6 +476,15 @@ test("a denied report lookup leaves older runs to the next poll", async () => {
   const alerts = await poll(history, { ...artifact(2, "unverified"), ...mismatch });
   expect(alerts).toHaveLength(1);
   expect(alerts[0]?.body).toContain("/runs/1");
+});
+
+test("two interrupted runs alert even while their reports cannot be read", async () => {
+  const poll = incidentPoller();
+  const history = runs([runAt(2, "cancelled"), runAt(1, "timed_out")]);
+  const denied = { "/runs/2/artifacts": new Response(null, { status: 403 }) };
+  const alerts = await poll(history, denied);
+  expect(alerts).toHaveLength(1);
+  expect(alerts[0]?.body).toContain("два раза подряд");
 });
 
 test("retries a rejected outage alert after the lease expires", async () => {

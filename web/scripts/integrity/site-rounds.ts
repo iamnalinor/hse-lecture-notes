@@ -69,7 +69,7 @@ async function readRound(
   if (Date.now() >= verificationDeadline) {
     throw new Unavailable("Site verification deadline reached");
   }
-  return { failures, delay: Math.max(delay, retryAt - Date.now()) };
+  return { failures, delay, retryAt };
 }
 
 async function readPending(
@@ -79,20 +79,20 @@ async function readPending(
 ) {
   let pending = checks;
   for (let round = 0; round < siteAttempts; round++) {
-    const { failures, delay } = await readRound(pending, reader, { round, mismatches });
+    const { failures, delay, retryAt } = await readRound(pending, reader, { round, mismatches });
     pending = failures;
     if (pending.length === 0 || round + 1 === siteAttempts) {
       break;
     }
     if (mismatches.size === 0) {
-      await pause(delay);
+      await pause(Math.max(delay, retryAt - Date.now()));
       continue;
     }
     if (reader.confirm === undefined || round >= 2) {
       break;
     }
     await reader.confirm();
-    await pause(Math.max(delay, 5000 * (round + 1)));
+    await pause(Math.max(delay, 5000 * (round + 1), retryAt - Date.now()));
   }
   return pending.length;
 }

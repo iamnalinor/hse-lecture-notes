@@ -56,7 +56,8 @@ function githubDelay(headers: Headers, status: number, wait: number) {
 
 /** Minimum delay in milliseconds, or null when the response is final. */
 function httpRetryDelay({ headers, status }: Response, isGitHub: boolean): null | number {
-  if (status !== 429 && status < 500 && !(isGitHub && status === 403)) {
+  const isTransient = status === 429 || status >= 500 || status === (isGitHub ? 403 : 408);
+  if (!isTransient) {
     return null;
   }
   const wait = retryAfter(headers);

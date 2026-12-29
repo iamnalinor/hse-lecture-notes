@@ -266,6 +266,16 @@ test("API errors, rate limits, timeouts and failed probes only warn", async () =
   }
 });
 
+test("a temporary server error only warns, but a wrong address still counts", async () => {
+  const failed = { ...httpResult, statusCode: 503, headers: { server: "Varnish" }, rawBody: "" };
+  const outage = await globalpingChecks(expected(), api({ http: [failed] }));
+  expect(outage.discrepancies).toEqual([]);
+  expect(outage.warnings.join(",")).toContain("HTTP 503");
+  const proxied = { ...failed, resolvedAddress: addresses.proxy };
+  const intercepted = await globalpingChecks(expected(), api({ http: [proxied] }));
+  expect(intercepted.discrepancies.join(",")).toContain("outside the address range");
+});
+
 test("a different network cannot resolve a mismatch, even just after deployment", async () => {
   const unknown = { ...httpResult, rawBody: '{"id":"unknown","builtAt":"2000-01-01"}' };
   const outcome = await globalpingChecks(

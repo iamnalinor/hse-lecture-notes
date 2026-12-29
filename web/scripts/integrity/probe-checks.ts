@@ -51,22 +51,29 @@ export function evaluateHttpProbe(
   }
   checkAddress(result, discrepancies);
   checkTls(result, expected, { warnings, discrepancies });
-  const server = serverHeader(result);
-  if (server !== "GitHub.com") {
-    discrepancies.push(`server header ${text(server) ?? "missing"}, expected GitHub.com`);
+  // Pages may fail briefly. The address and certificate checked above still count as evidence.
+  if (isTransientStatus(result["statusCode"])) {
+    warnings.push(`HTTP ${result["statusCode"]} — temporary server error`);
+    return { discrepancies, warnings, retry };
   }
+  checkServer(result, discrepancies);
   checkBody(result, expected, { warnings, retry });
   return { discrepancies, warnings, retry };
 }
 
-function serverHeader(result: Result) {
+const isTransientStatus = (status: unknown): status is number =>
+  typeof status === "number" && (status === 429 || status >= 500);
+
+function checkServer(result: Result, discrepancies: string[]) {
   const headers = (result["headers"] ?? {}) as Record<string, unknown>;
   const server = Object.entries(headers).find(([name]) => name.toLowerCase() === "server")?.[1];
-  return server;
+  if (server !== "GitHub.com") {
+    discrepancies.push(`server header ${text(server) ?? "missing"}, expected GitHub.com`);
+  }
 }
 function checkAddress(result: Result, discrepancies: string[]) {
   const address = text(result["resolvedAddress"]);
-  if (result["statusCode"] !== 200) {
+  if (result["statusCode"] !== 200 && !isTransientStatus(result["statusCode"])) {
     discrepancies.push(`HTTP ${String(result["statusCode"])}, expected 200`);
   }
   if (address === null || !githubPagesIps.includes(address)) {
