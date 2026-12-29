@@ -1105,7 +1105,7 @@ test("Telegram waits for another click when activation expires during loading", 
   });
   release();
   await expect(login).toBeEnabled();
-  await expect(page.getByText(/Нажми ещё раз/u)).toBeVisible();
+  await expect(page.getByText(/Нажми еще раз/u)).toBeVisible();
   expect(exchanges).toHaveLength(0);
   await login.click();
   await expect(page.getByText(/Ты вошел как Albert/u)).toBeVisible();

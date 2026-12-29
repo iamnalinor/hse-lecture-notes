@@ -186,10 +186,10 @@ const useLoginCheck = (deps: LoginDeps) => {
 const describeLoginError = (error: unknown): string => {
   if (error instanceof TelegramLoginError) {
     if (error.reason === "sdk_unavailable") {
-      return "Telegram не открылся. Попробуй ещё раз.";
+      return "Telegram не открылся. Попробуй еще раз.";
     }
     if (error.reason === "activation_expired") {
-      return "Нажми ещё раз, чтобы открыть Telegram.";
+      return "Нажми еще раз, чтобы открыть Telegram.";
     }
     if (error.reason === "blocked") {
       return "Политика безопасности страницы (CSP) заблокировала запрос входа через Telegram. Открой страницу во внешнем браузере.";
