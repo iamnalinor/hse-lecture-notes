@@ -65,16 +65,19 @@ export const mockChat = async (
   page: Page,
   {
     hasAllowance = true,
+    isContextLimited = false,
     isEmptyThread = false,
     shouldHoldMeta = false,
     visitor: initialVisitor,
   }: {
     readonly hasAllowance?: boolean;
+    readonly isContextLimited?: boolean;
     readonly isEmptyThread?: boolean;
     readonly shouldHoldMeta?: boolean;
     readonly visitor?: "guest";
   } = {},
 ) => {
+  const savedThread = { ...thread, contextLimited: isContextLimited };
   const hasAccount = initialVisitor !== "guest";
   const visitor = hasAccount
     ? { tier: "default", user: { id: 1, name: "Albert" } }
@@ -122,8 +125,8 @@ export const mockChat = async (
     const isThread = request.url().includes("/v1/thread");
     const json = isThread
       ? {
-          thread: isEmptyThread ? null : thread,
-          threads: isEmptyThread ? [] : [thread],
+          thread: isEmptyThread ? null : savedThread,
+          threads: isEmptyThread ? [] : [savedThread],
           hasMore: false,
           requestedThreadMissing: false,
         }

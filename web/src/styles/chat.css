@@ -46,15 +46,15 @@
   display: flow-root;
 }
 
-/* Keep the visible login controls in place and extend their hit areas vertically. */
+/* Keep the visible chat controls in place and extend their hit areas vertically. */
 .ai-text-btn,
 .ai-plate-actions .ai-btn,
-.ai-caption button[aria-busy] {
+.ai-caption button {
   position: relative;
 }
 .ai-text-btn::after,
 .ai-plate-actions .ai-btn::after,
-.ai-caption button[aria-busy]::after {
+.ai-caption button::after {
   content: "";
   position: absolute;
   inset: -6px 0;
@@ -63,7 +63,7 @@
   inset-block: -2px;
 }
 @media (any-pointer: coarse) {
-  .ai-caption button[aria-busy]::after {
+  .ai-caption button::after {
     /* The bottom of the mobile panel has 12px of padding. */
     inset-block: -16px -12px;
   }
@@ -1043,6 +1043,15 @@
   gap: 6px;
   text-wrap: pretty;
 }
+/* Hit areas of buttons in adjacent captions extend towards each other and must not overlap. */
+.ai-caption:has(button) + .ai-caption {
+  margin-top: 12px;
+}
+@media (any-pointer: coarse) {
+  .ai-caption:has(button) + .ai-caption {
+    margin-top: 28px;
+  }
+}
 .ai-caption svg {
   width: 14px;
   height: 14px;
@@ -1056,6 +1065,7 @@
   border: 0;
   padding: 0;
   font: inherit;
+  white-space: nowrap;
   cursor: pointer;
 }
 .ai-caption button:hover:not(:disabled) {

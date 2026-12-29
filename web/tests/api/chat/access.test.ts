@@ -557,6 +557,20 @@ it("keeps the previous account while Telegram is open and when login is cancelle
   expect(fetchMock).not.toHaveBeenCalled();
 });
 
+it("finishes a login whose popup is open after the wait signal is aborted", async () => {
+  seedChatAuth({ browserToken: "browser" });
+  const popup = Promise.withResolvers<string>();
+  vi.mocked(openTelegramLoginPopup).mockReturnValueOnce(popup.promise);
+  fetchMock.mockResolvedValueOnce(Response.json(replacement));
+  const wait = new AbortController();
+  const login = loginViaTelegram(hooks, wait.signal);
+  expect(openTelegramLoginPopup).toHaveBeenCalledOnce();
+  wait.abort();
+  popup.resolve("signed");
+  await expect(login).resolves.toMatchObject({ user: replacement.user });
+  expect(readStoredAuth().sessionToken).toBe(replacement.sessionToken);
+});
+
 const previousAccount = () => {
   seedChatAuth({
     browserToken: "browser",
