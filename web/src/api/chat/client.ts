@@ -119,7 +119,10 @@ const getLoginToken = async (
   const controller = new AbortController();
   try {
     const [idToken] = await Promise.all([
-      openTelegramLoginPopup(getChatEnvConfig().telegramClientId, didWaitForSdk),
+      openTelegramLoginPopup(getChatEnvConfig().telegramClientId, {
+        didWaitForSdk,
+        signal: controller.signal,
+      }),
       requiresBrowser && verifyBrowserForLogin(hooks, controller.signal),
     ]);
     return idToken;

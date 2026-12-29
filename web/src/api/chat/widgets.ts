@@ -2,22 +2,10 @@ import { load as loadFingerprint } from "@fingerprintjs/fingerprintjs";
 
 import { awaitWithSignal, TelegramLoginCancelled, TelegramLoginError } from "./abort.ts";
 import { readAllowanceRetry } from "./storage.ts";
+import { isLoginBlocked, startLoginAttempt, type TelegramLoginSdk } from "./telegram-attempt.ts";
 import { ManagedTurnstile, type TurnstileApi, type TurnstileHooks } from "./turnstile.ts";
 
 export type { TurnstileHooks } from "./turnstile.ts";
-
-type TelegramLoginSdk = {
-  close?: () => void;
-  auth: (
-    options: {
-      readonly client_id: number | string;
-      readonly scope: readonly string[];
-    },
-    callback: (
-      result: false | null | { readonly error?: string; readonly id_token?: string },
-    ) => void,
-  ) => void;
-};
 
 const getWindow = (): Window & {
   Telegram?: { Login?: TelegramLoginSdk };
@@ -237,9 +225,6 @@ export const requestSilentTurnstileToken = async (
   return await widget.request(signal, { isSilent: true });
 };
 
-// After a blocked in-app request the SDK ignores further auth calls until reload.
-const blockedLogins = new WeakSet<TelegramLoginSdk>();
-
 // Telegram never calls back when the browser refuses window.open. In-app auth uses fetch instead.
 const didStartTelegramAuth = (
   sdk: TelegramLoginSdk,
@@ -267,7 +252,7 @@ const didStartTelegramAuth = (
 /** Opens Telegram OIDC popup via `telegram-login.js` with `scope: ["profile"]` on the original click when preloaded. */
 export const openTelegramLoginPopup = async (
   clientId: string,
-  didWaitForSdk = false,
+  { didWaitForSdk = false, signal }: { didWaitForSdk?: boolean; signal?: AbortSignal } = {},
 ): Promise<string> => {
   if (clientId === "") {
     throw new Error("Telegram client ID is not configured");
@@ -276,33 +261,10 @@ export const openTelegramLoginPopup = async (
   if (sdk === undefined) {
     throw new Error("Telegram Login SDK unavailable");
   }
-  if (blockedLogins.has(sdk)) {
+  if (isLoginBlocked(sdk)) {
     throw new TelegramLoginError("blocked");
   }
-  // The SDK can leave in-app login pending without calling back on network errors.
-  const attempt = new AbortController();
-  const timeout = globalThis.setTimeout(() => {
-    attempt.abort(new TelegramLoginError("timeout"));
-  }, 180_000);
-  document.addEventListener(
-    "securitypolicyviolation",
-    (event) => {
-      if (
-        !(
-          event.disposition === "enforce" &&
-          event.effectiveDirective === "connect-src" &&
-          (event.blockedURI === "https://oauth.telegram.org" ||
-            event.blockedURI.startsWith("https://oauth.telegram.org/"))
-        )
-      ) {
-        return;
-      }
-
-      blockedLogins.add(sdk);
-      attempt.abort(new TelegramLoginError("blocked"));
-    },
-    { signal: attempt.signal },
-  );
+  const attempt = startLoginAttempt(sdk, signal);
   const token = new Promise<string>((resolve, reject) => {
     const didStart = didStartTelegramAuth(sdk, clientId, (result) => {
       if (
@@ -327,7 +289,6 @@ export const openTelegramLoginPopup = async (
   try {
     return await awaitWithSignal(token, attempt.signal);
   } finally {
-    globalThis.clearTimeout(timeout);
-    attempt.abort();
+    attempt.finish();
   }
 };

@@ -319,13 +319,33 @@ it("rejects subsequent attempts immediately after CSP blocks in-app login", asyn
   }
 });
 
+it("closes an abandoned popup, but never the popup of a newer attempt", async () => {
+  const close = vi.fn();
+  vi.stubGlobal("Telegram", { Login: { auth: vi.fn(), close } });
+  const [older, newer] = [new AbortController(), new AbortController()];
+  try {
+    const first = openTelegramLoginPopup("123", { signal: older.signal });
+    const second = openTelegramLoginPopup("123", { signal: newer.signal });
+    older.abort();
+    await expect(first).rejects.toBeInstanceOf(TelegramLoginCancelled);
+    expect(close).not.toHaveBeenCalled();
+    newer.abort();
+    await expect(second).rejects.toBeInstanceOf(TelegramLoginCancelled);
+    expect(close).toHaveBeenCalledOnce();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
 it("times out when Telegram never calls back", async () => {
   vi.useFakeTimers();
-  vi.stubGlobal("Telegram", { Login: { auth: vi.fn() } });
+  const close = vi.fn();
+  vi.stubGlobal("Telegram", { Login: { auth: vi.fn(), close } });
   try {
     const pending = openTelegramLoginPopup("123");
     vi.advanceTimersByTime(180_000);
     await expect(pending).rejects.toMatchObject({ reason: "timeout" });
+    expect(close).toHaveBeenCalledOnce();
     expect(vi.getTimerCount()).toBe(0);
   } finally {
     vi.useRealTimers();

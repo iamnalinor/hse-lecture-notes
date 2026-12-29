@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { ensureBrowserAllowance } from "#web/api/chat/access.ts";
+import { BrowserVerificationError } from "#web/api/chat/allowance-rate-limit.ts";
 import {
   ensureChatAllowance,
   fetchChatRunStatus,
@@ -569,6 +570,14 @@ it("finishes a login whose popup is open after the wait signal is aborted", asyn
   popup.resolve("signed");
   await expect(login).resolves.toMatchObject({ user: replacement.user });
   expect(readStoredAuth().sessionToken).toBe(replacement.sessionToken);
+});
+
+it("abandons the open popup when browser verification fails", async () => {
+  vi.mocked(openTelegramLoginPopup).mockReturnValueOnce(Promise.withResolvers<string>().promise);
+  vi.mocked(requestTurnstileToken).mockRejectedValueOnce(new Error("refused"));
+  await expect(loginViaTelegram(hooks)).rejects.toBeInstanceOf(BrowserVerificationError);
+  const options = vi.mocked(openTelegramLoginPopup).mock.lastCall?.[1];
+  expect(options?.signal?.aborted).toBe(true);
 });
 
 const previousAccount = () => {
