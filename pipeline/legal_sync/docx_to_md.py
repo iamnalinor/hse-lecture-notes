@@ -70,12 +70,16 @@ _STAMP_ISSUER = (
 )
 _APPROVAL = r"УТВЕРЖДЕН[ОЫА]?"
 _APPENDIX = r"Приложение(?:\s+\d+)?"
+_STAMP_AMENDMENT = rf"{_STAMP_ISSUER}(?:,?\s+протокол\s+№\s*[\w./-]+)?"
 _STAMP_LINE_RE = re.compile(
     rf"(?:{_APPENDIX}|(?:{_APPENDIX}\s+)?к\s+(?:приказу|Положению|Порядку|Регламенту|Правилам)"
     r"(?:\s+НИУ\s+ВШЭ)?|"
     rf"(?:приказа?\s+)?{_STAMP_DATE}|№\s*[\w./-]+|"
     rf"{_APPROVAL}(?:\s+{_STAMP_ISSUER})?|(?:введен[оыа]?\s+в\s+действие\s+)?{_STAMP_ISSUER}|"
-    rf"НИУ\s+ВШЭ|ректор|\(?протокол\s+(?:{_STAMP_DATE}|№\s*[\w./-]+)\)?|Москва,?\s*\d{{4}}(?:\s*г\.?)?|"
+    rf"НИУ\s+ВШЭ|ректор|\(?протокол\s+(?:{_STAMP_DATE}|№\s*[\w./-]+)\)?|(?:Москва,?\s*)?\d{{4}}(?:\s*г\.?)?|"
+    # The source of plagiarism_ai prints the preposition twice.
+    rf"(?:с\s+)?с\s+изменениями,\s+(?:внесенными|утвержденными)\s+{_STAMP_AMENDMENT}"
+    rf"(?:,\s+(?:введенными\s+в\s+действие\s+)?{_STAMP_AMENDMENT})*|"
     r"(?:университета\s+)?[«\"]Высшая\s+школа\s+экономики[»\"]|Оглавление|Содержание)",
     re.IGNORECASE,
 )
@@ -343,6 +347,7 @@ class _DocxConverter:
         heading_base_level: int = 2,
         skip_title: str = "",
         document_title: str = "",
+        parent_title: str = "",
     ) -> None:
         self._id_prefix = id_prefix
         self._clause_prefix = id_prefix
@@ -351,6 +356,7 @@ class _DocxConverter:
         title = re.sub(r"^Приложение\s+\d+\.\s+", "", skip_title, flags=re.IGNORECASE)
         self._skip_title = re.sub(r"\s+", " ", title).strip().casefold()
         self._title_words = _words(document_title or title)
+        self._parent_title_words = _words(parent_title)
         self._merged_title_suffix = ""
         self._appendix_title_in_body = False
         self._has_roman_headings = False
@@ -367,6 +373,7 @@ class _DocxConverter:
         self._in_template = False
         self._current_heading = ""
         self._open_clause: tuple[str, str, list[str]] | None = None  # (id, attr_str, lines)
+        self._last_clause_number = ""  # Survives the end of the clause, up to the next heading.
         self._out: list[str] = []
         self._approval_lines: list[str] = []
         self._started_body = False
@@ -628,6 +635,9 @@ class _DocxConverter:
         lead = raw[: len(raw) - len(raw.lstrip(" \t"))]
         trail = raw[len(raw.rstrip(" \t")) :]
         core = raw.strip(" \t")
+        if not core.strip():
+            # Bold or italic around a lone line break would print literal asterisks.
+            bold = italic = False
         if not core:
             return raw.replace("\n", " ")
         escaped = escape_pandoc_text(core).replace("\n", "  \n")
@@ -696,6 +706,8 @@ class _DocxConverter:
 
     def _open_new_clause(self, cid: str, attrs: str, first_para: str) -> None:
         self._flush_clause()
+        number = re.match(r'number="([\d.]+)"', attrs)
+        self._last_clause_number = number[1] if number else ""
         self._open_clause = (cid, attrs, [first_para] if first_para else [])
 
     def _append_to_clause_or_body(self, text: str) -> None:
@@ -748,7 +760,11 @@ class _DocxConverter:
             return False
         if _EXPLICIT_CLAUSE_RE.match(plain):
             return False
-        return bool(_STAMP_LINE_RE.fullmatch(plain)) or self._repeats_title(p, plain)
+        return (
+            bool(_STAMP_LINE_RE.fullmatch(plain))
+            or self._repeats_title(p, plain)
+            or self._names_parent_document(plain)
+        )
 
     def _is_unknown_preamble(self, p: ET.Element, plain: str, marker: ListMarker | None) -> bool:
         return (
@@ -761,6 +777,17 @@ class _DocxConverter:
             and not _GLOSSARY_HEADING_RE.match(plain)
             and not _SECTION_PREFIX_RE.match(plain)
             and not re.match(r"^(?:\d+(?:\.\d+)*\.|[IVXLCDM]+\.)", plain)
+        )
+
+    def _names_parent_document(self, text: str) -> bool:
+        """Whether the text is «к Положению о …» with the full title of the document the appendix belongs to.
+
+        Only the first word of the title is declined. Anything beyond the title makes the line content.
+        """
+        words = _words(text)
+        return any(
+            len(title) > 1 and words[:1] == ["к"] and words[2:] == title[1:] and words[1][:5] == title[0][:5]
+            for title in (self._title_words, self._parent_title_words)
         )
 
     def _repeats_title(self, p: ET.Element, plain: str) -> bool:
@@ -783,6 +810,7 @@ class _DocxConverter:
         title_markdown: str | None = None,
     ) -> None:
         self._flush_clause()
+        self._last_clause_number = ""
         self._started_body = True
         full = (
             f"{marker.text} {title_plain}".strip()
@@ -905,15 +933,12 @@ class _DocxConverter:
         )
 
     def _dotless_subclause(self, plain: str) -> str | None:
-        """Number of a clause printed as «4.4.1 текст», if it continues the numbering of the open clause.
+        """Number of a clause printed as «4.4.1 текст», if it continues the numbering of the last clause.
 
         Without that context a line can start with a version or a date.
         """
         match = _DOTLESS_SUBCLAUSE_RE.match(plain)
-        if match is None or self._open_clause is None:
-            return None
-        current = re.match(r'number="([\d.]+)"', self._open_clause[1])
-        if current is None or not f"{current[1]}.".startswith(f"{match[1]}."):
+        if match is None or not f"{self._last_clause_number}.".startswith(f"{match[1]}."):
             return None
         return match[0]
 
@@ -1109,12 +1134,11 @@ class _DocxConverter:
         lines = [text for p in tbl.iter(f"{W}p") if (text := _plain_text(p))]
         if not lines:
             return False
+        is_appendix = re.fullmatch(_APPENDIX, lines[0], re.IGNORECASE) is not None
+        if is_appendix and self._names_parent_document(" ".join(lines[1:])):
+            return True
         # A two-line appendix stamp may include the name of its parent document.
-        if (
-            len(lines) == 2
-            and len(tbl.findall(f".//{W}tc")) == 1
-            and re.fullmatch(_APPENDIX, lines[0], re.IGNORECASE)
-        ):
+        if is_appendix and len(lines) == 2 and len(tbl.findall(f".//{W}tc")) == 1:
             return bool(
                 re.fullmatch(
                     r"к\s+(?:Положению|Порядку|Регламенту|Правилам)(?:\s+(?:[а-яё-]+|об?\s+[^.;:\d]+))?",
@@ -1124,7 +1148,7 @@ class _DocxConverter:
             )
         return (
             not self._started_body
-            and re.fullmatch(_APPROVAL, lines[0], re.IGNORECASE) is not None
+            and (is_appendix or re.fullmatch(_APPROVAL, lines[0], re.IGNORECASE) is not None)
             and all(_STAMP_LINE_RE.fullmatch(line) for line in lines[1:])
         )
 
@@ -1208,11 +1232,13 @@ def convert_docx_bytes(
     heading_base_level: int = 2,
     skip_title: str = "",
     document_title: str = "",
+    parent_title: str = "",
 ) -> ConvertedDocx:
     """Convert raw .docx bytes deterministically into Pandoc Markdown + extracted assets.
 
     `approval_lines` of the result lists what was left out before the body: requisites and lines that repeat
-    `document_title` (or `skip_title` of an appendix). Everything else stays in the Markdown.
+    `document_title` (or `skip_title` of an appendix). An appendix stamp may also name `parent_title`, the
+    document it belongs to. Everything else stays in the Markdown.
     """
     return _DocxConverter(
         data,
@@ -1221,4 +1247,5 @@ def convert_docx_bytes(
         heading_base_level=heading_base_level,
         skip_title=skip_title,
         document_title=document_title,
+        parent_title=parent_title,
     ).result()

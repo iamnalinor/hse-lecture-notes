@@ -4,6 +4,9 @@
 Usage:
   uv run python pipeline/sync_legal.py --check
   uv run python pipeline/sync_legal.py --update [--force] [--only popatkus] [--report report.md]
+
+Exit codes: 0 — done, 1 — at least one document failed (the others are still processed), 2 — `--check`
+found documents that `--update` would change.
 """
 
 from __future__ import annotations
@@ -277,7 +280,8 @@ def sync_one(
 
     needs_write = force or bool(changed_reasons)
     converter_only = changed_reasons == [CONVERTER_CHANGED] and not force
-    if (update and needs_write) or converter_only:
+    # A check converts too: otherwise it would promise an update that fails.
+    if needs_write:
         main_conv = convert_docx_bytes(main_bytes, document_title=page.official_title)
         app_convs: list[tuple[AppendixLink, ConvertedDocx]] = []
         for app, raw in app_bytes_list:
@@ -291,6 +295,7 @@ def sync_one(
                         fn_prefix=f"app{n}_fn",
                         heading_base_level=3,
                         skip_title=app.title,
+                        parent_title=page.official_title,
                     ),
                 )
             )
@@ -307,9 +312,7 @@ def sync_one(
         )
         if missing:
             sample = ", ".join(f"{tok}(-{cnt})" for tok, cnt in missing[:15])
-            raise RuntimeError(
-                f"{slug}: word-fidelity check failed ({len(missing)} missing tokens): {sample}"
-            )
+            raise RuntimeError(f"word-fidelity check failed ({len(missing)} missing tokens): {sample}")
 
         md_bytes = md_text.encode("utf-8")
         assets = {a.filename: a.data for c in [main_conv, *(c for _, c in app_convs)] for a in c.assets}
@@ -412,6 +415,7 @@ def main() -> int:
             continue
         if new_rec["status"] != "active":
             expired.append(slug)
+            print(f"EXPIRED {slug}: hse.ru marks the document as no longer in force")
         if change is not None:
             changes.append(change)
             print(f"CHANGED {slug}: {change.reason}")
@@ -429,9 +433,7 @@ def main() -> int:
 
     if errors:
         return 1
-    if args.check and changes:
-        return 2
-    return 1 if expired and args.check else 0
+    return 2 if args.check and changes else 0
 
 
 if __name__ == "__main__":

@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
-# Opens or updates the pull request of the scheduled HSE documents sync: publish-legal-sync.sh <report.md>
+# Opens or updates the pull request of the scheduled HSE documents sync: publish-legal-sync.sh <report.md> [complete|partial]
+# `partial` means that some documents failed: the others are published, but the absence of changes proves nothing.
 # The branch is rewritten on every run, so a commit that anyone but the sync made, as author or committer, stops the script.
 set -euo pipefail
 report="$1"
+result="${2:-complete}"
 branch=bot/sync_legal
 bot_email="41898282+github-actions[bot]@users.noreply.github.com"
 
@@ -33,7 +35,7 @@ require_current_main() {
 
 git add -- content/legal
 if git diff --cached --quiet; then
-  if [[ -n "$pr" ]]; then
+  if [[ -n "$pr" && "$result" == complete ]]; then
     require_current_main
     gh pr close "$pr" --comment "Последняя синхронизация не нашла отличий от main."
   fi

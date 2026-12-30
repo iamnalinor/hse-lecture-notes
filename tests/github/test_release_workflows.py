@@ -401,7 +401,8 @@ def test_push_and_pr_web_paths():
 
 @pytest.mark.parametrize("changed", [True, False])
 @pytest.mark.parametrize("stale", [True, False])
-def test_legal_sync_publishes_or_closes_only_from_current_main(repo, changed, stale):
+@pytest.mark.parametrize("result", ["complete", "partial"])
+def test_legal_sync_publishes_or_closes_only_from_current_main(repo, changed, stale, result):
     legal = repo / "content/legal"
     legal.mkdir(parents=True)
     source = legal / "rules.md"
@@ -424,7 +425,8 @@ def test_legal_sync_publishes_or_closes_only_from_current_main(repo, changed, st
     description = repo / "pipeline/update_pr_description.py"
     description.parent.mkdir()
     description.write_text('from pathlib import Path\nPath("updated").touch()')
-    step = workflow("sync-legal.yml")["jobs"]["sync"]["steps"][-1]
+    steps = workflow("sync-legal.yml")["jobs"]["sync"]["steps"]
+    step = next(step for step in steps if "publish-legal-sync.sh" in step.get("run", ""))
     command = step["run"].replace(".github/scripts/", f"{WORKFLOWS.parent}/scripts/")
     run = subprocess.run(
         ["bash", "-ec", command],
@@ -434,13 +436,47 @@ def test_legal_sync_publishes_or_closes_only_from_current_main(repo, changed, st
             "PATH": f"{repo}:{os.environ['PATH']}",
             "GITHUB_REPOSITORY": "test/repo",
             "RUNNER_TEMP": str(repo),
+            "RESULT": result,
             "GITHUB_SHA": git(repo, "rev-parse", "HEAD"),
         },
         capture_output=True,
         text=True,
         check=False,
     )
-    assert (run.returncode != 0) == stale, run.stdout + run.stderr
-    assert (repo / "closed").exists() == (not stale and not changed)
+    # With a failed document, no changes is not a reason to close the pull request.
+    keeps_pr = result == "partial" and not changed
+    assert (run.returncode != 0) == (stale and not keeps_pr), run.stdout + run.stderr
+    assert (repo / "closed").exists() == (not stale and not changed and not keeps_pr)
     assert (repo / "updated").exists() == (not stale and changed)
     assert bool(git(repo, "branch", "--list", "bot/sync_legal")) == (not stale and changed)
+
+
+def test_legal_sync_publishes_the_rest_and_stays_red_after_a_failed_document():
+    steps = workflow("sync-legal.yml")["jobs"]["sync"]["steps"]
+    sync, publish, last = (
+        next(step for step in steps if part in step.get("run", ""))
+        for part in ("sync_legal.py --update", "publish-legal-sync.sh", "exit 1")
+    )
+    assert sync["continue-on-error"] == "true"
+    assert "if" not in publish
+    assert last is steps[-1] and last["if"] == "steps.sync.outcome == 'failure'"
+
+
+@pytest.mark.parametrize("code,expected", [(0, 0), (1, 1), (2, 0)])
+def test_legal_check_fails_only_on_errors(tmp_path, code, expected):
+    config = workflow("check-legal-sync.yml")
+    assert {"pipeline/legal_sync/**", "pipeline/sync_legal.py"} <= set(config["on"]["pull_request"]["paths"])
+    uv = tmp_path / "uv"
+    uv.write_text(f'#!/bin/bash\necho report > "${{@: -1}}"\nexit {code}\n')
+    uv.chmod(0o755)
+    summary = tmp_path / "summary.md"
+    env = {
+        **os.environ,
+        "PATH": f"{tmp_path}:{os.environ['PATH']}",
+        "RUNNER_TEMP": str(tmp_path),
+        "GITHUB_STEP_SUMMARY": str(summary),
+    }
+    command = config["jobs"]["check"]["steps"][-1]["run"]
+    run = subprocess.run(["bash", "-ec", command], env=env, check=False)
+    assert run.returncode == expected
+    assert summary.read_text() == "report\n"

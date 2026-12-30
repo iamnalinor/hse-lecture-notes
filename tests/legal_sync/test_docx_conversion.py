@@ -237,3 +237,92 @@ def test_a_second_cell_cannot_be_excused_as_an_appendix_stamp():
     )
     conv = convert_docx_bytes(raw)
     assert "прилагается перечень" in conv.markdown
+
+
+def test_a_multiplication_sign_that_pandoc_prints_as_a_bullet_is_not_lost():
+    raw = make_docx(paragraph("", extra=FORMULA.replace(">x<", ">a∙b<")))
+    assert losses(raw, "$a \\bullet b$", []) == []
+    assert losses(raw, "$a b$", [])
+
+
+def table(*cells: str) -> str:
+    return "<w:tbl>" + "".join(f"<w:tr><w:tc>{cell}</w:tc></w:tr>" for cell in cells) + "</w:tbl>"
+
+
+def test_approval_table_that_starts_with_an_appendix_number_is_left_out():
+    amendments = (
+        "с изменениями, утвержденными ученым советом НИУ ВШЭ 25.02.2026, протокол № 4, введенными в действие "
+        "приказом НИУ ВШЭ от 31.03.2026 № 6.18-01/310326-8, приказом НИУ ВШЭ от 28.04.2026"
+    )
+    raw = make_docx(
+        table(
+            paragraph("Приложение 2")
+            + paragraph("к приказу НИУ ВШЭ")
+            + paragraph("от 19.03.2025 № 6.18-01/190325-4"),
+            paragraph("УТВЕРЖДЕНО") + paragraph("ученым советом НИУ ВШЭ") + paragraph(amendments),
+        )
+        + paragraph("Положение о контроле", properties=CENTER)
+        + paragraph("Москва, 2025", properties=CENTER)
+        + paragraph("Раздел 1. Общие положения")
+        + paragraph("1. Первый пункт.")
+    )
+    conv = convert_docx_bytes(raw, document_title="Положение о контроле")
+    assert conv.markdown.startswith("## Раздел 1. Общие положения {#sec_1}")
+    assert amendments in conv.approval_lines
+    assert losses(raw, conv.markdown, conv.approval_lines) == []
+
+
+def test_amendment_line_with_anything_else_stays():
+    text = "с изменениями, внесенными приказом НИУ ВШЭ от 16.04.2026 № 1, и действует до 20 июня"
+    conv = convert_docx_bytes(make_docx(paragraph(text) + paragraph("1. Первый пункт.")))
+    assert text in conv.markdown and not conv.approval_lines
+
+
+PARENT = "Положение об аттестации студентов НИУ ВШЭ"
+
+
+@pytest.mark.parametrize("in_table", [False, True])
+@pytest.mark.parametrize("tail", ["", " и перечень документов"])
+def test_appendix_stamp_goes_only_with_the_exact_parent_title(in_table, tail):
+    stamp = [
+        paragraph("Приложение 5"),
+        paragraph("к Положению об аттестации"),
+        paragraph(f"студентов НИУ ВШЭ{tail}"),
+    ]
+    if not in_table:
+        stamp[1:] = [paragraph(f"к Положению об аттестации студентов НИУ ВШЭ{tail}")]
+    raw = make_docx(
+        (table(*stamp) if in_table else "".join(stamp))
+        + paragraph("Порядок пересдач", properties=CENTER)
+        + paragraph("1. Первый пункт.")
+    )
+    conv = convert_docx_bytes(
+        raw, id_prefix="app_5_", skip_title="Приложение 5. Порядок пересдач", parent_title=PARENT
+    )
+    assert ("к Положению" in conv.markdown) == bool(tail)
+    assert losses(raw, conv.markdown, conv.approval_lines) == []
+
+
+def test_cover_page_year_and_bold_line_break_are_left_out():
+    raw = make_docx(
+        paragraph("2025", properties=CENTER)
+        + "<w:p><w:r><w:rPr><w:b/></w:rPr><w:br/></w:r></w:p>"
+        + paragraph("Раздел 1. Общие положения")
+        + paragraph("1. Первый пункт.")
+    )
+    conv = convert_docx_bytes(raw)
+    assert conv.markdown.startswith("## Раздел 1. Общие положения {#sec_1}")
+    assert conv.approval_lines == ["2025"]
+
+
+def test_subclause_without_a_full_stop_after_a_paragraph_of_the_parent_clause():
+    raw = make_docx(
+        paragraph("4.4. Студент подает документы:")
+        + paragraph("4.4.1 для отпуска – листок нетрудоспособности.")
+        + paragraph("Если листок не прошел проверку, приказ отменяется.")
+        + paragraph("4.4.2 для ухода за ребенком – копия свидетельства.")
+        + paragraph("4.4.2.1 смерть другого родителя.")
+    )
+    markdown = convert_docx_bytes(raw).markdown
+    assert ":::\n\nЕсли листок" in markdown
+    assert [f"#p_4_4_{n} " in markdown for n in ("1", "2", "2_1")] == [True] * 3

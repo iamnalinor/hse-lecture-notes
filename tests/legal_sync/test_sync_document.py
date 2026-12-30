@@ -141,3 +141,19 @@ def test_failed_lock_replacement_keeps_the_previous_json(tmp_path, monkeypatch):
         sync_legal.save_lock({"documents": {}}, path)
     assert sync_legal.load_lock(path) == previous
     assert not list(tmp_path.glob("*.tmp"))
+
+
+@pytest.mark.parametrize("mode", ["--check", "--update"])
+def test_a_document_that_loses_text_keeps_its_files_and_lock(site, tmp_path, monkeypatch, capsys, mode):
+    lock, _ = sync(None)
+    before = {path: path.read_bytes() for path in tmp_path.rglob("*") if path.is_file()}
+    records = {"documents": {"rules": lock}}
+    monkeypatch.setattr(sync_legal, "load_manifest", lambda: {"documents": [ENTRY]})
+    monkeypatch.setattr(sync_legal, "load_lock", lambda: records)
+    monkeypatch.setattr(sync_legal, "verify_word_fidelity", lambda *_args, **_kwargs: [("пункт", 1)])
+    monkeypatch.setattr(sync_legal.sys, "argv", ["sync_legal.py", mode])
+    site.text = "1. Новый пункт."
+    assert sync_legal.main() == 1
+    assert "word-fidelity check failed" in capsys.readouterr().err
+    assert {path: path.read_bytes() for path in tmp_path.rglob("*") if path.is_file()} == before
+    assert records["documents"]["rules"] == lock
