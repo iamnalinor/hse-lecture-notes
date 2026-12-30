@@ -53,17 +53,18 @@ _EXPLICIT_DASH_RE = re.compile(r"^[-–—•]\s+(.*)$")
 # so only a range («1-4 разряд») is surely an item.
 _NUMBER_LINE_RE = re.compile(r"\d[\d\s.,]*(?![\d\s.,]|[-–]\d)")
 _RELATIONS = "=≠≈≤≥<>"
-_OPERATORS = f"×*·∙⋅÷/+±{_RELATIONS}"
+# HSE multiplies with the letter «х» too.
+_OPERATOR = rf"(?:[×*·∙⋅÷/+±{_RELATIONS}]|(?<![^\W\d_])[хxХX](?![^\W\d_]))"
 _FORMULA_START_RE = re.compile(f"[{_RELATIONS}]")
 # A formula goes on when a line starts with a sign or the line before it ends with one.
-_LEADING_SIGN_RE = re.compile(rf"[-–—−{_OPERATORS}]")
-_TRAILING_SIGN_RE = re.compile(rf"[-–—−{_OPERATORS}]$")
+_LEADING_SIGN_RE = re.compile(rf"[-–—−]|{_OPERATOR}")
+_TRAILING_SIGN_RE = re.compile(rf"(?:[-–—−]|{_OPERATOR})$")
 # Below a formula only prose is an item: it starts with a lower-case word and has no operator before punctuation.
-# A single word may be a term. HSE multiplies with the letter «х» too.
+# A single word may be a term.
 _FORMULA_LINE_RE = re.compile(
     r"(?![а-яёa-z]{2,}(?![\w.]))"
     r"|\S+(?:\s+\w)?(?:[,;.]?$|,?\s+где\b)"
-    rf"|(?:[^,;:]|,(?=\d))*?(?:[{_OPERATORS}]|(?<![^\W\d_])[хxХX](?![^\W\d_])|\s[-–—−]\s)"
+    rf"|(?:[^,;:]|,(?=\d))*?(?:{_OPERATOR}|\s[-–—−]\s)"
 )
 # The end of a sentence or of an item, but not of an abbreviation: «С.п.о. = П.с.о.». A list of terms follows «где».
 _FORMULA_END_RE = re.compile(r"(?:[;:]|(?<!\.\w)\.|\bгде)$")
@@ -553,6 +554,12 @@ class _DocxConverter:
         if marker is not None and marker.is_dash and p in self._minuses:
             return dataclasses.replace(marker, text="–", is_bullet=False)
         return marker
+
+    def _count_omitted(self, blocks: list[ET.Element]) -> None:
+        """Advance the lists over blocks that the page leaves out: a level without a visible number still counts."""
+        for block in blocks:
+            for p in block.iter(f"{W}p"):
+                self._next_marker(p, self._numbering)
 
     def _footnote_paragraphs(self, fid: str) -> list[ET.Element]:
         return list(self._footnotes_raw[fid].iter(f"{W}p"))
@@ -1456,21 +1463,26 @@ class _DocxConverter:
             block = blocks[i]
             i += 1
             if (front_end := self._front_end(blocks, i - 1)) >= i:
+                self._count_omitted(blocks[i - 1 : front_end])
                 self._approval_lines += filter(None, map(_plain_text, blocks[i - 1 : front_end]))
                 i = front_end
                 continue
             if block.tag == f"{W}tbl" and self._is_approval_table(block):
+                self._count_omitted([block])
                 self._approval_lines += filter(None, map(_plain_text, self._stamp_table_paragraphs(block)))
                 continue
             if (stamp := self._appendix_stamp(blocks, i - 1)) is not None:
                 # The page keeps the label as a heading. Only the title of the whole document goes.
-                text, i = stamp
+                text, end = stamp
+                self._count_omitted(blocks[i - 1 : end])
+                i = end
                 self._emit_heading(text["label"], "", None, level=self._heading_base_level)
                 self._approval_lines.append(text["parent"])
                 continue
             if block.tag == f"{W}p":
                 caption_end = self._table_caption_end(blocks, i - 1)
                 if caption_end >= i:
+                    self._count_omitted(blocks[i - 1 : caption_end])
                     self._emit_captioned_table(blocks[i - 1 : caption_end], blocks[caption_end])
                     i = caption_end + 1
                     continue

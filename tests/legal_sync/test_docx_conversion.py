@@ -1262,6 +1262,9 @@ def test_minus_at_the_start_of_a_line_stays(lines, by_word, place):
         ["В = Сопл", "× 0,5", "+ Сдоп"],
         ["В", "= Сопл", "+ Сдоп"],
         ["В ≥ Сопл", "+ Сдоп"],
+        ["В = Сгод", "х (норм.срок – n)"],
+        ["В = Сгод х", "(норм.срок – n)"],
+        ["В = Сгод", "x Кпер"],
     ],
 )
 def test_minus_after_any_line_of_a_formula_stays(lines, by_word):
@@ -1417,3 +1420,30 @@ def test_label_in_a_list_style_without_a_visible_number_goes(num_fmt, text):
     )
     conv = convert_docx_bytes(raw, document_title=PARENT, parent_titles=(PARENT,))
     assert "к Положению" not in conv.markdown and "#app_1_p_2" in conv.markdown
+
+
+@pytest.mark.parametrize("in_table", [False, True])
+def test_omitted_label_still_counts_in_its_list(in_table):
+    def level(ilvl: int, text: str) -> str:
+        return (
+            f'<w:lvl w:ilvl="{ilvl}"><w:start w:val="1"/><w:numFmt w:val="decimal"/>'
+            f'<w:lvlText w:val="{text}"/></w:lvl>'
+        )
+
+    def item(ilvl: int, text: str) -> str:
+        return paragraph(text, properties=f'<w:numPr><w:ilvl w:val="{ilvl}"/><w:numId w:val="1"/></w:numPr>')
+
+    def appendix(number: int) -> str:
+        stamp = item(0, f"Приложение {number}") + paragraph("к Положению об аттестации студентов НИУ ВШЭ")
+        return (table(stamp) if in_table else stamp) + item(1, "Пункт приложения.")
+
+    numbering = (
+        '<w:abstractNum w:abstractNumId="0">'
+        + level(0, "")
+        + level(1, "%1.%2.")
+        + '</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>'
+    )
+    raw = make_docx(paragraph("Вводный текст.") + appendix(1) + appendix(2), numbering_xml=numbering)
+    conv = convert_docx_bytes(raw, document_title=PARENT, parent_titles=(PARENT,))
+    assert "к Положению" not in conv.markdown
+    assert "#app_1_p_1_1 " in conv.markdown and "#app_2_p_2_1 " in conv.markdown
