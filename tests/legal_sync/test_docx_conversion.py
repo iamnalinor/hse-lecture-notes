@@ -522,6 +522,85 @@ def test_approval_with_the_number_of_another_appendix_stays(in_table, appendix_n
     assert losses(raw, conv.markdown, conv.approval_lines) == []
 
 
+APPENDIX_NUMBERING = """
+<w:abstractNum w:abstractNumId="1">
+  <w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="Приложение %1"/></w:lvl>
+</w:abstractNum>
+<w:num w:numId="1"><w:abstractNumId w:val="1"/></w:num>
+"""
+NUMBERED = '<w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>'
+NUMBERED_STYLE = f'<w:style w:type="paragraph" w:styleId="Label"><w:pPr>{NUMBERED}</w:pPr></w:style>'
+
+
+@pytest.mark.parametrize("in_table", [False, True])
+@pytest.mark.parametrize("properties", [NUMBERED, '<w:pStyle w:val="Label"/>'])
+def test_stamp_with_a_number_printed_by_word_stays(in_table, properties):
+    def form(name: str) -> str:
+        lines = paragraph("УТВЕРЖДЕНО", properties=properties), paragraph(APPROVED.partition(" ")[2])
+        return (table(*lines) if in_table else "".join(lines)) + paragraph(f"Форма {name}.")
+
+    raw = make_docx(
+        form("заявления") + form("протокола"), numbering_xml=APPENDIX_NUMBERING, styles_xml=NUMBERED_STYLE
+    )
+    conv = convert_docx_bytes(raw, appendix_number=5, skip_title="Альбом форм", parent_titles=(PARENT,))
+    html = _render_pandoc_html(conv.markdown)
+    labels = [html.index(text) for text in ("Приложение 1", "заявления", "Приложение 2", "протокола")]
+    assert labels == sorted(labels)
+    assert conv.approval_lines == []
+
+
+def test_blank_numbered_paragraph_takes_a_number():
+    raw = make_docx(
+        "".join(
+            paragraph(text, properties=NUMBERED) for text in ("Форма заявления.", "", "Форма протокола.")
+        ),
+        numbering_xml=APPENDIX_NUMBERING,
+    )
+    html = _render_pandoc_html(convert_docx_bytes(raw).markdown)
+    assert "Приложение 1 Форма" in html and "Приложение 3 Форма" in html
+
+
+@pytest.mark.parametrize("numbered_label", [False, True])
+def test_table_caption_with_a_number_printed_by_word_keeps_it(numbered_label):
+    raw = make_docx(
+        paragraph("Таблица 1", properties=NUMBERED if numbered_label else "")
+        + paragraph("Баллы", properties=CENTER + ("" if numbered_label else NUMBERED))
+        + table(paragraph("Оценка")),
+        numbering_xml=APPENDIX_NUMBERING,
+    )
+    assert "Приложение 1" in _render_pandoc_html(convert_docx_bytes(raw).markdown)
+
+
+@pytest.mark.parametrize("in_table", [False, True])
+def test_label_of_an_appendix_inside_an_appendix_file_stays(in_table):
+    def form(number: int, text: str) -> str:
+        lines = paragraph(f"Приложение {number}"), paragraph("к Альбому форм")
+        return (table(*lines) if in_table else "".join(lines)) + paragraph(text)
+
+    raw = make_docx(
+        paragraph("Альбом форм", properties=CENTER)
+        + form(1, "Форма заявления.")
+        + form(2, "Форма протокола.")
+    )
+    conv = convert_docx_bytes(raw, appendix_number=1, skip_title="Альбом форм", parent_titles=(PARENT,))
+    headings = [line.partition(" {")[0] for line in conv.markdown.splitlines() if line.startswith("#")]
+    assert headings == ["## Приложение 1", "## Приложение 2"]
+    assert losses(raw, conv.markdown, conv.approval_lines) == []
+
+
+@pytest.mark.parametrize("in_table", [False, True])
+def test_a_stamp_that_is_too_long_stays(in_table):
+    decisions = ", приказом НИУ ВШЭ от 28.04.2026" * 70
+    lines = (
+        paragraph(APPROVED),
+        paragraph(f"с изменениями, утвержденными приказом НИУ ВШЭ от 25.02.2026{decisions}"),
+    )
+    raw = make_docx((table(*lines) if in_table else "".join(lines)) + paragraph("1. Первый пункт."))
+    conv = convert_docx_bytes(raw)
+    assert "с изменениями" in conv.markdown
+    assert losses(raw, conv.markdown, conv.approval_lines) == []
+
+
 @pytest.mark.parametrize(
     "text,html",
     [

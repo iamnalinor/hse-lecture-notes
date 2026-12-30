@@ -30,7 +30,12 @@ from legal_sync.docx_to_md import ConvertedDocx, convert_docx_bytes, escape_pand
 from legal_sync.fidelity import verify_word_fidelity
 from legal_sync.hse_page import AppendixLink, HsePageInfo, fetch_bytes, parse_hse_page
 from notes_build.common import LEGAL_MARKDOWN
-from notes_build.legal import legal_asset_problems, legal_reference_problems, load_legal_manifest
+from notes_build.legal import (
+    legal_asset_problems,
+    legal_reference_problems,
+    load_legal_manifest,
+    stored_legal_images,
+)
 
 ROOT = Path(__file__).resolve().parent.parent
 LEGAL_DIR = ROOT / "content" / "legal"
@@ -249,7 +254,9 @@ def _change_reasons(prev_lock: dict[str, Any] | None, record: dict[str, Any], md
         reasons.append("source metadata updated")
     if prev_lock.get("markdown_sha256") != sha256_bytes(md_path.read_bytes()):
         reasons.append("generated Markdown changed")
-    if legal_asset_problems(LEGAL_DIR, md_path.stem, md_path.read_text(encoding="utf-8")):
+    slug = md_path.stem
+    images = stored_legal_images(LEGAL_DIR, slug)
+    if legal_asset_problems(slug, md_path.read_text(encoding="utf-8"), images):
         reasons.append("generated assets changed")
     return reasons
 
@@ -313,7 +320,8 @@ def sync_one(
 
     md_text = build_legal_markdown(entry, page, main_conv, app_convs)
     # The linter would stop the publication of every document because of this one.
-    if problems := legal_reference_problems(md_text):
+    assets = {a.filename: a.data for c in [main_conv, *(c for _, c in app_convs)] for a in c.assets}
+    if problems := legal_reference_problems(md_text) + legal_asset_problems(slug, md_text, assets):
         raise RuntimeError("; ".join(problems))
     rendered_html = _render_pandoc_html(md_text)
     missing = verify_word_fidelity(
@@ -329,7 +337,6 @@ def sync_one(
         raise RuntimeError(f"word-fidelity check failed ({len(missing)} missing tokens): {sample}")
 
     md_bytes = md_text.encode("utf-8")
-    assets = {a.filename: a.data for c in [main_conv, *(c for _, c in app_convs)] for a in c.assets}
     if converter_only and prev_lock is not None:
         generated = {ASSETS_DIR / slug / name: data for name, data in assets.items()}
         generated[md_path] = md_bytes

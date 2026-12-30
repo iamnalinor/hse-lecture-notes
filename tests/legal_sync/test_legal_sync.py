@@ -15,7 +15,7 @@ from legal_sync.fidelity import verify_word_fidelity
 from legal_sync.hse_page import encode_url, fetch_bytes, parse_hse_page
 from legal_sync.ooxml_numbering import format_counter
 from legal_sync.table_layout import TableCell, cell_content, scoring_table
-from notes_build.legal import legal_asset_problems, legal_catalog_data
+from notes_build.legal import legal_asset_problems, legal_catalog_data, stored_legal_images
 from notes_build.site_data import search_index
 from search_index.corpus import parse_legal_document
 from search_index.site import legal_search_entries
@@ -177,7 +177,7 @@ def test_committed_legal_docs_match_lock_and_have_unique_anchors() -> None:
             lock["documents"][slug]["official_title"] or entry["short_title"]
         )
         assert "about:blank" not in md
-        assert legal_asset_problems(sync_legal.LEGAL_DIR, slug, md) == []
+        assert legal_asset_problems(slug, md, stored_legal_images(sync_legal.LEGAL_DIR, slug)) == []
         flat_ids = re.findall(r"\{(?:\.[\w-]+ )*#([a-zA-Z0-9_]+)\b", md)
         assert len(flat_ids) == len(set(flat_ids)), f"Duplicate anchor IDs in content/legal/{slug}.md"
 

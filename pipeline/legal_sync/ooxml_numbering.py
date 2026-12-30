@@ -217,15 +217,19 @@ class NumberingTracker:
             return None, 0
         return nid, ilvl or 0
 
+    def is_numbered(self, p: ET.Element) -> bool:
+        """Whether Word prints a marker for `p`, by its own properties or its style. Counters do not move."""
+        nid, ilvl = self._resolve_numpr(p)
+        return nid is not None and ilvl in self._num_levels.get(nid, {})
+
     def next_marker(self, p: ET.Element) -> ListMarker | None:
         """Advance numbering state for paragraph `p` and return its rendered marker, if any."""
+        if not self.is_numbered(p):
+            return None
         nid, ilvl = self._resolve_numpr(p)
-        if not nid or nid not in self._num_levels:
-            return None
+        assert nid is not None
         levels = self._num_levels[nid]
-        spec = levels.get(ilvl)
-        if spec is None:
-            return None
+        spec = levels[ilvl]
         if nid not in self._counters:
             state: list[int | None] = [None] * 9
             if self._last_numbered is not None:

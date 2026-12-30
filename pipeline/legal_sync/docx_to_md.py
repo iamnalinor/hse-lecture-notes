@@ -16,6 +16,7 @@ import re
 import subprocess
 import xml.etree.ElementTree as ET
 import zipfile
+from collections.abc import Iterable
 from typing import Any
 
 import pypandoc
@@ -295,6 +296,18 @@ def _words(text: str) -> list[str]:
 def _clause_number(attrs: str) -> str:
     match = re.match(r'number="([\d.]+)"', attrs)
     return match[1] if match else ""
+
+
+def _names_document(text: str, titles: Iterable[list[str]]) -> bool:
+    """Whether the text is «к Положению о …» with one of the full titles, given as words.
+
+    Only the first word of the title is declined. Anything beyond the title makes the line content.
+    """
+    words = _words(text)
+    return any(
+        len(title) > 1 and words[:1] == ["к"] and words[2:] == title[1:] and words[1][:5] == title[0][:5]
+        for title in titles
+    )
 
 
 def _continues_numbering(last: str, number: str) -> bool:
@@ -806,17 +819,6 @@ class _DocxConverter:
             and not re.match(r"^(?:\d+(?:\.\d+)*\.|[IVXLCDM]+\.)", plain)
         )
 
-    def _names_parent_document(self, text: str) -> bool:
-        """Whether the text is «к Положению о …» with the full title of the document the appendix belongs to.
-
-        Only the first word of the title is declined. Anything beyond the title makes the line content.
-        """
-        words = _words(text)
-        return any(
-            len(title) > 1 and words[:1] == ["к"] and words[2:] == title[1:] and words[1][:5] == title[0][:5]
-            for title in (self._title_words, *self._parent_title_words)
-        )
-
     def _repeats_title(self, lines: list[str], *, centered: bool) -> bool:
         """The page prints the title as its own heading. A centered title may leave out its end."""
         words = _words(" ".join(lines))
@@ -988,9 +990,10 @@ class _DocxConverter:
         plain = _plain_text(p)
         rendered = self._render_inlines(p)
         has_objects = any(node.tag in _OBJECT_TAGS for node in p.iter())
+        # Word counts a blank paragraph of a list too.
+        marker = self._numbering.next_marker(p)
         if not rendered.strip():
             return
-        marker = self._numbering.next_marker(p)
         dotless_clause = None
         if marker is None and following is not None and (match := _DOTLESS_CLAUSE_RE.match(plain)):
             number = match.group(1)
@@ -1163,11 +1166,12 @@ class _DocxConverter:
         return paragraphs if len(paragraphs) <= _STAMP_BLOCKS else []
 
     def _is_approval_table(self, tbl: ET.Element) -> bool:
-        if not self._in_front() or not (paragraphs := self._stamp_table_paragraphs(tbl)):
-            return False
-        if any(node.tag in _OBJECT_TAGS or node.tag == f"{W}footnoteReference" for node in tbl.iter()):
+        paragraphs = self._stamp_table_paragraphs(tbl) if self._in_front() else []
+        if not all(map(self._is_text_line, paragraphs)):
             return False
         lines = [text for p in paragraphs if (text := _plain_text(p))]
+        if len("\n".join(lines)) > _STAMP_LENGTH:
+            return False
         if self._is_own_stamp(" ".join(lines)):
             self._own_label_allowed = False
             return True
@@ -1195,13 +1199,12 @@ class _DocxConverter:
             self._own_label_allowed
             and match is not None
             and self._has_own_number(match)
-            and self._names_parent_document(match["parent"] or "")
+            # A label with the title of this file belongs to an appendix inside it.
+            and _names_document(match["parent"] or "", self._parent_title_words)
         )
 
-    def _appendix_stamp(
-        self, blocks: list[ET.Element], start: int
-    ) -> tuple[ET.Element, re.Match[str], int] | None:
-        """The stamp «Приложение N к Положению о …» at `start`: its first paragraph, text and the index after it.
+    def _appendix_stamp(self, blocks: list[ET.Element], start: int) -> tuple[re.Match[str], int] | None:
+        """The stamp «Приложение N к Положению о …» at `start`: its text and the index after it.
 
         The stamp is a whole table or paragraphs. Its text may be split into lines in any way.
         """
@@ -1220,16 +1223,16 @@ class _DocxConverter:
             match = _APPENDIX_STAMP_RE.fullmatch(text)
             if match is None or len(text) > _STAMP_LENGTH:
                 break
-            if self._names_parent_document(match["parent"] or ""):
+            if _names_document(match["parent"] or "", (self._title_words, *self._parent_title_words)):
                 if not in_table:
-                    return candidates[0], match, start + offset + 1
+                    return match, start + offset + 1
                 if offset == len(candidates) - 1:
-                    return candidates[0], match, start + 1
+                    return match, start + 1
         return None
 
-    @staticmethod
-    def _is_text_line(p: ET.Element) -> bool:
-        return p.find(f"{W}pPr/{W}numPr") is None and not any(
+    def _is_text_line(self, p: ET.Element) -> bool:
+        """Whether the plain text of `p` is all that Word prints for it, so nothing else is lost with it."""
+        return not self._numbering.is_numbered(p) and not any(
             node.tag in _OBJECT_TAGS or node.tag == f"{W}footnoteReference" for node in p.iter()
         )
 
@@ -1281,7 +1284,8 @@ class _DocxConverter:
         return end
 
     def _table_caption_end(self, blocks: list[ET.Element], start: int) -> int:
-        if not _TABLE_LABEL_RE.fullmatch(_plain_text(blocks[start])):
+        first = blocks[start]
+        if not _TABLE_LABEL_RE.fullmatch(_plain_text(first)) or self._numbering.is_numbered(first):
             return start
         for i in range(start + 1, len(blocks)):
             block = blocks[i]
@@ -1291,6 +1295,8 @@ class _DocxConverter:
                 break
             plain = _plain_text(block)
             if plain and (_alignment(block) != "center" or _EXPLICIT_CLAUSE_RE.match(plain)):
+                break
+            if self._numbering.is_numbered(block):
                 break
             if not plain and any(node.tag in (f"{W}drawing", f"{W}pict") for node in block.iter()):
                 break
@@ -1336,10 +1342,8 @@ class _DocxConverter:
                 continue
             if (stamp := self._appendix_stamp(blocks, i - 1)) is not None:
                 # The page keeps the label as a heading. Only the title of the whole document goes.
-                first, text, i = stamp
-                self._emit_heading(
-                    text["label"], "", self._numbering.next_marker(first), level=self._heading_base_level
-                )
+                text, i = stamp
+                self._emit_heading(text["label"], "", None, level=self._heading_base_level)
                 self._approval_lines.append(text["parent"])
                 continue
             if block.tag == f"{W}p":

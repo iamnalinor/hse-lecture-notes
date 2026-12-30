@@ -22,6 +22,8 @@ from .html import write_preview
 LEGAL_SCOPE = "legal"
 MANIFEST = f"{LEGAL_SCOPE}/manifest.yaml"
 _RESERVED_SLUGS = {"theory", *PREP_IDS, "glossary", "registry"}
+# `![alt](fig/name)` or `<img src="fig/name">`. An address with `fig/` inside is not a local image.
+_LOCAL_IMAGE_RE = re.compile(r"""(?<!\\)\]\(fig/([^\s()]+)\)|(?<!\\)<img\b[^>]*?\ssrc="fig/([^"]+)\"""")
 _ANCHOR_RE = re.compile(r"\{#([a-zA-Z0-9_]+)\b|::: \{\.(?:clause|legal-table) #([a-zA-Z0-9_]+)\b")
 
 # The source Markdown keeps printed addresses. In the reader, link the exact adjacent phrase.
@@ -174,21 +176,24 @@ def legal_catalog_data(src: Path) -> dict[str, Any]:
     return {"groups": groups, "documents": documents}
 
 
-def legal_asset_problems(legal_dir: Path, slug: str, markdown: str) -> list[str]:
-    """Compare the images of a synced document with what its Markdown shows.
+def stored_legal_images(legal_dir: Path, slug: str) -> dict[str, bytes]:
+    return {path.name: path.read_bytes() for path in (legal_dir / "assets" / slug).glob("*")}
+
+
+def legal_asset_problems(slug: str, markdown: str, images: dict[str, bytes]) -> list[str]:
+    """Compare the images of a synced document, by file name, with what its Markdown shows.
 
     The sync names an image after its SHA-1, so a damaged file is found without a separate list of hashes.
     """
-    assets_dir = legal_dir / "assets" / slug
     # Every local image by whatever name it is called: one that is not stored is reported, hash or not.
-    shown = set(re.findall(r"\bfig/([^\s()\"'<>]+)", markdown))
-    stored = {path.name for path in assets_dir.iterdir()} if assets_dir.is_dir() else set()
+    shown = {a or b for a, b in _LOCAL_IMAGE_RE.findall(markdown)}
+    stored = set(images)
     problems = [f"missing image assets/{slug}/{name}" for name in sorted(shown - stored)]
     problems += [f"unused image assets/{slug}/{name}" for name in sorted(stored - shown)]
     problems += [
         f"damaged image assets/{slug}/{name}"
         for name in sorted(shown & stored)
-        if hashlib.sha1((assets_dir / name).read_bytes()).hexdigest()[:12] != name.partition(".")[0]
+        if hashlib.sha1(images[name]).hexdigest()[:12] != name.partition(".")[0]
     ]
     return problems
 
@@ -251,7 +256,7 @@ def lint_legal(src: Path, rep: Any, wanted: set[Path] | None = None) -> set[Path
         if slug not in lock_docs:
             rep.err("legal/lock.json", f"missing lock entry for {slug!r}")
         text = md_path.read_text(encoding="utf-8")
-        for problem in legal_asset_problems(src / LEGAL_SCOPE, slug, text):
+        for problem in legal_asset_problems(slug, text, stored_legal_images(src / LEGAL_SCOPE, slug)):
             rep.err(rel, f"{problem} (run pipeline/sync_legal.py --update)")
         for problem in legal_reference_problems(text):
             rep.err(rel, problem)

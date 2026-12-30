@@ -169,6 +169,19 @@ def test_a_document_of_requisites_alone_is_an_error(site):
         sync(None)
 
 
+def test_an_image_problem_is_found_before_the_write(site, tmp_path, monkeypatch):
+    lock, _ = sync(None)
+    before = (tmp_path / "rules.md").read_bytes()
+    site.text = "1. Новый пункт."
+    build = sync_legal.build_legal_markdown
+    monkeypatch.setattr(
+        sync_legal, "build_legal_markdown", lambda *args: build(*args).replace(PNG_NAME, "lost.png")
+    )
+    with pytest.raises(RuntimeError, match=r"missing image assets/rules/lost\.png"):
+        sync(lock)
+    assert (tmp_path / "rules.md").read_bytes() == before
+
+
 def test_failed_write_stops_the_sync_without_a_report(site, tmp_path, monkeypatch):
     lock, _ = sync(None)
     monkeypatch.setattr(sync_legal, "load_manifest", lambda: {"documents": [ENTRY]})

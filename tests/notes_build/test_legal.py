@@ -45,17 +45,23 @@ def put_legal(demo: Path, manifest: str = MANIFEST) -> None:
     (legal / "lock.json").write_text(json.dumps({"documents": {"rules": record}}), encoding="utf-8")
 
 
-def test_an_image_is_checked_by_whatever_name_it_is_called(tmp_path: Path):
-    assets = tmp_path / "assets" / "doc"
-    assets.mkdir(parents=True)
+def test_an_image_is_checked_by_whatever_name_it_is_called():
     data = b"the image"
     stored = f"{hashlib.sha1(data).hexdigest()[:12]}.png"
-    (assets / stored).write_bytes(data)
-    assert legal_asset_problems(tmp_path, "doc", f"![a](fig/{stored})") == []
-    (assets / stored).unlink()
-    assert legal_asset_problems(tmp_path, "doc", "![a](fig/missing.png)") == [
+    for shown in (f"![a](fig/{stored})", f'<td><img src="fig/{stored}" alt="a" /></td>'):
+        assert legal_asset_problems("doc", shown, {stored: data}) == []
+        assert legal_asset_problems("doc", shown, {stored: data[:-1]}) == [
+            f"damaged image assets/doc/{stored}"
+        ]
+    assert legal_asset_problems("doc", "![a](fig/missing.png)", {}) == [
         "missing image assets/doc/missing.png"
     ]
+    assert legal_asset_problems("doc", "", {stored: data}) == [f"unused image assets/doc/{stored}"]
+
+
+def test_an_address_with_fig_inside_is_not_a_local_image():
+    link = "[Форма](https://www.hse.ru/fig/forms/01.pdf) https://www.hse.ru/fig/02.pdf"
+    assert legal_asset_problems("doc", link, {}) == []
 
 
 def test_lint_accepts_valid_manifest(demo: Path):
