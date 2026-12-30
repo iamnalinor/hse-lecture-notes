@@ -11,7 +11,7 @@ from legal_sync.docx_to_md import convert_docx_bytes
 from legal_sync.fidelity import html_to_text, verify_word_fidelity
 from search_index.corpus import parse_legal_document
 from search_index.site import legal_search_entries
-from sync_legal import _render_pandoc_html
+from sync_legal import HsePageInfo, _render_pandoc_html, build_legal_markdown
 from tests.legal_sync.docx import make_docx, paragraph
 
 PNG = b"\x89PNG\r\n\x1a\nfootnote"
@@ -1225,6 +1225,7 @@ BULLET = '<w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>'
         ["В = Сопл", "Сгод (стоимость года обучения)"],
         ["С.п.о. = П.с.о.", "с.г.о. n,", "долг, где долг – остаток по договору"],
         ["Просрочка:", "2 балла", "2,5 балла", "2 балла за каждый день"],
+        ["В ≥ Сопл", "Сгод × 0,5"],
     ],
 )
 def test_minus_at_the_start_of_a_line_stays(lines, by_word, place):
@@ -1250,6 +1251,27 @@ def test_minus_at_the_start_of_a_line_stays(lines, by_word, place):
             assert re.search(rf"[-–] {re.escape(text)}", printed)
             if place in ("clause", "table"):
                 assert any(re.search(rf"[-–] {re.escape(text)}", entry["text"]) for entry in entries)
+
+
+@pytest.mark.parametrize("by_word", [False, True])
+@pytest.mark.parametrize(
+    "lines",
+    [
+        ["В = Сопл", "+ Сдоп"],
+        ["В = Сопл +", "Сдоп"],
+        ["В = Сопл", "× 0,5", "+ Сдоп"],
+        ["В", "= Сопл", "+ Сдоп"],
+        ["В ≥ Сопл", "+ Сдоп"],
+    ],
+)
+def test_minus_after_any_line_of_a_formula_stays(lines, by_word):
+    minus = paragraph("Сгод × 0,5", properties=BULLET) if by_word else paragraph("– Сгод × 0,5")
+    raw = make_docx(SECTION + "".join(map(paragraph, lines)) + minus, numbering_xml=dash_bullets("\uf02d"))
+    html = _render_pandoc_html(convert_docx_bytes(raw).markdown)
+    formula = " ".join([*lines, "– Сгод × 0,5"])
+    assert formula in " ".join(html_to_text(html).split())
+    entries = legal_search_entries("doc", "Документ", "Документ", [], html)
+    assert any(formula in " ".join(entry["text"].split()) for entry in entries)
 
 
 @pytest.mark.parametrize("in_table", [False, True])
@@ -1377,11 +1399,15 @@ def test_approval_with_a_line_styled_as_a_heading_goes(heading_line):
     assert "#p_1 " in conv.markdown and "Приложение" not in conv.markdown
     assert conv.approval_lines == lines
     # A link to the former heading keeps working.
-    assert "#sec_1" in conv.merged_title_suffix
+    page = HsePageInfo("https://www.hse.ru/docs/1.html", PARENT, "https://www.hse.ru/file.docx")
+    entry = {"slug": "doc", "short_title": "Документ", "group": "study"}
+    html = _render_pandoc_html(build_legal_markdown(entry, page, conv, []))
+    assert html.count('id="sec_1"') == 1
 
 
-def test_label_in_a_list_style_without_a_visible_number_goes():
-    numbering = dash_bullets("%1").replace('"bullet"', '"none"')
+@pytest.mark.parametrize(("num_fmt", "text"), [("none", "%1"), ("decimal", "")])
+def test_label_in_a_list_style_without_a_visible_number_goes(num_fmt, text):
+    numbering = dash_bullets(text).replace('"bullet"', f'"{num_fmt}"')
     raw = make_docx(
         paragraph("1. Первый пункт.")
         + paragraph("Приложение 1", properties=BULLET)

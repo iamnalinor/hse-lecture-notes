@@ -52,12 +52,18 @@ _EXPLICIT_DASH_RE = re.compile(r"^[-–—•]\s+(.*)$")
 # «– 2 балла» may be a penalty or an item. The mark of an item reads the same as text, but a lost minus does not,
 # so only a range («1-4 разряд») is surely an item.
 _NUMBER_LINE_RE = re.compile(r"\d[\d\s.,]*(?![\d\s.,]|[-–]\d)")
+_RELATIONS = "=≠≈≤≥<>"
+_OPERATORS = f"×*·∙⋅÷/+±{_RELATIONS}"
+_FORMULA_START_RE = re.compile(f"[{_RELATIONS}]")
+# A formula goes on when a line starts with a sign or the line before it ends with one.
+_LEADING_SIGN_RE = re.compile(rf"[-–—−{_OPERATORS}]")
+_TRAILING_SIGN_RE = re.compile(rf"[-–—−{_OPERATORS}]$")
 # Below a formula only prose is an item: it starts with a lower-case word and has no operator before punctuation.
 # A single word may be a term. HSE multiplies with the letter «х» too.
 _FORMULA_LINE_RE = re.compile(
     r"(?![а-яёa-z]{2,}(?![\w.]))"
     r"|\S+(?:\s+\w)?(?:[,;.]?$|,?\s+где\b)"
-    r"|(?:[^,;:]|,(?=\d))*?(?:[×*·∙⋅÷/+=]|(?<![^\W\d_])[хxХX](?![^\W\d_])|\s[-–—−]\s)"
+    rf"|(?:[^,;:]|,(?=\d))*?(?:[{_OPERATORS}]|(?<![^\W\d_])[хxХX](?![^\W\d_])|\s[-–—−]\s)"
 )
 # The end of a sentence or of an item, but not of an abbreviation: «С.п.о. = П.с.о.». A list of terms follows «где».
 _FORMULA_END_RE = re.compile(r"(?:[;:]|(?<!\.\w)\.|\bгде)$")
@@ -525,18 +531,22 @@ class _DocxConverter:
         for container in root.iter():
             if container.tag not in (f"{W}body", f"{W}tc", f"{W}footnote"):
                 continue
-            in_formula = False
+            in_formula = open_sign = False
             for block in _iter_children(container, f"{W}p", f"{W}tbl"):
                 if block.tag == f"{W}tbl":
-                    in_formula = False
+                    in_formula = open_sign = False
                     continue
                 if not (text := _plain_text(block, with_math=True)):
                     continue
                 line = re.sub(r"^[-–—−]\s*", "", text)
                 if _NUMBER_LINE_RE.match(line) or (in_formula and _FORMULA_LINE_RE.match(line)):
                     self._minuses.add(block)
-                continues = in_formula and (line != text or self._numbering.is_numbered(block))
-                in_formula = ("=" in text or continues) and not _FORMULA_END_RE.search(text)
+                continues = in_formula and (
+                    open_sign or bool(_LEADING_SIGN_RE.match(text)) or self._numbering.is_numbered(block)
+                )
+                starts = _FORMULA_START_RE.search(text) is not None
+                in_formula = (starts or continues) and not _FORMULA_END_RE.search(text)
+                open_sign = _TRAILING_SIGN_RE.search(text) is not None
 
     def _next_marker(self, p: ET.Element, numbering: NumberingTracker) -> ListMarker | None:
         marker = numbering.next_marker(p)

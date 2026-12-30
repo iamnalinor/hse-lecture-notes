@@ -162,7 +162,8 @@ def build_legal_markdown(
     if page.status != "active":
         fm["status"] = page.status
     fm_yaml = yaml.safe_dump(fm, allow_unicode=True, sort_keys=False, width=1000).strip()
-    parts = [f"---\n{fm_yaml}\n---", main_conv.markdown]
+    # The page prints the title itself, so links to headings that repeat it lead to the start of the text.
+    parts = [f"---\n{fm_yaml}\n---", main_conv.merged_title_suffix, main_conv.markdown]
 
     for app, conv in app_convs:
         num = app.number if app.number is not None else 0

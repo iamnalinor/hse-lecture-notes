@@ -236,7 +236,7 @@ class NumberingTracker:
             return format_counter(1, ref_spec.num_fmt if ref_spec else "decimal")
 
         spec = levels[ilvl]
-        return spec.num_fmt != "none" or bool(_PLACEHOLDER_RE.sub(is_counted, spec.lvl_text).strip())
+        return spec.num_fmt == "bullet" or bool(_PLACEHOLDER_RE.sub(is_counted, spec.lvl_text).strip())
 
     def next_marker(self, p: ET.Element) -> ListMarker | None:
         """Advance numbering state for paragraph `p` and return its rendered marker, if any."""
@@ -294,6 +294,6 @@ class NumberingTracker:
             return format_counter(val, fmt)
 
         rendered = _PLACEHOLDER_RE.sub(_replace, spec.lvl_text).strip()
-        if not self._is_visible(nid, ilvl):
+        if not rendered:
             return None
         return ListMarker(text=rendered, is_bullet=False, ilvl=ilvl, num_fmt=spec.num_fmt)
