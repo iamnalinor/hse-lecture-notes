@@ -24,11 +24,16 @@ if [[ -n "$previous" ]]; then
 fi
 
 # Whether the branch has another version of a document, its images or its lock entry than the revision.
+# The hash of the converter alone does not make another version: `sync_legal.py` ignores it too.
 differs_from() {
-  local revision="$1" slug="$2" ours theirs
-  git diff --quiet "$revision" "$previous" -- "content/legal/$slug.md" "content/legal/assets/$slug" || return 0
-  ours=$(git show "$revision:content/legal/lock.json" | jq -S --arg slug "$slug" '.documents[$slug]') || exit 1
-  theirs=$(git show "$previous:content/legal/lock.json" | jq -S --arg slug "$slug" '.documents[$slug]') || exit 1
+  local revision="$1" slug="$2" status=0 ours theirs
+  local entry='.documents[$slug] | del(.generator_sha256)'
+  git diff --quiet "$revision" "$previous" -- "content/legal/$slug.md" "content/legal/assets/$slug" || status=$?
+  # Any code but 1 is a failure of git, not a difference.
+  if ((status > 1)); then exit 1; fi
+  if ((status == 1)); then return 0; fi
+  ours=$(git show "$revision:content/legal/lock.json" | jq -S --arg slug "$slug" "$entry") || exit 1
+  theirs=$(git show "$previous:content/legal/lock.json" | jq -S --arg slug "$slug" "$entry") || exit 1
   [[ "$ours" != "$theirs" ]]
 }
 

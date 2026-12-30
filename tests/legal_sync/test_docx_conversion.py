@@ -259,7 +259,10 @@ def test_approval_table_that_starts_with_an_appendix_number_is_left_out():
             paragraph("Приложение 2")
             + paragraph("к приказу НИУ ВШЭ")
             + paragraph("от 19.03.2025 № 6.18-01/190325-4"),
-            paragraph("УТВЕРЖДЕНО") + paragraph("ученым советом НИУ ВШЭ") + paragraph(amendments),
+            paragraph("УТВЕРЖДЕНО")
+            + paragraph("ученым советом НИУ ВШЭ")
+            + paragraph("(протокол от 26.02.2025 № 3)")
+            + paragraph(amendments),
         )
         + paragraph("Положение о контроле", properties=CENTER)
         + paragraph("Москва, 2025", properties=CENTER)
@@ -276,6 +279,42 @@ def test_amendment_line_with_anything_else_stays():
     text = "с изменениями, внесенными приказом НИУ ВШЭ от 16.04.2026 № 1, и действует до 20 июня"
     conv = convert_docx_bytes(make_docx(paragraph(text) + paragraph("1. Первый пункт.")))
     assert text in conv.markdown and not conv.approval_lines
+
+
+@pytest.mark.parametrize(
+    "lines",
+    [
+        ["Заявления принимаются до", "20 июня 2026 года"],
+        ["Приложение 1", "01.02.2025", "Приложение 2", "01.04.2026"],
+        ["Приложение", "Утверждено", "Приложение 1", "01.02.2025", "Приложение 2", "01.04.2026"],
+        ["Приложение 1", "к приказу", "Приложение 2", "к Положению"],
+        ["Номер договора:", "№ 5"],
+        ["Место подачи заявлений:", "Москва, 2026"],
+    ],
+)
+@pytest.mark.parametrize("columns", [0, 1, 2])
+def test_requisites_outside_a_whole_stamp_stay(lines, columns):
+    """Dates, numbers and appendix labels are content unless they are parts of one stamp."""
+    cells = [f"<w:tc>{paragraph(line)}</w:tc>" for line in lines]
+    rows = [cells[i : i + columns] for i in range(0, len(cells), columns)] if columns else []
+    body = "<w:tbl>" + "".join(f"<w:tr>{''.join(row)}</w:tr>" for row in rows) + "</w:tbl>"
+    if not columns:
+        body = "".join(map(paragraph, lines))
+    raw = make_docx(
+        paragraph("Перечень приложений", properties=CENTER) + body + paragraph("1. Студент подает заявление.")
+    )
+    conv = convert_docx_bytes(raw)
+    assert not conv.approval_lines
+    assert losses(raw, conv.markdown, []) == []
+
+
+def test_text_right_after_a_stamp_stays():
+    stamp = ["Приложение", "к приказу НИУ ВШЭ", "от 15.12.2025", "№ 6.18-01/151225-4", "УТВЕРЖДЕНЫ"]
+    stamp += ["ученым советом НИУ ВШЭ", "(протокол от 26.11.2025 № 12)"]
+    raw = make_docx("".join(map(paragraph, [*stamp, "01.09.2026", "1. Первый пункт."])))
+    conv = convert_docx_bytes(raw)
+    assert conv.approval_lines == stamp
+    assert conv.markdown.startswith("01.09.2026")
 
 
 PARENT = "Положение об аттестации студентов НИУ ВШЭ"

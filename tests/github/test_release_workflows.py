@@ -461,19 +461,25 @@ def test_legal_sync_publishes_or_closes_only_from_current_main(repo, changed, st
         # The branch outlives its pull request, and main may get the same version in another way.
         ("failed.md", False, False, False),
         ("failed.md", True, True, False),
+        ("generator", True, False, False),
     ],
 )
-def test_partial_legal_sync_keeps_the_pending_update_of_a_failed_document(repo, pending, pr, merged, kept):
+def test_partial_legal_sync_keeps_the_pending_update_of_a_failed_document(
+    repo, tmp_path, pending, pr, merged, kept
+):
     legal = repo / "content/legal"
     (legal / "assets/failed").mkdir(parents=True)
     for name in ("failed.md", "synced.md", "assets/failed/image1.png"):
         (legal / name).write_text("old")
-    (legal / "lock.json").write_text('{"documents": {"failed": {"size": 1}}}')
+    (legal / "lock.json").write_text('{"documents": {"failed": {"size": 1, "generator_sha256": "a"}}}')
     git(repo, "add", ".")
     git(repo, "commit", "-qm", "legal")
-    git(repo, "remote", "add", "origin", str(repo))
     git(repo, "switch", "-qc", "bot/sync_legal")
-    version = '{"documents": {"failed": {"size": 2}}}' if pending == "lock.json" else "pending"
+    pending, version = {
+        "lock.json": ("lock.json", '{"documents": {"failed": {"size": 2, "generator_sha256": "b"}}}'),
+        # The converter changed, the document did not.
+        "generator": ("lock.json", '{"documents": {"failed": {"size": 1, "generator_sha256": "b"}}}'),
+    }.get(pending, (pending, "pending"))
     (legal / pending).write_text(version)
     git(repo, "commit", "-qam", "bot")
     previous = git(repo, "rev-parse", "HEAD")
@@ -481,23 +487,24 @@ def test_partial_legal_sync_keeps_the_pending_update_of_a_failed_document(repo, 
     if merged:
         (legal / pending).write_text(version)
         git(repo, "commit", "-qam", "squash")
-    git(repo, "switch", "-qc", "release")
-    (legal / "synced.md").write_text("new")
+    # The workflow checks out one commit of main.
+    git(repo, "clone", "-q", "--depth=1", "--branch=main", f"file://{repo}", str(clone := tmp_path / "clone"))
+    (clone / "content/legal/synced.md").write_text("new")
 
-    gh = repo / "gh"
+    gh = clone / "gh"
     gh.write_text(
         f'#!/bin/bash\ncase "$1 $2" in "pr list") echo {7 if pr else ""};; "pr create") echo pull/8;; api*) ;;\n'
         "*) exit 2;; esac\n"
     )
     gh.chmod(0o755)
-    description = repo / "pipeline/update_pr_description.py"
-    description.parent.mkdir()
+    description = clone / "pipeline/update_pr_description.py"
+    description.parent.mkdir(exist_ok=True)
     description.write_text("")
-    (repo / "failed.txt").write_text("failed\n")
+    (clone / "failed.txt").write_text("failed\n")
     run = subprocess.run(
         ["bash", str(WORKFLOWS.parent / "scripts/publish-legal-sync.sh"), "report.md", "failed.txt"],
-        cwd=repo,
-        env={**os.environ, "PATH": f"{repo}:{os.environ['PATH']}", "GITHUB_REPOSITORY": "test/repo"},
+        cwd=clone,
+        env={**os.environ, "PATH": f"{clone}:{os.environ['PATH']}", "GITHUB_REPOSITORY": "test/repo"},
         capture_output=True,
         text=True,
         check=False,

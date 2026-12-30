@@ -59,34 +59,32 @@ _GLOSSARY_HEADING_RE = re.compile(
 # A term starts like a sentence. A lower-case line with a dash continues the previous definition.
 _GLOSSARY_TERM_RE = re.compile(r"^(?=[«\"(]?[А-ЯЁA-Z0-9])((?:[^–—(]|\([^)]*\)){2,110}?)\s+[–—-]\s+(.+)$")
 _RASTER_SIGNATURES = {"png": b"\x89PNG\r\n\x1a\n", "jpg": b"\xff\xd8\xff", "jpeg": b"\xff\xd8\xff"}
-# Only recognisable requisites may be left out of the page: the fidelity check excuses these lines.
+# Requisites may be left out of the page, and the fidelity check excuses them. A date, a number or an appendix
+# label alone may be content, so only a whole stamp is recognised. Its lines are joined with a line feed.
+_NUMBER = r"№\s*[\w./-]+"
 _STAMP_DATE = (
     r"(?:от\s+)?[«\"]?\d{1,2}(?:\.\d{2}\.\d{4}|[»\"]?\s+[а-я]+\s+\d{4})(?:\s*(?:г\.|года))?"
-    r"(?:\s*№\s*[\w./-]+)?"
+    rf"(?:\s*{_NUMBER})?"
 )
 _STAMP_ISSUER = (
     r"(?:(?:приказом|решением|протоколом)(?:\s+уч[её]ного\s+совета)?|уч[её]ным\s+советом|ректором)"
-    rf"(?:\s+НИУ\s+ВШЭ)?(?:\s+{_STAMP_DATE})?"
+    r"(?:\s+НИУ\s+ВШЭ)?"
 )
+_STAMP_PROTOCOL = rf"\(?протокол\s+(?:{_STAMP_DATE}|{_NUMBER})\)?"
+_STAMP_DECISION = rf"{_STAMP_ISSUER}(?:\s+{_STAMP_DATE}(?:,?\s+{_STAMP_PROTOCOL})?|,?\s+{_STAMP_PROTOCOL})"
 _COVER_YEAR = r"(?:19|20)\d{2}(?:\s*г\.?)?"
-_APPROVAL = r"УТВЕРЖДЕН[ОЫА]?"
 _APPENDIX = r"Приложение(?:\s+\d+)?"
-_STAMP_AMENDMENT = rf"{_STAMP_ISSUER}(?:,?\s+протокол\s+№\s*[\w./-]+)?"
-_STAMP_LINE_RE = re.compile(
-    rf"(?:{_APPENDIX}|(?:{_APPENDIX}\s+)?к\s+(?:приказу|Положению|Порядку|Регламенту|Правилам)"
-    r"(?:\s+НИУ\s+ВШЭ)?|"
-    rf"(?:приказа?\s+)?{_STAMP_DATE}|№\s*[\w./-]+|"
-    rf"{_APPROVAL}(?:\s+{_STAMP_ISSUER})?|(?:введен[оыа]?\s+в\s+действие\s+)?{_STAMP_ISSUER}|"
-    rf"НИУ\s+ВШЭ|ректор|\(?протокол\s+(?:{_STAMP_DATE}|№\s*[\w./-]+)\)?|Москва,?\s*{_COVER_YEAR}|"
+_STAMP_ORDER = rf"к\s+приказу(?:\s+НИУ\s+ВШЭ)?\s+{_STAMP_DATE}"
+_STAMP_APPROVAL = (
+    rf"УТВЕРЖДЕН[ОЫА]?\s+{_STAMP_DECISION}(?:\s+введен[оыа]?\s+в\s+действие\s+{_STAMP_DECISION})?"
     # The source of plagiarism_ai prints the preposition twice.
-    rf"(?:с\s+)?с\s+изменениями,\s+(?:внесенными|утвержденными)\s+{_STAMP_AMENDMENT}"
-    rf"(?:,\s+(?:введенными\s+в\s+действие\s+)?{_STAMP_AMENDMENT})*|"
-    r"(?:университета\s+)?[«\"]Высшая\s+школа\s+экономики[»\"]|Оглавление|Содержание)",
-    re.IGNORECASE,
+    rf"(?:\s+(?:с\s+)?с\s+изменениями,\s+(?:внесенными|утвержденными)\s+{_STAMP_DECISION}"
+    rf"(?:,\s+(?:введенными\s+в\s+действие\s+)?{_STAMP_DECISION})*)?"
 )
-_STAMP_SUBJECT_RE = re.compile(
-    rf"(?:{_APPROVAL}|к\s+(?:приказу|Положению|Порядку|Регламенту|Правилам))\b", re.IGNORECASE
+_STAMP_RE = re.compile(
+    rf"(?:{_APPENDIX}\s+)?(?:{_STAMP_ORDER}(?:\s+{_STAMP_APPROVAL})?|{_STAMP_APPROVAL})", re.IGNORECASE
 )
+_COVER_LINE_RE = re.compile(rf"Москва,?\s*{_COVER_YEAR}|Оглавление|Содержание", re.IGNORECASE)
 _OBJECT_TAGS = {f"{W}drawing", f"{W}pict", f"{W}object", f"{M}oMath"}
 
 
@@ -783,7 +781,6 @@ class _DocxConverter:
         return (
             (jc == "center" or (bold and _EXPLICIT_CLAUSE_RE.match(plain) is None))
             and not plain.endswith((";", ".", ","))
-            and (self._started_body or not _STAMP_LINE_RE.fullmatch(plain))
             and len(plain) <= 180
         )
 
@@ -792,14 +789,19 @@ class _DocxConverter:
             return False
         if _GLOSSARY_HEADING_RE.match(plain):
             return False
-        if _SECTION_PREFIX_RE.match(plain) and not re.match(r"^Приложение(?:\s+\d+)?$", plain, re.IGNORECASE):
+        if _SECTION_PREFIX_RE.match(plain):
             return False
         if _EXPLICIT_CLAUSE_RE.match(plain):
             return False
         return (
-            bool(_STAMP_LINE_RE.fullmatch(plain))
-            # A year alone may be an amount or a number of the text.
-            or (self._previous_plain == "Москва" and re.fullmatch(_COVER_YEAR, plain) is not None)
+            # After text that stays on the page these lines may continue it.
+            (
+                not self._out
+                and (
+                    _COVER_LINE_RE.fullmatch(plain) is not None
+                    or (self._previous_plain == "Москва" and re.fullmatch(_COVER_YEAR, plain) is not None)
+                )
+            )
             or self._repeats_title(p, plain)
             or self._names_parent_document(plain)
         )
@@ -1177,19 +1179,40 @@ class _DocxConverter:
         if any(node.tag in _OBJECT_TAGS or node.tag == f"{W}footnoteReference" for node in tbl.iter()):
             return False
         lines = [text for p in tbl.iter(f"{W}p") if (text := _plain_text(p))]
-        if not lines:
-            return False
-        is_appendix = re.fullmatch(_APPENDIX, lines[0], re.IGNORECASE) is not None
-        if is_appendix and self._names_parent_document(" ".join(lines[1:])):
-            return True
-        # Appendix numbers, even with dates, may be a list or a schedule. A stamp names what it belongs to.
-        if is_appendix and not any(_STAMP_SUBJECT_RE.match(line) for line in lines[1:]):
-            return False
-        return (
-            not self._started_body
-            and (is_appendix or re.fullmatch(_APPROVAL, lines[0], re.IGNORECASE) is not None)
-            and all(_STAMP_LINE_RE.fullmatch(line) for line in lines[1:])
+        return self._is_appendix_stamp(lines) or (
+            not self._started_body and _STAMP_RE.fullmatch("\n".join(lines)) is not None
         )
+
+    def _is_appendix_stamp(self, lines: list[str]) -> bool:
+        return (
+            len(lines) > 1
+            and re.fullmatch(_APPENDIX, lines[0], re.IGNORECASE) is not None
+            and self._names_parent_document(" ".join(lines[1:]))
+        )
+
+    def _stamp_end(self, blocks: list[ET.Element], start: int) -> int:
+        """Index after the longest stamp whose paragraphs begin at `start`, or `start` without one."""
+        end = start
+        if self._started_body:
+            return end
+        lines: list[str] = []
+        for i in range(start, len(blocks)):
+            block = blocks[i]
+            if (
+                block.tag != f"{W}p"
+                or _pstyle(block) in self._heading_styles
+                or block.find(f"{W}pPr/{W}numPr") is not None
+                or any(
+                    node.tag in _OBJECT_TAGS or node.tag == f"{W}footnoteReference" for node in block.iter()
+                )
+            ):
+                break
+            if not (plain := _plain_text(block)):
+                continue
+            lines.append(plain)
+            if _STAMP_RE.fullmatch("\n".join(lines)) or self._is_appendix_stamp(lines):
+                end = i + 1
+        return end
 
     def _table_caption_end(self, blocks: list[ET.Element], start: int) -> int:
         if not _TABLE_LABEL_RE.fullmatch(_plain_text(blocks[start])):
@@ -1238,6 +1261,10 @@ class _DocxConverter:
         while i < len(blocks):
             block = blocks[i]
             i += 1
+            if (stamp_end := self._stamp_end(blocks, i - 1)) >= i:
+                self._approval_lines += filter(None, map(_plain_text, blocks[i - 1 : stamp_end]))
+                i = stamp_end
+                continue
             if block.tag == f"{W}p":
                 caption_end = self._table_caption_end(blocks, i - 1)
                 if caption_end >= i:

@@ -328,7 +328,7 @@ def test_office_math_keeps_display_and_inline_expressions() -> None:
 def test_tracked_move_and_inline_appendix_prefix() -> None:
     raw = make_docx(
         """
-        <w:p><w:r><w:t>УТВЕРЖДЕНО</w:t></w:r></w:p>
+        <w:p><w:r><w:t>УТВЕРЖДЕНО ректором 01.02.2025</w:t></w:r></w:p>
         <w:p><w:r><w:t>Используемые обозначения и сокращения</w:t></w:r></w:p>
         <w:p><w:r><w:t>ПУД – программа учебной дисциплины.</w:t></w:r></w:p>
         <w:p><w:r><w:t>МООК (или МООС - Massive Open Online Courses) – массовый курс.</w:t></w:r></w:p>
@@ -340,7 +340,7 @@ def test_tracked_move_and_inline_appendix_prefix() -> None:
         """
     )
     conv = convert_docx_bytes(raw)
-    assert conv.approval_lines == ["УТВЕРЖДЕНО"]
+    assert conv.approval_lines == ["УТВЕРЖДЕНО ректором 01.02.2025"]
     assert "## Используемые обозначения и сокращения[]{#sec_1} {#sec_glossary}" in conv.markdown
     assert '::: {.clause #term_pud term="ПУД"}' in conv.markdown
     assert 'term="МООК (или МООС - Massive Open Online Courses)"' in conv.markdown
