@@ -12,6 +12,7 @@ import {
 import { ModalDialog } from "#web/shared/ui/modal-dialog.tsx";
 
 import type { CodeLoginDialogState, CodeLoginStatus } from "../session/use-code-login.ts";
+import type { useShownLogin } from "../session/use-shown-login.ts";
 
 import { StatusMessage } from "./code-login-status.tsx";
 import { BotSteps } from "./code-login-steps.tsx";
@@ -195,34 +196,6 @@ const OtpSection = ({
   );
 };
 
-/** What the card shows: the current login or, while the card fades out, the one just closed. */
-const useShownLogin = (login: CodeLoginDialogState | null, isCheckOpen: boolean) => {
-  const [isShown, setIsShown] = useState(false);
-  // Each opening starts with empty cells, even one that interrupts the previous fade.
-  const [opening, setOpening] = useState(0);
-  const [content, setContent] = useState<CodeLoginDialogState | null>(null);
-  // A browser check already on screen comes first: this dialog would cover it.
-  if (!isShown && login !== null && !isCheckOpen) {
-    setIsShown(true);
-    setOpening(opening + 1);
-  }
-  if (isShown && login === null) {
-    setIsShown(false);
-  }
-  const isOpen = isShown && login !== null;
-  if (isOpen && content !== login) {
-    setContent(login);
-  }
-  return {
-    clearContent: () => {
-      setContent(null);
-    },
-    content,
-    isOpen,
-    opening,
-  };
-};
-
 type CodeLoginDialogProps = {
   readonly login: {
     readonly clearCodeLoginStatus: () => void;
@@ -230,14 +203,15 @@ type CodeLoginDialogProps = {
     readonly codeLogin: CodeLoginDialogState | null;
     readonly submitLoginCode: (code: string) => Promise<void>;
   };
+  readonly shown: ReturnType<typeof useShownLogin>;
   readonly turnstileOpen: boolean;
 };
 
 export const CodeLoginDialog = ({
   login: { clearCodeLoginStatus, closeCodeLogin, codeLogin: login, submitLoginCode },
+  shown: { clearContent, content, isOpen, opening },
   turnstileOpen,
 }: CodeLoginDialogProps): JSX.Element | null => {
-  const { clearContent, content, isOpen, opening } = useShownLogin(login, turnstileOpen);
   const returnFocusRef = useRef<HTMLElement | null>(null);
 
   return (

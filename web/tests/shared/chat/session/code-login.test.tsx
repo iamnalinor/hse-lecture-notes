@@ -13,10 +13,11 @@ import {
   loginViaTelegramCode,
 } from "#web/api/chat/client.ts";
 import { readStoredAuth } from "#web/api/chat/storage.ts";
+import { openChatMessageStream } from "#web/api/chat/stream.ts";
 
 import { seedChatAuth } from "../../../support/chat-auth.ts";
 
-const { allowance, mockLogin, mount } = await vi.hoisted(
+const { allowance, mockLogin, mount, refuseLatestSend } = await vi.hoisted(
   async () => await import("../../../support/chat-session.tsx"),
 );
 
@@ -174,6 +175,41 @@ it("signs a new browser in without a browser check and shows the accepted code b
   });
   expect(chat.current.codeLogin).toBeNull();
   expect(ensureChatAllowance).not.toHaveBeenCalled();
+});
+
+it("sends the question waiting for the login only after the dialog has faded out", async () => {
+  const chat = await openChat();
+  await act(() => chat.current.send("Вопрос до входа"));
+  refuseLatestSend({ code: "auth_required" });
+  const signedIn = { ...allowance, tier: "student" as const, user: { id: 9, name: "Нина" } };
+  vi.mocked(loginViaTelegramCode).mockImplementationOnce(() => {
+    seedChatAuth({ ...signedIn, sessionToken: "code-session" });
+    return Promise.resolve(signedIn);
+  });
+  vi.mocked(loginViaTelegram).mockRejectedValueOnce(new TelegramLoginError("blocked"));
+  vi.mocked(fetchTelegramCodeBot).mockResolvedValueOnce("hse_notes_bot");
+  await act(() => chat.current.login());
+  const dialog = document.querySelector<HTMLDialogElement>("dialog:has(#ai-code-input)");
+  const openStatesAtSend: (boolean | undefined)[] = [];
+  vi.mocked(openChatMessageStream).mockClear();
+  vi.mocked(openChatMessageStream).mockImplementation(() => {
+    openStatesAtSend.push(dialog?.open);
+    return { stop: vi.fn(), disconnect: vi.fn() };
+  });
+
+  vi.useFakeTimers();
+  await act(async () => {
+    void chat.current.submitLoginCode?.("482915");
+    await vi.advanceTimersByTimeAsync(1100);
+  });
+  expect(chat.current.codeLogin).toBeNull();
+  expect(dialog?.open).toBe(true);
+  expect(openChatMessageStream).not.toHaveBeenCalled();
+
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(1000);
+  });
+  expect(openStatesAtSend).toEqual([false]);
 });
 
 it("maps wrong code and 429 Retry-After responses to dialog statuses", async () => {

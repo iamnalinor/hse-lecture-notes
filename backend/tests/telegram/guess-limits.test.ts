@@ -51,6 +51,10 @@ describe("Telegram code guessing limits", () => {
       statuses.push(res.status);
     }
     expect(statuses).toEqual([...Array.from({ length: 30 }, () => 401), 429]);
+    // Such a browser gets no row of its own, so refused guesses do not fill the table.
+    expect(
+      shim.sqlite.query("SELECT COUNT(*) AS rows FROM telegram_code_rate_limits").get(),
+    ).toEqual({ rows: 2 });
   });
 
   test("enforces browser (5), network (30), and global (200) guessing limits without consuming shared limits on success", async () => {

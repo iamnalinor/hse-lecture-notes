@@ -252,14 +252,7 @@ export const useCodeLogin = ({ isOpen, onAuthenticated }: UseCodeLoginDeps) => {
     clearAvailabilityError: availability.clearError,
     clearStatus: controller.clearStatus,
     close: controller.close,
-    codeLogin:
-      controller.dialog === null
-        ? null
-        : {
-            botUsername: controller.dialog.botUsername,
-            opener: controller.dialog.opener ?? null,
-            status: controller.dialog.status,
-          },
+    codeLogin: controller.dialog,
     codeLoginError: availability.error,
     isLoadingAvailability: availability.isLoading,
     markPreferCodeNext: () => {

@@ -4,6 +4,7 @@ import { afterEach, expect, it, type Mock, vi } from "vitest";
 import type { CodeLoginDialogState } from "#web/shared/chat/session/use-code-login.ts";
 
 import { CodeLoginDialog } from "#web/shared/chat/panel/code-login-dialog.tsx";
+import { useShownLogin } from "#web/shared/chat/session/use-shown-login.ts";
 
 const state: {
   clearCodeLoginStatus: Mock<() => void>;
@@ -19,7 +20,14 @@ const state: {
   turnstileOpen: false,
 };
 
-const dialogOf = () => <CodeLoginDialog login={{ ...state }} turnstileOpen={state.turnstileOpen} />;
+const Dialog = (props: typeof state) => (
+  <CodeLoginDialog
+    login={props}
+    shown={useShownLogin(props.codeLogin, props.turnstileOpen)}
+    turnstileOpen={props.turnstileOpen}
+  />
+);
+const dialogOf = () => <Dialog {...state} />;
 
 afterEach(() => {
   vi.clearAllMocks();

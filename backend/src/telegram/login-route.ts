@@ -57,43 +57,28 @@ export async function handleTelegramCodeAvailability(
 }
 
 type GuessReservation =
-  | { allowed: false; retryAfterSec: number }
-  | { allowed: true; sharedSlots: GuessSlot[]; browserSlot: GuessSlot };
+  { allowed: false; retryAfterSec: number } | { allowed: true; slots: GuessSlot[] };
 
+/** A browser without a valid token has no identity to count by, only the network and the total. */
 async function reserveGuessLimits(
   db: TrackedD1,
-  { browserId, netKey, nowMs }: { browserId: string; netKey: string; nowMs: number },
+  { browserId, netKey, nowMs }: { browserId: null | string; netKey: string; nowMs: number },
 ): Promise<GuessReservation> {
-  const browser = await tryConsumeGuessSlot(db, {
-    scopeKey: `br:${browserId}`,
-    limit: GUESS_LIMIT_BROWSER,
-    nowMs,
-  });
-  if (!browser.allowed) {
-    return browser;
+  const scopes = [
+    ...(browserId === null ? [] : [{ scopeKey: `br:${browserId}`, limit: GUESS_LIMIT_BROWSER }]),
+    { scopeKey: `net:${netKey}`, limit: GUESS_LIMIT_NETWORK },
+    { scopeKey: "global", limit: GUESS_LIMIT_GLOBAL },
+  ];
+  const slots: GuessSlot[] = [];
+  for (const scope of scopes) {
+    const reserved = await tryConsumeGuessSlot(db, { ...scope, nowMs });
+    if (!reserved.allowed) {
+      await refundGuessSlots(db, slots);
+      return reserved;
+    }
+    slots.push(reserved.slot);
   }
-
-  const network = await tryConsumeGuessSlot(db, {
-    scopeKey: `net:${netKey}`,
-    limit: GUESS_LIMIT_NETWORK,
-    nowMs,
-  });
-  if (!network.allowed) {
-    await refundGuessSlots(db, [browser.slot]);
-    return network;
-  }
-
-  const global = await tryConsumeGuessSlot(db, {
-    scopeKey: "global",
-    limit: GUESS_LIMIT_GLOBAL,
-    nowMs,
-  });
-  if (!global.allowed) {
-    await refundGuessSlots(db, [browser.slot, network.slot]);
-    return global;
-  }
-
-  return { allowed: true, browserSlot: browser.slot, sharedSlots: [network.slot, global.slot] };
+  return { allowed: true, slots };
 }
 
 export type CodeLoginOptions = {
@@ -165,15 +150,12 @@ export async function handleTelegramCodeLogin(
   }
 
   const nowMs = options.nowMs ?? Date.now();
-  // The code is the credential here, so a new browser gets its token without Turnstile: the limits by
-  // network and in total hold back guessing. Questions still need the allowance of a checked browser.
   const known = await resolveBrowserToken(
     env.BROWSER_TOKEN_SECRET,
     request.headers.get("X-Browser-Token"),
   );
-  const browser = known.status === "ok" ? known : await mintBrowserToken(env.BROWSER_TOKEN_SECRET);
   const limits = await reserveGuessLimits(db, {
-    browserId: browser.browserId,
+    browserId: known.status === "ok" ? known.browserId : null,
     netKey: networkKey(clientIp(request)),
     nowMs,
   });
@@ -191,17 +173,15 @@ export async function handleTelegramCodeLogin(
 
   const codeHash = await hashLoginCode(env.ALLOWANCE_JWT_SECRET, code);
   const account = await findLoginCodeAccount(db, { codeHash, nowMs });
-  return account === null
-    ? INVALID_CODE_RESPONSE
-    : await finishCodeLogin(
-        context,
-        {
-          browser,
-          account,
-          codeHash,
-          slots: [limits.browserSlot, ...limits.sharedSlots],
-          nowMs,
-        },
-        options,
-      );
+  if (account === null) {
+    return INVALID_CODE_RESPONSE;
+  }
+  // The code is the credential here, so a new browser gets its token without Turnstile: the limits by
+  // network and in total hold back guessing. Questions still need the allowance of a checked browser.
+  const browser = known.status === "ok" ? known : await mintBrowserToken(env.BROWSER_TOKEN_SECRET);
+  return await finishCodeLogin(
+    context,
+    { browser, account, codeHash, slots: limits.slots, nowMs },
+    options,
+  );
 }

@@ -248,12 +248,17 @@ test.describe("the chat opened before the app starts", () => {
   test.use({ serviceWorkers: "block" });
 
   test("stays in place while React takes it over", async ({ page }) => {
+    // A width the reader chose earlier: the panel must open with it, not take it later.
+    await page.addInitScript(() => {
+      globalThis.localStorage.setItem("hse_chat_width", "560px");
+    });
     const release = await holdEntry(page);
     try {
       await page.goto("./", { waitUntil: "commit" });
       await page.getByTitle("Чат с ИИ").click();
       const panel = page.locator("#ai-panel");
       await expect(panel).toBeVisible();
+      await expect(panel).toHaveCSS("width", "560px");
       await panel.evaluate(async (node) => {
         await Promise.all(node.getAnimations().map((animation) => animation.finished));
         const { left } = node.getBoundingClientRect();

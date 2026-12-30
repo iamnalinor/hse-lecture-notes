@@ -11,6 +11,8 @@ import {
   finishStart,
   issueLoginCode,
   releaseUnsentStart,
+  releaseUnsentWarning,
+  type StartClaim,
   type StartCommand,
 } from "./code-repo";
 import { isAuthorizedTelegramWebhook } from "./webhook-auth";
@@ -111,11 +113,21 @@ type DeliveryOptions = { nowMs: number; fetchImpl: FetchLike; generateCode?: () 
 type WebhookResponse = { status: number; body: Record<string, unknown> };
 
 const HANDLED: WebhookResponse = { status: 200, body: { ok: true } };
+/** Makes Telegram redeliver the command. */
+const DELIVERY_FAILED: WebhookResponse = {
+  status: 502,
+  body: { code: "telegram_delivery_failed", message: "Delivery failed" },
+};
+
+/** The bot is blocked or the chat is gone, so another delivery cannot succeed either. */
+function isUndeliverable(sent: { ok: boolean; status?: number }): boolean {
+  return !sent.ok && (sent.status === 400 || sent.status === 403);
+}
 
 /** The answer is already sent. Failing now would make Telegram redeliver the command. */
-async function finishAnsweredStart(db: TrackedD1, codeHash: string): Promise<void> {
+async function finishAnsweredStart(db: TrackedD1, claim: StartClaim): Promise<void> {
   try {
-    await finishStart(db, codeHash);
+    await finishStart(db, claim);
   } catch {
     logEvent("error", "telegram_start_finish_failed");
   }
@@ -123,22 +135,41 @@ async function finishAnsweredStart(db: TrackedD1, codeHash: string): Promise<voi
 
 async function sendIssuedCode(
   { db, botToken }: DeliveryContext,
-  { telegramId, code, codeHash }: { telegramId: number; code: string; codeHash: string },
+  { code, claim }: { code: string; claim: StartClaim },
   fetchImpl: FetchLike,
 ): Promise<WebhookResponse> {
-  const payload = buildCodeMessagePayload(telegramId, code);
+  const payload = buildCodeMessagePayload(claim.telegramId, code);
   const sent = await sendTelegramMessage(botToken, payload, fetchImpl);
   if (sent.ok) {
-    await finishAnsweredStart(db, codeHash);
+    await finishAnsweredStart(db, claim);
     return HANDLED;
   }
-  // The bot is blocked or the chat is gone, so another delivery cannot succeed either.
-  if (sent.status === 400 || sent.status === 403) {
-    await cancelUndeliverableStart(db, codeHash);
+  if (isUndeliverable(sent)) {
+    await cancelUndeliverableStart(db, claim);
     return HANDLED;
   }
-  await releaseUnsentStart(db, codeHash);
-  return { status: 502, body: { code: "telegram_delivery_failed", message: "Delivery failed" } };
+  await releaseUnsentStart(db, claim);
+  return DELIVERY_FAILED;
+}
+
+async function answerRefusedStart(
+  { db, botToken }: DeliveryContext,
+  { claim, shouldWarn }: { claim: StartClaim; shouldWarn: boolean },
+  fetchImpl: FetchLike,
+): Promise<WebhookResponse> {
+  if (shouldWarn) {
+    const sent = await sendTelegramMessage(
+      botToken,
+      { chat_id: claim.telegramId, text: TOO_MANY_CODES_TEXT, disable_web_page_preview: true },
+      fetchImpl,
+    );
+    if (!sent.ok && !isUndeliverable(sent)) {
+      await releaseUnsentWarning(db, claim);
+      return DELIVERY_FAILED;
+    }
+  }
+  await finishAnsweredStart(db, claim);
+  return HANDLED;
 }
 
 async function deliverCodeForStart(
@@ -146,8 +177,7 @@ async function deliverCodeForStart(
   command: StartCommand,
   { nowMs, fetchImpl, generateCode }: DeliveryOptions,
 ): Promise<WebhookResponse> {
-  const { env, db, botToken } = context;
-  const { telegramId } = command;
+  const { env, db } = context;
   const result = await issueLoginCode(db, env.ALLOWANCE_JWT_SECRET, {
     command,
     nowMs,
@@ -155,18 +185,10 @@ async function deliverCodeForStart(
   });
   switch (result.kind) {
     case "issued": {
-      return await sendIssuedCode(context, { telegramId, ...result }, fetchImpl);
+      return await sendIssuedCode(context, result, fetchImpl);
     }
     case "refused": {
-      if (result.shouldWarn) {
-        await sendTelegramMessage(
-          botToken,
-          { chat_id: telegramId, text: TOO_MANY_CODES_TEXT, disable_web_page_preview: true },
-          fetchImpl,
-        );
-      }
-      await finishAnsweredStart(db, result.codeHash);
-      return HANDLED;
+      return await answerRefusedStart(context, result, fetchImpl);
     }
     case "busy": {
       return { status: 503, body: { code: "start_in_progress", message: "Already in progress" } };

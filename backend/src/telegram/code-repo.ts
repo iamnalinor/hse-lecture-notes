@@ -102,12 +102,20 @@ of this command is still running.
 export type StartResult =
   | { kind: "busy" }
   | { kind: "handled" }
-  | { kind: "issued"; code: string; codeHash: string }
-  | { kind: "refused"; codeHash: string; shouldWarn: boolean };
+  | { kind: "issued"; code: string; claim: StartClaim }
+  | { kind: "refused"; claim: StartClaim; shouldWarn: boolean };
+
+/**
+One delivery's hold on a command. A refused command reserves no number, so another account may hold
+the same hash: every change names the account too.
+*/
+export type StartClaim = { codeHash: string; telegramId: number };
 
 /**
 Takes the command over unless a newer one came or it is already handled. Message ids grow within a
 private chat, so they give the order. A second attempt at the same command is not counted again.
+A delivery that stopped halfway may have sent its code: once that code is used, the command is done.
+A failed send (`retry_at = 0`) cancels its code itself.
 */
 function claimStartStatement(
   db: TrackedD1,
@@ -133,7 +141,16 @@ function claimStartStatement(
            ELSE account.window_expires_at
          END
        WHERE account.last_message_id < excluded.last_message_id
-         OR (account.last_message_id = excluded.last_message_id AND account.retry_at <= ?6)`,
+         OR (
+           account.last_message_id = excluded.last_message_id
+           AND account.retry_at <= ?6
+           AND (account.retry_at = 0 OR NOT EXISTS (
+             SELECT 1 FROM telegram_login_codes AS sent
+             WHERE sent.code_hash = account.claim_code_hash
+               AND sent.telegram_id = account.telegram_id
+               AND sent.is_active = 0
+           ))
+         )`,
     )
     .bind(
       command.telegramId,
@@ -221,32 +238,36 @@ export async function issueLoginCode(
   if (state.is_claimed !== 1) {
     return { kind: state.is_busy === 1 ? "busy" : "handled" };
   }
+  const claim = { codeHash, telegramId: command.telegramId };
   return state.count <= CODE_ISSUE_LIMIT
-    ? { kind: "issued", code, codeHash }
-    : { kind: "refused", codeHash, shouldWarn: state.count === CODE_ISSUE_LIMIT + 1 };
+    ? { kind: "issued", code, claim }
+    : { kind: "refused", claim, shouldWarn: state.count === CODE_ISSUE_LIMIT + 1 };
 }
 
-function finishStartStatement(db: TrackedD1, codeHash: string): D1PreparedStatement {
+function finishStartStatement(db: TrackedD1, claim: StartClaim): D1PreparedStatement {
   return db
-    .prepare("UPDATE telegram_code_accounts SET retry_at = NULL WHERE claim_code_hash = ?")
-    .bind(codeHash);
+    .prepare(
+      `UPDATE telegram_code_accounts SET retry_at = NULL
+       WHERE telegram_id = ? AND claim_code_hash = ?`,
+    )
+    .bind(claim.telegramId, claim.codeHash);
 }
 
 /** Marks the command as answered: its redelivery gets no second message. */
-export async function finishStart(db: TrackedD1, codeHash: string): Promise<void> {
-  await db.run(finishStartStatement(db, codeHash));
+export async function finishStart(db: TrackedD1, claim: StartClaim): Promise<void> {
+  await db.run(finishStartStatement(db, claim));
 }
 
 /** Cancels a code that cannot be delivered and finishes its command. */
-export async function cancelUndeliverableStart(db: TrackedD1, codeHash: string): Promise<void> {
-  await db.batch([deactivateCodeStatement(db, codeHash), finishStartStatement(db, codeHash)]);
+export async function cancelUndeliverableStart(db: TrackedD1, claim: StartClaim): Promise<void> {
+  await db.batch([deactivateCodeStatement(db, claim.codeHash), finishStartStatement(db, claim)]);
 }
 
 /**
 Cancels a code whose message failed and lets redelivery handle the command at once. The message may
 have arrived anyway: once its code is used, the command is finished.
 */
-export async function releaseUnsentStart(db: TrackedD1, codeHash: string): Promise<void> {
+export async function releaseUnsentStart(db: TrackedD1, claim: StartClaim): Promise<void> {
   await db.batch([
     db
       .prepare(
@@ -255,11 +276,23 @@ export async function releaseUnsentStart(db: TrackedD1, codeHash: string): Promi
              SELECT 1 FROM telegram_login_codes WHERE code_hash = ?1 AND is_active = 1
            ) THEN 0
          END
-         WHERE claim_code_hash = ?1`,
+         WHERE telegram_id = ?2 AND claim_code_hash = ?1`,
       )
-      .bind(codeHash),
-    deactivateCodeStatement(db, codeHash),
+      .bind(claim.codeHash, claim.telegramId),
+    deactivateCodeStatement(db, claim.codeHash),
   ]);
+}
+
+/** Lets redelivery repeat a warning that failed to send. */
+export async function releaseUnsentWarning(db: TrackedD1, claim: StartClaim): Promise<void> {
+  await db.run(
+    db
+      .prepare(
+        `UPDATE telegram_code_accounts SET retry_at = 0
+         WHERE telegram_id = ? AND claim_code_hash = ?`,
+      )
+      .bind(claim.telegramId, claim.codeHash),
+  );
 }
 
 function deactivateCodeStatement(db: TrackedD1, codeHash: string): D1PreparedStatement {

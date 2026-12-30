@@ -3,7 +3,7 @@ import { describe, expect, spyOn, test } from "bun:test";
 import type { FetchLike } from "../../src/types";
 
 import { TrackedD1 } from "../../src/db";
-import { START_CLAIM_MS } from "../../src/telegram/code-repo";
+import { hashLoginCode, START_CLAIM_MS } from "../../src/telegram/code-repo";
 import { handleTelegramWebhook } from "../../src/telegram/webhook-route";
 import { SqliteD1Shim } from "../support/d1";
 import { makeTestEnv } from "../support/env";
@@ -29,9 +29,14 @@ function setUpWebhook() {
     bot.onSend();
     return Response.json({ ok: bot.status === 200, result: {} }, { status: bot.status });
   };
-  const deliver = async (update: Record<string, unknown>, nowMs = NOW) => {
+  const deliver = async (
+    update: Record<string, unknown>,
+    nowMs = NOW,
+    generateCode?: () => string,
+  ) => {
     const request = await webhookRequest(env.TELEGRAM_BOT_TOKEN ?? "", update);
-    return (await handleTelegramWebhook({ env, db, request }, { fetchImpl, nowMs })).status;
+    const options = { fetchImpl, nowMs, ...(generateCode !== undefined && { generateCode }) };
+    return (await handleTelegramWebhook({ env, db, request }, options)).status;
   };
   const activeCodes = () =>
     shim.sqlite.query("SELECT code_hash FROM telegram_login_codes WHERE is_active = 1").all();
@@ -105,6 +110,48 @@ describe("Telegram /start redelivery", () => {
     }
   });
 
+  for (const isUsed of [true, false]) {
+    test(`a repeated delivery of an unfinished command ${isUsed ? "is silent after its code was used" : "replaces its unused code"}`, async () => {
+      const { bot, deliver, activeCodes, useCode, breakUpdates, repair } = setUpWebhook();
+      const update = startUpdate(1);
+      const log = spyOn(console, "error").mockImplementation(() => undefined);
+      try {
+        breakUpdates("telegram_code_accounts");
+        await deliver(update);
+        repair();
+      } finally {
+        log.mockRestore();
+      }
+      if (isUsed) {
+        useCode();
+      }
+      expect(await deliver(update, NOW + START_CLAIM_MS)).toBe(200);
+      expect(bot.sent).toHaveLength(isUsed ? 1 : 2);
+      expect(activeCodes()).toHaveLength(isUsed ? 0 : 1);
+    });
+  }
+
+  test("finishing a command leaves another account with the same number alone", async () => {
+    const { shim, deliver } = setUpWebhook();
+    for (let i = 1; i <= 5; i += 1) {
+      await deliver(startUpdate(i));
+    }
+    // The refused sixth command draws the number an unfinished command of another account holds.
+    const secret = makeTestEnv(shim.asD1()).ALLOWANCE_JWT_SECRET;
+    shim.sqlite.run(
+      `INSERT INTO telegram_code_accounts
+         (telegram_id, last_message_id, claim_code_hash, retry_at, count, window_expires_at)
+       VALUES (999, 1, ?, ?, 1, ?)`,
+      [await hashLoginCode(secret, "482915"), NOW + START_CLAIM_MS, NOW + START_CLAIM_MS],
+    );
+    await deliver(startUpdate(6), NOW, () => "482915");
+    expect(
+      shim.sqlite
+        .query("SELECT telegram_id FROM telegram_code_accounts WHERE retry_at IS NOT NULL")
+        .all(),
+    ).toEqual([{ telegram_id: 999 }]);
+  });
+
   test("an old command gets no code after a newer one, even when the newer code is gone", async () => {
     const { bot, deliver, activeCodes, useCode } = setUpWebhook();
     const [first, second, third] = [startUpdate(1), startUpdate(2), startUpdate(3)];
@@ -158,6 +205,21 @@ describe("Telegram /start limit", () => {
     expect(bot.sent.filter((text) => text.includes("<code>"))).toHaveLength(5);
     // The refused command leaves the last issued code working.
     expect(activeCodes()).toHaveLength(1);
+  });
+
+  test("a warning that failed to send is repeated without a code", async () => {
+    const { bot, deliver } = setUpWebhook();
+    for (let i = 1; i <= 5; i += 1) {
+      await deliver(startUpdate(i));
+    }
+    const update = startUpdate(6);
+    bot.status = 502;
+    expect(await deliver(update)).toBe(502);
+    bot.status = 200;
+    expect(await deliver(update)).toBe(200);
+    expect(await deliver(update)).toBe(200);
+    const warning = "Слишком много кодов подряд. Попробуй через несколько минут";
+    expect(bot.sent.slice(5)).toEqual([warning, warning]);
   });
 
   test("limits issued codes to 5 in 5 minutes, warns once, then stays silent until the window resets", async () => {

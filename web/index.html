@@ -140,6 +140,13 @@
           mode = "chat";
           panel = document.getElementById("entry-chat").content.firstElementChild.cloneNode(true);
           panel.dataset.openedAt = openedAt;
+          // The width the reader chose, as in `stored-width.ts`: React's panel must not resize this one.
+          try {
+            const width = localStorage.getItem("hse_chat_width");
+            if (/^\d{3}px$/.test(width)) {
+              document.documentElement.style.setProperty("--chat-preferred-width", width);
+            }
+          } catch {}
           panel.querySelector("button").onclick = () => { close(); toggle.focus(); };
           document.body.append(panel);
           document.documentElement.classList.add("ai-open");
