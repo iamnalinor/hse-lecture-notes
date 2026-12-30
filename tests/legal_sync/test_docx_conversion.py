@@ -129,7 +129,7 @@ def test_lower_case_line_with_a_dash_continues_the_definition() -> None:
 def test_glossary_with_abbreviations_in_the_heading(heading: str) -> None:
     raw = make_docx(paragraph(heading, properties=CENTER) + paragraph("ОП – образовательная программа."))
     markdown = convert_docx_bytes(raw).markdown
-    assert f"## {heading} {{#sec_glossary}}" in markdown
+    assert f"## {heading}[]{{#sec_1}} {{#sec_glossary}}" in markdown
     assert '::: {.clause #term_op term="ОП"}' in markdown
 
 
@@ -297,7 +297,7 @@ def test_appendix_stamp_goes_only_with_the_exact_parent_title(in_table, tail):
         + paragraph("1. Первый пункт.")
     )
     conv = convert_docx_bytes(
-        raw, id_prefix="app_5_", skip_title="Приложение 5. Порядок пересдач", parent_title=PARENT
+        raw, id_prefix="app_5_", skip_title="Приложение 5. Порядок пересдач", parent_titles=(PARENT,)
     )
     assert ("к Положению" in conv.markdown) == bool(tail)
     assert losses(raw, conv.markdown, conv.approval_lines) == []
@@ -325,10 +325,11 @@ def test_number_alone_before_the_body_stays(number):
     assert number in conv.markdown and not conv.approval_lines
 
 
-def test_list_of_appendices_in_a_table_stays():
+@pytest.mark.parametrize("date", ["", "01.02.2025"])
+def test_list_of_appendices_in_a_table_stays(date):
     raw = make_docx(
-        paragraph("Перечень приложений", properties=CENTER)
-        + table(*(paragraph(f"Приложение {n}") for n in (1, 2, 3)))
+        paragraph("Сроки подачи заявлений", properties=CENTER)
+        + table(*(paragraph(f"Приложение {n}") + paragraph(date) for n in (1, 2, 3)))
         + paragraph("1. Первый пункт.")
     )
     conv = convert_docx_bytes(raw)
@@ -362,6 +363,27 @@ def test_text_before_the_next_subclause_belongs_to_the_open_one():
     markdown = convert_docx_bytes(raw).markdown
     assert "нетрудоспособности.\n\nЕсли листок не прошел проверку, приказ отменяется.\n:::" in markdown
     assert [f"#p_4_4_{n} " in markdown for n in ("1", "2", "2_1")] == [True] * 3
+
+
+@pytest.mark.parametrize("following,belongs", [("4.4.2 копия.", True), ("4.5. Другой пункт.", False)])
+def test_captioned_table_does_not_decide_where_the_text_before_it_belongs(following, belongs):
+    raw = make_docx(
+        paragraph("4.4. Студент подает документы:")
+        + paragraph("4.4.1 заявление.")
+        + paragraph("Его подписывает студент.")
+        + paragraph("Таблица 1")
+        + table(paragraph("Срок"), paragraph("Май"))
+        + paragraph(following)
+    )
+    markdown = convert_docx_bytes(raw).markdown
+    assert ("заявление.\n\nЕго подписывает студент.\n:::" in markdown) == belongs
+    assert markdown.count("Его подписывает студент.") == markdown.count("{.legal-table #table_1 ") == 1
+    assert markdown.index("подписывает") < markdown.index("legal-table") < markdown.index(following[-6:])
+
+
+def test_glossary_heading_keeps_the_link_to_its_number():
+    raw = make_docx(paragraph("1. Термины и определения", properties=CENTER) + paragraph("ОП – программа."))
+    assert "[]{#sec_1} {#sec_glossary}" in convert_docx_bytes(raw).markdown
 
 
 @pytest.mark.parametrize("text", ["4.4.2026 начинается прием заявлений.", "4.4.3 или более поздняя версия."])

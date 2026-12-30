@@ -61,6 +61,28 @@ def test_ooxml_multilevel_numbering_and_style_inheritance() -> None:
     assert "$100" in rendered and "@user" in rendered
 
 
+def test_literal_numbering_without_a_counter_is_printed() -> None:
+    def level(num: int, text: str) -> str:
+        return (
+            f'<w:abstractNum w:abstractNumId="{num}"><w:lvl w:ilvl="0"><w:numFmt w:val="none"/>'
+            f'<w:lvlText w:val="{text}"/></w:lvl></w:abstractNum>'
+        )
+
+    raw = make_docx(
+        "".join(
+            f'<w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="{num}"/></w:numPr></w:pPr>'
+            f"<w:r><w:t>{text}</w:t></w:r></w:p>"
+            for num, text in ((1, "Пункт с номером."), (2, "Абзац без номера."))
+        ),
+        numbering_xml=level(1, "4.1.")
+        + level(2, "%1")
+        + "".join(f'<w:num w:numId="{n}"><w:abstractNumId w:val="{n}"/></w:num>' for n in (1, 2)),
+    )
+    markdown = convert_docx_bytes(raw).markdown
+    assert '::: {.clause #p_4_1 number="4.1"}\nПункт с номером.' in markdown
+    assert markdown.count("{.clause") == 1
+
+
 def test_footnotes_in_table_custom_mark_and_dead_links() -> None:
     footnotes = """
     <w:footnote w:id="1"><w:p><w:r><w:t>Пояснение к таблице.</w:t></w:r></w:p></w:footnote>
@@ -319,7 +341,7 @@ def test_tracked_move_and_inline_appendix_prefix() -> None:
     )
     conv = convert_docx_bytes(raw)
     assert conv.approval_lines == ["УТВЕРЖДЕНО"]
-    assert "## Используемые обозначения и сокращения {#sec_glossary}" in conv.markdown
+    assert "## Используемые обозначения и сокращения[]{#sec_1} {#sec_glossary}" in conv.markdown
     assert '::: {.clause #term_pud term="ПУД"}' in conv.markdown
     assert 'term="МООК (или МООС - Massive Open Online Courses)"' in conv.markdown
     assert "Перенесенный пункт" in conv.markdown and "Старый пункт" not in conv.markdown
@@ -369,7 +391,7 @@ def test_appendix_stamp_tables_duplicate_title_and_template_form() -> None:
         fn_prefix="app1_fn",
         heading_base_level=3,
         skip_title="Приложение 1. Порядок действий",
-        parent_title="Положение о контроле",
+        parent_titles=("Положение о контроле",),
     )
     assert "<table>" not in conv.markdown
     assert "### Порядок действий" not in conv.markdown

@@ -84,6 +84,9 @@ _STAMP_LINE_RE = re.compile(
     r"(?:университета\s+)?[«\"]Высшая\s+школа\s+экономики[»\"]|Оглавление|Содержание)",
     re.IGNORECASE,
 )
+_STAMP_SUBJECT_RE = re.compile(
+    rf"(?:{_APPROVAL}|к\s+(?:приказу|Положению|Порядку|Регламенту|Правилам))\b", re.IGNORECASE
+)
 _OBJECT_TAGS = {f"{W}drawing", f"{W}pict", f"{W}object", f"{M}oMath"}
 
 
@@ -362,7 +365,7 @@ class _DocxConverter:
         heading_base_level: int = 2,
         skip_title: str = "",
         document_title: str = "",
-        parent_title: str = "",
+        parent_titles: tuple[str, ...] = (),
     ) -> None:
         self._id_prefix = id_prefix
         self._clause_prefix = id_prefix
@@ -371,7 +374,7 @@ class _DocxConverter:
         title = re.sub(r"^Приложение\s+\d+\.\s+", "", skip_title, flags=re.IGNORECASE)
         self._skip_title = re.sub(r"\s+", " ", title).strip().casefold()
         self._title_words = _words(document_title or title)
-        self._parent_title_words = _words(parent_title)
+        self._parent_title_words = [_words(parent) for parent in parent_titles]
         self._merged_title_suffix = ""
         self._appendix_title_in_body = False
         self._has_roman_headings = False
@@ -391,6 +394,8 @@ class _DocxConverter:
         self._last_clause_number = ""  # Survives the end of the clause, up to the next heading.
         # Index of the first line of the open clause that may belong to its parent clause instead.
         self._parent_text_start: int | None = None
+        # The same text in `_out` after a captioned table closed the clause. The clause is right before it.
+        self._detached_text: slice | None = None
         self._previous_plain = ""
         self._out: list[str] = []
         self._approval_lines: list[str] = []
@@ -721,18 +726,23 @@ class _DocxConverter:
         if body:
             self._out.append(f"::: {{.clause #{cid} {attrs}}}\n{body}\n:::")
         if self._parent_text_start is not None:
+            start = len(self._out)
             self._out.extend(lines[self._parent_text_start :])
+            self._detached_text = slice(start, len(self._out))
         self._parent_text_start = None
         self._open_clause = None
 
     def _open_new_clause(self, cid: str, attrs: str, first_para: str) -> None:
         number = _clause_number(attrs)
-        if self._open_clause is not None and number:
-            last = _clause_number(self._open_clause[1])
-            if number.count(".") >= last.count(".") and _continues_numbering(last, number):
-                # The enumeration was not over, so the text before this number belongs to the open item.
-                self._parent_text_start = None
+        last = self._last_clause_number
+        if number and last and number.count(".") >= last.count(".") and _continues_numbering(last, number):
+            # The enumeration was not over, so the text before this number belongs to the last item.
+            self._parent_text_start = None
+            if (text := self._detached_text) is not None:
+                clause = self._out[text.start - 1].removesuffix("\n:::")
+                self._out[text.start - 1 : text.stop] = ["\n\n".join([clause, *self._out[text]]) + "\n:::"]
         self._flush_clause()
+        self._detached_text = None
         self._last_clause_number = number
         self._open_clause = (cid, attrs, [first_para] if first_para else [])
 
@@ -815,7 +825,7 @@ class _DocxConverter:
         words = _words(text)
         return any(
             len(title) > 1 and words[:1] == ["к"] and words[2:] == title[1:] and words[1][:5] == title[0][:5]
-            for title in (self._title_words, self._parent_title_words)
+            for title in (self._title_words, *self._parent_title_words)
         )
 
     def _repeats_title(self, p: ET.Element, plain: str) -> bool:
@@ -838,6 +848,7 @@ class _DocxConverter:
         title_markdown: str | None = None,
     ) -> None:
         self._flush_clause()
+        self._detached_text = None
         self._last_clause_number = ""
         self._started_body = True
         full = (
@@ -882,6 +893,8 @@ class _DocxConverter:
         self._sec_counter += 1
         if self._in_glossary:
             sid = self._unique_id("sec_glossary")
+            # Links to the ordinary number of this section keep working.
+            fn_refs += f"[]{{#{self._unique_id(f'sec_{self._sec_counter}')}}}"
         else:
             sid = self._unique_id(f"sec_{self._sec_counter}")
         hashes = "#" * level
@@ -1169,8 +1182,8 @@ class _DocxConverter:
         is_appendix = re.fullmatch(_APPENDIX, lines[0], re.IGNORECASE) is not None
         if is_appendix and self._names_parent_document(" ".join(lines[1:])):
             return True
-        # Appendix numbers alone are a list of appendices, not a stamp.
-        if is_appendix and all(re.fullmatch(_APPENDIX, line, re.IGNORECASE) for line in lines):
+        # Appendix numbers, even with dates, may be a list or a schedule. A stamp names what it belongs to.
+        if is_appendix and not any(_STAMP_SUBJECT_RE.match(line) for line in lines[1:]):
             return False
         return (
             not self._started_body
@@ -1260,13 +1273,13 @@ def convert_docx_bytes(
     heading_base_level: int = 2,
     skip_title: str = "",
     document_title: str = "",
-    parent_title: str = "",
+    parent_titles: tuple[str, ...] = (),
 ) -> ConvertedDocx:
     """Convert raw .docx bytes deterministically into Pandoc Markdown + extracted assets.
 
     `approval_lines` of the result lists what was left out before the body: requisites and lines that repeat
-    `document_title` (or `skip_title` of an appendix). An appendix stamp may also name `parent_title`, the
-    document it belongs to. Everything else stays in the Markdown.
+    `document_title` (or `skip_title` of an appendix). An appendix stamp may also name one of
+    `parent_titles`, the forms of the title of the document it belongs to. Everything else stays in the Markdown.
     """
     return _DocxConverter(
         data,
@@ -1275,5 +1288,5 @@ def convert_docx_bytes(
         heading_base_level=heading_base_level,
         skip_title=skip_title,
         document_title=document_title,
-        parent_title=parent_title,
+        parent_titles=parent_titles,
     ).result()

@@ -4,6 +4,7 @@
 Usage:
   uv run python pipeline/sync_legal.py --check
   uv run python pipeline/sync_legal.py --update [--force] [--only popatkus] [--report report.md]
+      [--failed failed.txt]
 
 Exit codes: 0 — done, 1 — at least one document failed (the others are still processed), 2 — `--check`
 found documents that `--update` would change.
@@ -284,71 +285,67 @@ def sync_one(
     if prev_lock is not None and "markdown_sha256" in prev_lock:
         new_record["markdown_sha256"] = prev_lock["markdown_sha256"]
 
-    if not update and not changed_reasons:
-        # A check converts every document: the lock may already have the hash of a converter that fails here.
-        changed_reasons.append(CONVERTER_CHANGED)
-    needs_write = force or bool(changed_reasons)
+    if not changed_reasons:
+        # Every document is converted: a dependency outside `CONVERTER_INPUTS` may change the result too.
+        changed_reasons.append("forced regeneration" if force else CONVERTER_CHANGED)
     converter_only = changed_reasons == [CONVERTER_CHANGED] and not force
-    if needs_write:
-        main_conv = convert_docx_bytes(main_bytes, document_title=page.official_title)
-        app_convs: list[tuple[AppendixLink, ConvertedDocx]] = []
-        for app, raw in app_bytes_list:
-            n = app.number if app.number is not None else 0
-            app_convs.append(
-                (
-                    app,
-                    convert_docx_bytes(
-                        raw,
-                        id_prefix=f"app_{n}_",
-                        fn_prefix=f"app{n}_fn",
-                        heading_base_level=3,
-                        skip_title=app.title,
-                        parent_title=page.official_title,
-                    ),
-                )
+    # Stamps use the full name of the university or the short one.
+    titles = (page.official_title, _legal_title(page.official_title))
+    main_conv = convert_docx_bytes(main_bytes, document_title=page.official_title, parent_titles=titles)
+    app_convs: list[tuple[AppendixLink, ConvertedDocx]] = []
+    for app, raw in app_bytes_list:
+        n = app.number if app.number is not None else 0
+        app_convs.append(
+            (
+                app,
+                convert_docx_bytes(
+                    raw,
+                    id_prefix=f"app_{n}_",
+                    fn_prefix=f"app{n}_fn",
+                    heading_base_level=3,
+                    skip_title=app.title,
+                    parent_titles=titles,
+                ),
             )
-
-        md_text = build_legal_markdown(entry, page, main_conv, app_convs)
-        rendered_html = _render_pandoc_html(md_text)
-        missing = verify_word_fidelity(
-            [main_bytes, *(raw for _, raw in app_bytes_list)],
-            rendered_html,
-            omitted_texts=[
-                *main_conv.approval_lines,
-                *(line for _, conv in app_convs for line in conv.approval_lines),
-            ],
         )
-        if missing:
-            sample = ", ".join(f"{tok}(-{cnt})" for tok, cnt in missing[:15])
-            raise RuntimeError(f"word-fidelity check failed ({len(missing)} missing tokens): {sample}")
 
-        md_bytes = md_text.encode("utf-8")
-        assets = {a.filename: a.data for c in [main_conv, *(c for _, c in app_convs)] for a in c.assets}
-        if converter_only and prev_lock is not None:
-            generated = {ASSETS_DIR / slug / name: data for name, data in assets.items()}
-            generated[md_path] = md_bytes
-            if generated == _generated_files(slug):
-                return prev_lock, None
-        if update:
-            try:
-                _write_document(slug, md_bytes, assets)
-            except OSError as exc:
-                raise DocumentWriteError(f"{slug}: {exc}") from exc
-            new_record["markdown_sha256"] = sha256_bytes(md_bytes)
+    md_text = build_legal_markdown(entry, page, main_conv, app_convs)
+    rendered_html = _render_pandoc_html(md_text)
+    missing = verify_word_fidelity(
+        [main_bytes, *(raw for _, raw in app_bytes_list)],
+        rendered_html,
+        omitted_texts=[
+            *main_conv.approval_lines,
+            *(line for _, conv in app_convs for line in conv.approval_lines),
+        ],
+    )
+    if missing:
+        sample = ", ".join(f"{tok}(-{cnt})" for tok, cnt in missing[:15])
+        raise RuntimeError(f"word-fidelity check failed ({len(missing)} missing tokens): {sample}")
 
-    change = (
-        SyncChange(
-            slug=slug,
-            short_title=entry["short_title"],
-            reason=", ".join(changed_reasons) if changed_reasons else "forced regeneration",
-            url=page.url,
-            status=page.status,
-            effective_date=page.effective_date,
-            last_amendment_date=page.last_amendment_date,
-            amendments=new_record["amendments"],
-        )
-        if needs_write
-        else None
+    md_bytes = md_text.encode("utf-8")
+    assets = {a.filename: a.data for c in [main_conv, *(c for _, c in app_convs)] for a in c.assets}
+    if converter_only and prev_lock is not None:
+        generated = {ASSETS_DIR / slug / name: data for name, data in assets.items()}
+        generated[md_path] = md_bytes
+        if generated == _generated_files(slug):
+            return prev_lock, None
+    if update:
+        try:
+            _write_document(slug, md_bytes, assets)
+        except OSError as exc:
+            raise DocumentWriteError(f"{slug}: {exc}") from exc
+        new_record["markdown_sha256"] = sha256_bytes(md_bytes)
+
+    change = SyncChange(
+        slug=slug,
+        short_title=entry["short_title"],
+        reason=", ".join(changed_reasons),
+        url=page.url,
+        status=page.status,
+        effective_date=page.effective_date,
+        last_amendment_date=page.last_amendment_date,
+        amendments=new_record["amendments"],
     )
     return new_record, change
 
@@ -400,6 +397,9 @@ def main() -> int:
     )
     ap.add_argument("--only", nargs="*", help="Limit to specific document slugs.")
     ap.add_argument("--report", type=Path, default=None, help="Write Markdown summary report to this file.")
+    ap.add_argument(
+        "--failed", type=Path, default=None, help="Write the slugs of failed documents here, one per line."
+    )
     args = ap.parse_args()
 
     manifest = load_manifest()
@@ -441,6 +441,8 @@ def main() -> int:
     if args.update and changes:
         save_lock(lock)
 
+    if args.failed:
+        args.failed.write_text("".join(f"{slug}\n" for slug, _ in errors), encoding="utf-8")
     report = format_report(changes, expired, errors)
     if args.report:
         _replace_file(args.report, report.encode("utf-8"))

@@ -401,8 +401,8 @@ def test_push_and_pr_web_paths():
 
 @pytest.mark.parametrize("changed", [True, False])
 @pytest.mark.parametrize("stale", [True, False])
-@pytest.mark.parametrize("result", ["complete", "partial"])
-def test_legal_sync_publishes_or_closes_only_from_current_main(repo, changed, stale, result):
+@pytest.mark.parametrize("failed", ["", "broken\n"])
+def test_legal_sync_publishes_or_closes_only_from_current_main(repo, changed, stale, failed):
     legal = repo / "content/legal"
     legal.mkdir(parents=True)
     source = legal / "rules.md"
@@ -425,6 +425,7 @@ def test_legal_sync_publishes_or_closes_only_from_current_main(repo, changed, st
     description = repo / "pipeline/update_pr_description.py"
     description.parent.mkdir()
     description.write_text('from pathlib import Path\nPath("updated").touch()')
+    (repo / "legal-failed.txt").write_text(failed)
     steps = workflow("sync-legal.yml")["jobs"]["sync"]["steps"]
     step = next(step for step in steps if "publish-legal-sync.sh" in step.get("run", ""))
     command = step["run"].replace(".github/scripts/", f"{WORKFLOWS.parent}/scripts/")
@@ -436,7 +437,6 @@ def test_legal_sync_publishes_or_closes_only_from_current_main(repo, changed, st
             "PATH": f"{repo}:{os.environ['PATH']}",
             "GITHUB_REPOSITORY": "test/repo",
             "RUNNER_TEMP": str(repo),
-            "RESULT": result,
             "GITHUB_SHA": git(repo, "rev-parse", "HEAD"),
         },
         capture_output=True,
@@ -444,42 +444,58 @@ def test_legal_sync_publishes_or_closes_only_from_current_main(repo, changed, st
         check=False,
     )
     # With a failed document, no changes is not a reason to close the pull request.
-    keeps_pr = result == "partial" and not changed
+    keeps_pr = failed and not changed
     assert (run.returncode != 0) == (stale and not keeps_pr), run.stdout + run.stderr
     assert (repo / "closed").exists() == (not stale and not changed and not keeps_pr)
     assert (repo / "updated").exists() == (not stale and changed)
     assert bool(git(repo, "branch", "--list", "bot/sync_legal")) == (not stale and changed)
 
 
-@pytest.mark.parametrize("failed_was_pending", [True, False])
-def test_partial_legal_sync_keeps_the_pending_update_of_a_failed_document(repo, failed_was_pending):
+@pytest.mark.parametrize(
+    "pending,pr,merged,kept",
+    [
+        ("failed.md", True, False, True),
+        ("assets/failed/image1.png", True, False, True),
+        ("lock.json", True, False, True),
+        ("synced.md", True, False, False),
+        # The branch outlives its pull request, and main may get the same version in another way.
+        ("failed.md", False, False, False),
+        ("failed.md", True, True, False),
+    ],
+)
+def test_partial_legal_sync_keeps_the_pending_update_of_a_failed_document(repo, pending, pr, merged, kept):
     legal = repo / "content/legal"
-    legal.mkdir(parents=True)
-    for name in ("failed", "synced"):
-        (legal / f"{name}.md").write_text("old")
+    (legal / "assets/failed").mkdir(parents=True)
+    for name in ("failed.md", "synced.md", "assets/failed/image1.png"):
+        (legal / name).write_text("old")
+    (legal / "lock.json").write_text('{"documents": {"failed": {"size": 1}}}')
     git(repo, "add", ".")
     git(repo, "commit", "-qm", "legal")
     git(repo, "remote", "add", "origin", str(repo))
     git(repo, "switch", "-qc", "bot/sync_legal")
-    pending = "failed" if failed_was_pending else "synced"
-    (legal / f"{pending}.md").write_text("pending")
+    version = '{"documents": {"failed": {"size": 2}}}' if pending == "lock.json" else "pending"
+    (legal / pending).write_text(version)
     git(repo, "commit", "-qam", "bot")
     previous = git(repo, "rev-parse", "HEAD")
-    git(repo, "switch", "-qc", "release", "main")
+    git(repo, "switch", "-q", "main")
+    if merged:
+        (legal / pending).write_text(version)
+        git(repo, "commit", "-qam", "squash")
+    git(repo, "switch", "-qc", "release")
     (legal / "synced.md").write_text("new")
 
     gh = repo / "gh"
     gh.write_text(
-        "#!/bin/bash\n"
-        'case "$1 $2" in "pr list") echo 7;; api*)\n'
-        f'  [[ "$*" == *filename* ]] && echo content/legal/{pending}.md;; *) exit 2;; esac\nexit 0\n'
+        f'#!/bin/bash\ncase "$1 $2" in "pr list") echo {7 if pr else ""};; "pr create") echo pull/8;; api*) ;;\n'
+        "*) exit 2;; esac\n"
     )
     gh.chmod(0o755)
     description = repo / "pipeline/update_pr_description.py"
     description.parent.mkdir()
     description.write_text("")
+    (repo / "failed.txt").write_text("failed\n")
     run = subprocess.run(
-        ["bash", str(WORKFLOWS.parent / "scripts/publish-legal-sync.sh"), "report.md", "partial"],
+        ["bash", str(WORKFLOWS.parent / "scripts/publish-legal-sync.sh"), "report.md", "failed.txt"],
         cwd=repo,
         env={**os.environ, "PATH": f"{repo}:{os.environ['PATH']}", "GITHUB_REPOSITORY": "test/repo"},
         capture_output=True,
@@ -487,8 +503,8 @@ def test_partial_legal_sync_keeps_the_pending_update_of_a_failed_document(repo, 
         check=False,
     )
     assert run.returncode == 0, run.stdout + run.stderr
-    assert (git(repo, "rev-parse", "bot/sync_legal") == previous) == failed_was_pending
-    assert ("::warning::" in run.stdout) == failed_was_pending
+    assert (git(repo, "rev-parse", "bot/sync_legal") == previous) == kept
+    assert ("::warning::" in run.stdout) == kept
 
 
 def test_legal_sync_publishes_the_rest_and_stays_red_after_a_failed_document():

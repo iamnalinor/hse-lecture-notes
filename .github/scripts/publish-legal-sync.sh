@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Opens or updates the pull request of the scheduled HSE documents sync: publish-legal-sync.sh <report.md> [complete|partial]
-# `partial` means that some documents failed: the others are published, but the absence of changes proves nothing.
+# Opens or updates the pull request of the scheduled HSE documents sync: publish-legal-sync.sh <report.md> <failed.txt>
+# failed.txt lists the documents that failed: the others are published, but the absence of changes proves nothing.
 # The branch is rewritten on every run, so a commit that anyone but the sync made, as author or committer, stops the script.
 set -euo pipefail
 report="$1"
-result="${2:-complete}"
+failed="$2"
 branch=bot/sync_legal
 bot_email="41898282+github-actions[bot]@users.noreply.github.com"
 
@@ -23,16 +23,26 @@ if [[ -n "$previous" ]]; then
   fi
 fi
 
-# A failed document has the version from main here. Rewriting the branch would drop its newer version that waits there.
-if [[ "$result" == partial && -n "$previous" ]]; then
-  pending=$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$previous" \
-    --jq '.files[]?.filename | select(test("^content/legal/[^/]+\\.md$"))')
-  while IFS= read -r path; do
-    if [[ -n "$path" && -z "$(git status --porcelain -- "$path")" ]]; then
-      echo "::warning::$branch keeps the update of $path that this partial sync could not repeat. Merge the pull request or rerun the sync."
+# Whether the branch has another version of a document, its images or its lock entry than the revision.
+differs_from() {
+  local revision="$1" slug="$2" ours theirs
+  git diff --quiet "$revision" "$previous" -- "content/legal/$slug.md" "content/legal/assets/$slug" || return 0
+  ours=$(git show "$revision:content/legal/lock.json" | jq -S --arg slug "$slug" '.documents[$slug]') || exit 1
+  theirs=$(git show "$previous:content/legal/lock.json" | jq -S --arg slug "$slug" '.documents[$slug]') || exit 1
+  [[ "$ours" != "$theirs" ]]
+}
+
+# A failed document has the version from main here. Rewriting the branch would drop its newer version that waits
+# in the open pull request. A branch without one is a leftover: its changes are merged or rejected.
+if [[ -s "$failed" && -n "$pr" && -n "$previous" ]]; then
+  git fetch -q --depth=2 origin "$previous"
+  while IFS= read -r slug; do
+    # The branch is one commit on top of the main it was made from.
+    if differs_from "$previous^" "$slug" && differs_from HEAD "$slug"; then
+      echo "::warning::$branch keeps the update of $slug that this partial sync could not repeat. Merge the pull request or rerun the sync."
       exit 0
     fi
-  done <<< "$pending"
+  done < "$failed"
 fi
 
 source_revision=$(git rev-parse HEAD)
@@ -47,7 +57,7 @@ require_current_main() {
 
 git add -- content/legal
 if git diff --cached --quiet; then
-  if [[ -n "$pr" && "$result" == complete ]]; then
+  if [[ -n "$pr" && ! -s "$failed" ]]; then
     require_current_main
     gh pr close "$pr" --comment "Последняя синхронизация не нашла отличий от main."
   fi

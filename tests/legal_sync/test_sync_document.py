@@ -151,9 +151,11 @@ def test_a_document_that_loses_text_keeps_its_files_and_lock(site, tmp_path, mon
     monkeypatch.setattr(sync_legal, "load_manifest", lambda: {"documents": [ENTRY]})
     monkeypatch.setattr(sync_legal, "load_lock", lambda: records)
     monkeypatch.setattr(sync_legal, "verify_word_fidelity", lambda *_args, **_kwargs: [("пункт", 1)])
-    monkeypatch.setattr(sync_legal.sys, "argv", ["sync_legal.py", mode])
+    failed = tmp_path.parent / f"{tmp_path.name}-failed.txt"
+    monkeypatch.setattr(sync_legal.sys, "argv", ["sync_legal.py", mode, "--failed", str(failed)])
     site.text = "1. Новый пункт."
     assert sync_legal.main() == 1
+    assert failed.read_text() == "rules\n"
     assert "word-fidelity check failed" in capsys.readouterr().err
     assert {path: path.read_bytes() for path in tmp_path.rglob("*") if path.is_file()} == before
     assert records["documents"]["rules"] == lock
@@ -176,9 +178,10 @@ def test_failed_write_stops_the_sync_without_a_report(site, tmp_path, monkeypatc
     assert not report.exists()
 
 
-def test_check_converts_a_document_that_the_lock_calls_current(site, monkeypatch):
+@pytest.mark.parametrize("update", [True, False])
+def test_a_document_that_the_lock_calls_current_is_converted(site, monkeypatch, update):
     lock, _ = sync(None)
+    assert sync_legal.sync_one(ENTRY, lock, update=update, force=False) == (lock, None)
     monkeypatch.setattr(sync_legal, "verify_word_fidelity", lambda *_args, **_kwargs: [("пункт", 1)])
-    assert sync(lock) == (lock, None)
     with pytest.raises(RuntimeError, match="word-fidelity"):
-        sync_legal.sync_one(ENTRY, lock, update=False, force=False)
+        sync_legal.sync_one(ENTRY, lock, update=update, force=False)

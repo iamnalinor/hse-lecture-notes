@@ -36,7 +36,7 @@ jobs:
       - name: Sync documents
         id: sync
         continue-on-error: true
-        run: uv run python pipeline/sync_legal.py --update --report "$RUNNER_TEMP/legal-report.md"
+        run: uv run python pipeline/sync_legal.py --update --report "$RUNNER_TEMP/legal-report.md" --failed "$RUNNER_TEMP/legal-failed.txt"
 
       # The report is written last, so without it the sync crashed and there is nothing to publish.
       - name: Verify documents
@@ -56,8 +56,7 @@ jobs:
       - name: Open or update the review PR
         env:
           GH_TOKEN: ${{ github.token }}
-          RESULT: ${{ steps.sync.outcome == 'success' && 'complete' || 'partial' }}
-        run: bash .github/scripts/publish-legal-sync.sh "$RUNNER_TEMP/legal-report.md" "$RESULT"
+        run: bash .github/scripts/publish-legal-sync.sh "$RUNNER_TEMP/legal-report.md" "$RUNNER_TEMP/legal-failed.txt"
 
       - name: Fail if a document was not synced
         if: steps.sync.outcome == 'failure'

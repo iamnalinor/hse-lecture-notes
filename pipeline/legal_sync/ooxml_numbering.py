@@ -260,8 +260,6 @@ class NumberingTracker:
             if ilvl <= trigger:
                 state[deeper] = None
 
-        if spec.num_fmt == "none":
-            return None
         if spec.num_fmt == "bullet":
             return ListMarker(text="•", is_bullet=True, ilvl=ilvl, num_fmt="bullet")
 
@@ -273,7 +271,10 @@ class NumberingTracker:
                 val = ref_spec.start if ref_spec else 1
                 state[ref_lvl] = val
             fmt = ref_spec.num_fmt if ref_spec else "decimal"
-            return format_counter(val, fmt)
+            return "" if fmt == "none" else format_counter(val, fmt)
 
         rendered = _PLACEHOLDER_RE.sub(_replace, spec.lvl_text).strip()
+        if spec.num_fmt == "none" and not rendered:
+            # Without a counter Word still prints the literal text, such as «4.1.».
+            return None
         return ListMarker(text=rendered, is_bullet=False, ilvl=ilvl, num_fmt=spec.num_fmt)
