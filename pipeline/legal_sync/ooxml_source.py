@@ -6,6 +6,7 @@ Hence every element that may print something must be listed here, and an unknown
 
 from __future__ import annotations
 
+import dataclasses
 import xml.etree.ElementTree as ET
 import zipfile
 
@@ -38,20 +39,155 @@ _SILENT = _w(
     "tblGrid tblPrEx fldData fldChar instrText softHyphen lastRenderedPageBreak "
     "footnoteRef separator continuationSeparator"
 )
+# These print something. The rest of a run is silent.
+_OBJECTS = _w("footnoteReference drawing pict")
+_PRINTED = _w("tab br noBreakHyphen") | _OBJECTS | {f"{M}oMath"}
+_SCRIPT = "script"
 
 
 def read_part(archive: zipfile.ZipFile, name: str) -> ET.Element:
-    """The root of `word/<name>.xml` as the document looks once its tracked changes are accepted."""
+    """The root of `word/<name>.xml` with the tracked changes accepted and without the table of contents."""
     root = ET.fromstring(archive.read(f"word/{name}.xml"))
     _accept_changes(root)
+    _drop_contents(root, _check_fields(root))
+    _apply_run_styles(root, _RunStyles(archive))
     for node in root:
         if node.tag in _CHILDREN:
             _check_children(node, _CHILDREN[node.tag], name)
-    fields = [node.get(f"{W}fldCharType") for node in root.iter(f"{W}fldChar")]
-    if fields.count("begin") != fields.count("separate"):
-        # Word draws such a field itself: a symbol, an equation or a check box.
-        raise ValueError("Unsupported field without a stored result in DOCX")
     return root
+
+
+def _prints(node: ET.Element) -> bool:
+    return bool(node.text) if node.tag == f"{W}t" else node.tag in _PRINTED
+
+
+@dataclasses.dataclass
+class _Field:
+    code: str = ""
+    in_result: bool = False
+    has_result: bool = False
+
+    @property
+    def is_contents(self) -> bool:
+        return self.code.split()[:1] == ["TOC"]
+
+
+def _check_fields(root: ET.Element) -> set[ET.Element]:
+    """Refuse the fields whose text is not stored in the file. Return the paragraphs filled in by a contents field.
+
+    Word draws a field without a stored result itself: a symbol, an equation or a check box.
+    """
+    fields: list[_Field] = []
+    contents: set[ET.Element] = set()
+    own_text: set[ET.Element] = set()
+    paragraph = root
+    for node in root.iter():
+        kind = node.get(f"{W}fldCharType") if node.tag == f"{W}fldChar" else None
+        if node.tag == f"{W}p":
+            paragraph = node
+        elif node.tag == f"{W}fldSimple" and not any(map(_prints, node.iter())):
+            raise ValueError("Unsupported field without a stored result in DOCX")
+        elif kind == "begin":
+            fields.append(_Field())
+        elif kind and not fields:
+            raise ValueError("Unsupported field without a beginning in DOCX")
+        elif kind == "separate":
+            fields[-1].in_result = True
+        elif kind == "end":
+            if not fields.pop().has_result:
+                raise ValueError("Unsupported field without a stored result in DOCX")
+        elif node.tag == f"{W}instrText" and fields:
+            fields[-1].code += node.text or ""
+        elif _prints(node):
+            if not all(field.in_result for field in fields):
+                raise ValueError("Unsupported text inside the code of a field in DOCX")
+            for field in fields:
+                field.has_result = True
+            (contents if any(field.is_contents for field in fields) else own_text).add(paragraph)
+    if fields:
+        raise ValueError("Unsupported field without an end in DOCX")
+    return contents - own_text
+
+
+def _drop_contents(parent: ET.Element, contents: set[ET.Element]) -> None:
+    """Remove the table of contents that Word fills in. The page prints its own.
+
+    A name proves nothing: a user may call a field or a style «Содержание».
+    """
+    for child in list(parent):
+        gallery = child.find(f"{W}sdtPr/{W}docPartObj/{W}docPartGallery")
+        if child in contents or (
+            gallery is not None and gallery.get(f"{W}val", "").lower() == "table of contents"
+        ):
+            parent.remove(child)
+        else:
+            _drop_contents(child, contents)
+
+
+def is_on(properties: ET.Element | None, name: str) -> bool:
+    """Whether the on/off property is present and not switched off."""
+    node = properties.find(f"{W}{name}") if properties is not None else None
+    return node is not None and node.get(f"{W}val", "true").lower() not in ("0", "false", "off", "none")
+
+
+class _RunStyles:
+    """Properties that a run takes from its own style and from the style of its paragraph."""
+
+    def __init__(self, archive: zipfile.ZipFile) -> None:
+        self._styles: dict[str | None, ET.Element] = {}
+        self._default: str | None = None
+        if "word/styles.xml" in archive.namelist():
+            for style in ET.fromstring(archive.read("word/styles.xml")).iter(f"{W}style"):
+                style_id = style.get(f"{W}styleId")
+                self._styles[style_id] = style
+                if style.get(f"{W}type") == "paragraph" and style.get(f"{W}default") in ("1", "true"):
+                    self._default = style_id
+
+    def sources(self, paragraph: ET.Element, run: ET.Element) -> list[ET.Element]:
+        """Every `w:rPr` that applies to the run, the strongest one first."""
+        own = run.find(f"{W}rPr")
+        run_style, paragraph_style = run.find(f"{W}rPr/{W}rStyle"), paragraph.find(f"{W}pPr/{W}pStyle")
+        found = [own] if own is not None else []
+        for first_id in (
+            run_style.get(f"{W}val") if run_style is not None else None,
+            paragraph_style.get(f"{W}val") if paragraph_style is not None else self._default,
+        ):
+            style_id = first_id
+            seen: set[str | None] = set()
+            while style_id in self._styles and style_id not in seen:
+                seen.add(style_id)
+                style = self._styles[style_id]
+                if (properties := style.find(f"{W}rPr")) is not None:
+                    found.append(properties)
+                parent = style.find(f"{W}basedOn")
+                style_id = parent.get(f"{W}val") if parent is not None else None
+        return found
+
+
+def _apply_run_styles(root: ET.Element, styles: _RunStyles) -> None:
+    """Refuse text that Word hides or strikes out, and store the raised or lowered position in each run."""
+    for paragraph in root.iter(f"{W}p"):
+        for run in paragraph.iter(f"{W}r"):
+            if not any(map(_prints, run)):
+                continue
+            # A forgotten mark on a lone full stop or a space changes nothing: popatkus has one.
+            text = "".join(node.text or "" for node in run.iter(f"{W}t"))
+            has_meaning = bool(text.strip(" \xa0.,;:")) or any(n.tag in _OBJECTS for n in run)
+            sources = styles.sources(paragraph, run)
+            for name in ("vanish", "strike", "dstrike"):
+                if has_meaning and is_on(
+                    next((s for s in sources if s.find(f"{W}{name}") is not None), None), name
+                ):
+                    raise ValueError(f"Unsupported hidden or struck out text in DOCX: {name}")
+            aligned = (
+                node.get(f"{W}val", "") for s in sources if (node := s.find(f"{W}vertAlign")) is not None
+            )
+            run.set(_SCRIPT, {"superscript": "sup", "subscript": "sub"}.get(next(aligned, ""), ""))
+
+
+def run_script(run: ET.Element) -> str:
+    """The HTML tag of raised or lowered text, or an empty string."""
+    return run.get(_SCRIPT, "")
 
 
 def _accept_changes(parent: ET.Element) -> None:

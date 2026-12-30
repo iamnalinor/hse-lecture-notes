@@ -22,7 +22,7 @@ from typing import Any
 import pypandoc
 
 from .ooxml_numbering import ListMarker, NumberingTracker, W
-from .ooxml_source import M, read_part
+from .ooxml_source import M, is_on, read_part, run_script
 from .table_layout import TableCell, normalize_research_ordinals, scoring_table
 
 R_NS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
@@ -95,6 +95,15 @@ _COVER_RE = re.compile(rf"Москва,?\s*{_COVER_YEAR}|Оглавление|С
 # The longest group of lines that is looked through for a stamp or the title: characters, and blocks with blank ones.
 _STAMP_LENGTH = 2000
 _STAMP_BLOCKS = 100
+# How a stamp «к Положению о …» declines the first word of a title. An unknown title stays in the text.
+_TITLE_DATIVES = {
+    "положение": "положению",
+    "порядок": "порядку",
+    "правила": "правилам",
+    "регламент": "регламенту",
+    "альбом": "альбому",
+    "перечень": "перечню",
+}
 _OBJECT_TAGS = {f"{W}drawing", f"{W}pict", f"{M}oMath"}
 
 
@@ -139,6 +148,20 @@ _TRANSLIT = {
 class ExtractedAsset:
     filename: str  # <sha1>.<ext>
     data: bytes
+
+
+@dataclasses.dataclass(frozen=True)
+class _Token:
+    """A piece of a paragraph: plain text with its formatting, or ready markup."""
+
+    text: str
+    is_raw: bool = False
+    bold: bool = False
+    italic: bool = False
+    script: str = ""  # `sup` or `sub`
+
+    def has_format_of(self, other: _Token) -> bool:
+        return dataclasses.replace(self, text="") == dataclasses.replace(other, text="")
 
 
 @dataclasses.dataclass
@@ -195,16 +218,6 @@ def _clean_ws(text: str) -> str:
     return re.sub(r"[ \t]+", " ", text.replace("\xa0", " ")).strip()
 
 
-def _is_toggle_on(rpr: ET.Element | None, tag: str) -> bool:
-    if rpr is None:
-        return False
-    el = rpr.find(f"{W}{tag}")
-    if el is None:
-        return False
-    val = el.attrib.get(f"{W}val", "true").lower()
-    return val not in ("0", "false", "none")
-
-
 def _load_rels(z: zipfile.ZipFile, rels_path: str) -> dict[str, tuple[str, str]]:
     """Return rId -> (target, target_mode)."""
     if rels_path not in z.namelist():
@@ -245,24 +258,13 @@ def _load_heading_styles(styles_xml: bytes | None) -> dict[str, int]:
     return out
 
 
-def _is_toc_sdt(sdt: ET.Element) -> bool:
-    """Whether Word fills the control itself. Its name proves nothing: a user may call a field «Содержание»."""
-    gallery = sdt.find(f"{W}sdtPr/{W}docPartObj/{W}docPartGallery")
-    return gallery is not None and gallery.get(f"{W}val", "").lower() == "table of contents"
-
-
 def _iter_children(parent: ET.Element, *tags: str) -> list[ET.Element]:
-    """Children of the body, a table, a row or a cell, also those inside content controls.
-
-    Word auto-TOC SDT blocks are skipped.
-    """
+    """Children of the body, a table, a row or a cell, also those inside content controls."""
     blocks: list[ET.Element] = []
     for child in parent:
         if child.tag in tags:
             blocks.append(child)
         elif child.tag == f"{W}sdt":
-            if _is_toc_sdt(child):
-                continue
             content = child.find(f"{W}sdtContent")
             if content is not None:
                 blocks.extend(_iter_children(content, *tags))
@@ -271,19 +273,14 @@ def _iter_children(parent: ET.Element, *tags: str) -> list[ET.Element]:
     return blocks
 
 
-def _is_toc_paragraph(p: ET.Element) -> bool:
-    st = p.find(f"{W}pPr/{W}pStyle")
-    if st is not None:
-        val = st.attrib.get(f"{W}val", "").lower()
-        if val.startswith("toc") or "оглавлен" in val:
-            return True
-    return False
-
-
-def _plain_text(el: ET.Element) -> str:
+def _plain_text(el: ET.Element, *, split_scripts: bool = False) -> str:
+    """The text without formatting. `split_scripts` keeps 10² apart from 102."""
     parts: list[str] = []
     skip_custom_mark = False
+    script = last_script = ""
     for node in el.iter():
+        if node.tag == f"{W}r":
+            script = run_script(node)
         if node.tag == f"{W}footnoteReference" and node.attrib.get(f"{W}customMarkFollows") == "1":
             skip_custom_mark = True
             continue
@@ -292,6 +289,9 @@ def _plain_text(el: ET.Element) -> str:
                 skip_custom_mark = False
                 continue
             if node.text:
+                if split_scripts and script != last_script:
+                    parts.append(" ")
+                last_script = script
                 parts.append(node.text)
         elif node.tag in (f"{W}tab", f"{W}br"):
             parts.append(" ")
@@ -311,7 +311,7 @@ def _names_document(text: str, titles: Iterable[list[str]]) -> bool:
     """
     words = _words(text)
     return any(
-        len(title) > 1 and words[:1] == ["к"] and words[2:] == title[1:] and words[1][:5] == title[0][:5]
+        len(title) > 1 and title[0] in _TITLE_DATIVES and words == ["к", _TITLE_DATIVES[title[0]], *title[1:]]
         for title in titles
     )
 
@@ -334,8 +334,14 @@ def _is_all_bold(p: ET.Element) -> bool:
     for r in p.findall(f".//{W}r"):
         txt = "".join(t.text or "" for t in r.findall(f"{W}t")).strip()
         if txt:
-            flags.append(_is_toggle_on(r.find(f"{W}rPr"), "b"))
+            flags.append(is_on(r.find(f"{W}rPr"), "b"))
     return bool(flags) and all(flags)
+
+
+def _has_scripts(p: ET.Element) -> bool:
+    """Whether some of the text is raised or lowered. A paragraph that is raised as a whole is just small print."""
+    scripts = {run_script(r) for r in p.iter(f"{W}r") if any(map(str.isalnum, _plain_text(r)))}
+    return len(scripts) > 1
 
 
 def _alignment(p: ET.Element) -> str:
@@ -542,13 +548,10 @@ class _DocxConverter:
         rels: dict[str, tuple[str, str]],
         as_html: bool,
         allow_footnotes: bool,
-        out: list[tuple[str, str, bool, bool]],
+        out: list[_Token],
     ) -> None:
         rpr = r.find(f"{W}rPr")
-        is_bold = _is_toggle_on(rpr, "b")
-        is_italic = _is_toggle_on(rpr, "i")
-        align = rpr.find(f"{W}vertAlign") if rpr is not None else None
-        is_superscript = align is not None and align.get(f"{W}val") == "superscript"
+        style = _Token("", bold=is_on(rpr, "b"), italic=is_on(rpr, "i"), script=run_script(r))
 
         skip_custom_mark = False
         for child in r:
@@ -556,18 +559,14 @@ class _DocxConverter:
                 if skip_custom_mark:
                     skip_custom_mark = False
                     continue
-                # A typed mark of a note opens its paragraph. Elsewhere the digit is a part of a word: «м2».
-                if child.text and is_superscript and not out and child.text.strip().isdecimal():
-                    mark = re.sub(r"(\d+)", r"<sup>\1</sup>", child.text.replace("\xa0", " "))
-                    out.append(("raw", mark, False, False))
-                elif child.text:
-                    out.append(("text", child.text, is_bold, is_italic))
+                if child.text:
+                    out.append(dataclasses.replace(style, text=child.text))
             elif child.tag == f"{W}tab":
-                out.append(("text", " ", is_bold, is_italic))
+                out.append(dataclasses.replace(style, text=" "))
             elif child.tag == f"{W}br":
-                out.append(("text", "\n", is_bold, is_italic))
+                out.append(dataclasses.replace(style, text="\n"))
             elif child.tag == f"{W}noBreakHyphen":
-                out.append(("text", "-", is_bold, is_italic))
+                out.append(dataclasses.replace(style, text="-"))
             elif child.tag == f"{W}footnoteReference" and allow_footnotes:
                 if child.attrib.get(f"{W}customMarkFollows") == "1":
                     skip_custom_mark = True
@@ -576,15 +575,15 @@ class _DocxConverter:
                     if as_html:
                         if fid not in self._table_footnotes:
                             self._table_footnotes.append(fid)
-                        out.append(("raw", f"<sup>[{html_lib.escape(fid)}]</sup>", False, False))
+                        out.append(_Token(f"<sup>[{html_lib.escape(fid)}]</sup>", is_raw=True))
                     else:
                         if fid not in self._used_footnotes:
                             self._used_footnotes.append(fid)
-                        out.append(("raw", f"[^{self._fn_prefix}_{fid}]", False, False))
+                        out.append(_Token(f"[^{self._fn_prefix}_{fid}]", is_raw=True))
             elif child.tag in (f"{W}drawing", f"{W}pict"):
                 img = self._render_drawing(child, rels=rels, as_html=as_html)
                 if img:
-                    out.append(("raw", img, False, False))
+                    out.append(_Token(img, is_raw=True))
 
     def _collect_inline_tokens(
         self,
@@ -593,7 +592,7 @@ class _DocxConverter:
         rels: dict[str, tuple[str, str]],
         as_html: bool,
         allow_footnotes: bool,
-        out: list[tuple[str, str, bool, bool]],
+        out: list[_Token],
     ) -> None:
         for child in parent:
             if child.tag == f"{W}r":
@@ -601,16 +600,16 @@ class _DocxConverter:
                     child, rels=rels, as_html=as_html, allow_footnotes=allow_footnotes, out=out
                 )
             elif child.tag == f"{M}oMath":
-                out.append(("raw", self._render_math(child, display=False, as_html=as_html), False, False))
+                out.append(_Token(self._render_math(child, display=False, as_html=as_html), is_raw=True))
             elif child.tag == f"{M}oMathPara":
                 out.extend(
-                    ("raw", self._render_math(expression, display=True, as_html=as_html), False, False)
+                    _Token(self._render_math(expression, display=True, as_html=as_html), is_raw=True)
                     for expression in child.findall(f"{M}oMath")
                 )
             elif child.tag == f"{W}hyperlink":
                 rid = child.attrib.get(f"{R}id", "")
                 target, mode = rels.get(rid, ("", ""))
-                inner_tokens: list[tuple[str, str, bool, bool]] = []
+                inner_tokens: list[_Token] = []
                 self._collect_inline_tokens(
                     child, rels=rels, as_html=as_html, allow_footnotes=allow_footnotes, out=inner_tokens
                 )
@@ -625,7 +624,7 @@ class _DocxConverter:
                     else:
                         lead, trail = inner.split(inner.strip(), 1)
                         link = f"{lead}[{inner.strip()}]({target}){trail}"
-                    out.append(("raw", link, False, False))
+                    out.append(_Token(link, is_raw=True))
                 else:
                     out.extend(inner_tokens)
             elif child.tag == f"{W}sdt":
@@ -657,32 +656,32 @@ class _DocxConverter:
             )
         return markdown
 
-    def _format_tokens(self, tokens: list[tuple[str, str, bool, bool]], *, as_html: bool) -> str:
-        # Merge adjacent text runs with identical (bold, italic) so Word run splits never break words.
-        merged: list[tuple[str, str, bool, bool]] = []
-        for kind, text, bold, italic in tokens:
-            if (
-                kind == "text"
-                and merged
-                and merged[-1][0] == "text"
-                and (merged[-1][2], merged[-1][3]) == (bold, italic)
-            ):
-                prev_k, prev_t, prev_b, prev_i = merged[-1]
-                merged[-1] = (prev_k, prev_t + text, prev_b, prev_i)
+    def _format_tokens(self, tokens: list[_Token], *, as_html: bool) -> str:
+        # Merge adjacent text runs with the same formatting so Word run splits never break words.
+        merged: list[_Token] = []
+        for token in tokens:
+            if merged and not token.is_raw and merged[-1].has_format_of(token):
+                merged[-1] = dataclasses.replace(token, text=merged[-1].text + token.text)
             else:
-                merged.append((kind, text, bold, italic))
+                merged.append(token)
         parts: list[str] = []
-        for idx, (kind, text, bold, italic) in enumerate(merged):
-            if kind == "raw":
+        for idx, token in enumerate(merged):
+            text = token.text
+            if token.is_raw:
                 parts.append(text)
                 continue
-            prev_ch = merged[idx - 1][1][-1:] if idx > 0 and merged[idx - 1][0] == "text" else ""
-            next_ch = merged[idx + 1][1][:1] if idx + 1 < len(merged) and merged[idx + 1][0] == "text" else ""
-            intraword = (bold or italic) and (
-                (bool(prev_ch) and prev_ch.isalnum() and bool(text) and text[0].isalnum())
-                or (bool(next_ch) and next_ch.isalnum() and bool(text) and text[-1].isalnum())
+            before = merged[idx - 1] if idx > 0 else None
+            after = merged[idx + 1] if idx + 1 < len(merged) else None
+            prev_ch = before.text[-1:] if before is not None and not before.is_raw else ""
+            next_ch = after.text[:1] if after is not None and not after.is_raw else ""
+            intraword = (token.bold or token.italic) and (
+                (prev_ch.isalnum() and text[:1].isalnum()) or (next_ch.isalnum() and text[-1:].isalnum())
             )
-            parts.append(self._format_text_chunks([text], bold, italic, as_html or intraword))
+            tag = token.script if any(map(str.isalnum, text)) else ""
+            core = text.strip() if tag else text
+            lead, trail = (part.replace("\xa0", " ") for part in text.split(core, 1)) if tag else ("", "")
+            rendered = self._format_text_chunks([core], token.bold, token.italic, as_html or intraword)
+            parts.append(f"{lead}<{tag}>{rendered}</{tag}>{trail}" if tag else rendered)
         return "".join(parts)
 
     def _format_text_chunks(self, chunks: list[str], bold: bool, italic: bool, as_html: bool) -> str:
@@ -724,16 +723,16 @@ class _DocxConverter:
         allow_footnotes: bool = True,
     ) -> str:
         active_rels = self._rels if rels is None else rels
-        tokens: list[tuple[str, str, bool, bool]] = []
+        tokens: list[_Token] = []
         self._collect_inline_tokens(
             p, rels=active_rels, as_html=as_html, allow_footnotes=allow_footnotes, out=tokens
         )
+        if not _has_scripts(p):
+            tokens = [dataclasses.replace(token, script="") for token in tokens]
         rendered = self._format_tokens(tokens, as_html=as_html)
         return re.sub(r"[ \t]{2,}(?![ \t\n])", " ", rendered).strip()
 
     def _check_objects(self, block: ET.Element, where: str) -> None:
-        if block.tag == f"{W}p" and _is_toc_paragraph(block):
-            return
         if block.tag in _OBJECT_TAGS:
             if block not in self._rendered_objects:
                 raise ValueError(f"{where} has an object that cannot be converted: {block.tag}")
@@ -758,9 +757,9 @@ class _DocxConverter:
 
     def _render_heading_text(self, p: ET.Element) -> str:
         """Heading text that keeps formulas and images; plain text alone would lose them."""
-        tokens: list[tuple[str, str, bool, bool]] = []
+        tokens: list[_Token] = []
         self._collect_inline_tokens(p, rels=self._rels, as_html=False, allow_footnotes=False, out=tokens)
-        plain_tokens = [(kind, text, False, False) for kind, text, _, _ in tokens]
+        plain_tokens = [dataclasses.replace(token, bold=False, italic=False) for token in tokens]
         return re.sub(r"\s+", " ", self._format_tokens(plain_tokens, as_html=False)).strip()
 
     def _flush_clause(self) -> None:
@@ -1011,8 +1010,6 @@ class _DocxConverter:
     def _handle_paragraph(
         self, p: ET.Element, previous: ET.Element | None, following: ET.Element | None
     ) -> None:
-        if _is_toc_paragraph(p):
-            return
         plain = _plain_text(p)
         rendered = self._render_inlines(p)
         has_objects = any(node.tag in _OBJECT_TAGS for node in p.iter())
@@ -1069,7 +1066,7 @@ class _DocxConverter:
                 rendered,
                 marker,
                 level=lvl,
-                title_markdown=self._render_heading_text(p) if has_objects else None,
+                title_markdown=self._render_heading_text(p) if has_objects or _has_scripts(p) else None,
             )
             return
         self._started_body = True
@@ -1247,7 +1244,7 @@ class _DocxConverter:
             candidates = blocks[start : start + _STAMP_BLOCKS]
         text = ""
         for offset, p in enumerate(candidates):
-            if p.tag != f"{W}p" or _is_toc_paragraph(p) or not self._is_text_line(p):
+            if p.tag != f"{W}p" or not self._is_text_line(p):
                 break
             if text and _pstyle(p) in self._heading_styles:
                 break

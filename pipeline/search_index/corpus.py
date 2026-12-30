@@ -515,6 +515,8 @@ def _legal_clause_label(attrs: str, anchor: str, appendix_number: str | None) ->
 
 _LEGAL_HTML_TABLE_RE = re.compile(r"<table\b.*?</table>", re.DOTALL | re.IGNORECASE)
 _FOOTNOTE_DEFINITION_RE = re.compile(r"^\[\^[^\]]+\]:.*(?:\n.*\S.*)*", re.MULTILINE)
+# The mark of a footnote in a table, <sup>[1]</sup>, reads well without the tag.
+_LEGAL_SCRIPT_RE = re.compile(r"<(su[pb])>(?!\[)(.*?)</\1>")
 _LEGAL_HTML_INLINE_TAG_RE = re.compile(r"</?(?:strong|em|sup|sub|br)\b[^>]*>", re.IGNORECASE)
 
 
@@ -536,10 +538,17 @@ def _html_table_to_text(match: re.Match[str]) -> str:
     return "\n".join(rows)
 
 
+def _script_to_text(match: re.Match[str]) -> str:
+    """10<sup>2</sup> becomes 10^2: without the tag the text would read 102."""
+    inner = re.sub(r"<[^>]+>|\*", "", match[2])
+    return ("^" if match[1] == "sup" else "_") + (inner if len(inner) == 1 else f"({inner})")
+
+
 def _clean_legal_text(text: str) -> str:
-    cleaned = _LEGAL_HTML_TABLE_RE.sub(_html_table_to_text, text)
+    cleaned = _LEGAL_SCRIPT_RE.sub(_script_to_text, text)
+    cleaned = _LEGAL_HTML_TABLE_RE.sub(_html_table_to_text, cleaned)
     cleaned = _LEGAL_HTML_INLINE_TAG_RE.sub("", cleaned)
-    return cleaned.strip()
+    return html.unescape(cleaned).strip()
 
 
 def missing_sources(root: Path) -> list[str]:

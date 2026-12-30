@@ -15,7 +15,7 @@ import zipfile
 from collections import Counter
 from html.parser import HTMLParser
 
-from .docx_to_md import _is_toc_paragraph, _is_toc_sdt, _plain_text
+from .docx_to_md import _plain_text
 from .ooxml_numbering import W
 from .ooxml_source import M, read_part
 
@@ -42,7 +42,7 @@ class _HtmlTextExtractor(HTMLParser):
             self.formulas.append("")
         elif tag == "annotation":
             self._in_annotation = True
-        if tag in ("p", "div", "li", "td", "th", "tr", "br", "h1", "h2", "h3", "h4", "section", "sup"):
+        if tag in ("p", "div", "li", "td", "th", "tr", "br", "h1", "h2", "h3", "h4", "section", "sup", "sub"):
             self.parts.append(" ")
         num = dict(attrs).get("data-source-number")
         if num:
@@ -53,7 +53,7 @@ class _HtmlTextExtractor(HTMLParser):
             self._in_math = False
         elif tag == "annotation":
             self._in_annotation = False
-        if tag in ("p", "div", "li", "td", "th", "tr", "h1", "h2", "h3", "h4", "section"):
+        if tag in ("p", "div", "li", "td", "th", "tr", "h1", "h2", "h3", "h4", "section", "sup", "sub"):
             self.parts.append(" ")
 
     def handle_data(self, data: str) -> None:
@@ -77,19 +77,8 @@ def _formula_key(text: str) -> str:
     return "".join(sorted(ch for ch in normalized if ch.isalnum() or ch in "=≠<>≤≥±+−-*/·÷≈"))
 
 
-def _source_paragraphs(node: ET.Element):
-    if node.tag == f"{W}sdt" and _is_toc_sdt(node):
-        return
-    if node.tag == f"{W}p":
-        if not _is_toc_paragraph(node):
-            yield node
-        return
-    for child in node:
-        yield from _source_paragraphs(child)
-
-
 def _source_content(data: bytes) -> list[ET.Element]:
-    """Non-TOC paragraphs of the body and tables, then those of the referenced footnotes."""
+    """Paragraphs of the body and tables, then those of the referenced footnotes."""
     paragraphs: list[ET.Element] = []
     with zipfile.ZipFile(io.BytesIO(data)) as z:
         names = set(z.namelist())
@@ -97,7 +86,7 @@ def _source_content(data: bytes) -> list[ET.Element]:
         body = doc.find(f"{W}body")
         referenced_fn_ids: set[str] = set()
         if body is not None:
-            for paragraph in _source_paragraphs(body):
+            for paragraph in body.iter(f"{W}p"):
                 paragraphs.append(paragraph)
                 for reference in paragraph.iter(f"{W}footnoteReference"):
                     referenced_fn_ids.add(reference.get(f"{W}id", ""))
@@ -110,20 +99,6 @@ def _source_content(data: bytes) -> list[ET.Element]:
     return paragraphs
 
 
-def extract_docx_source_text(data: bytes) -> str:
-    """Extract all non-TOC text from a .docx file: body paragraphs, tables, and referenced footnotes."""
-    return "\n".join(text for p in _source_content(data) if (text := _plain_text(p)))
-
-
-def extract_docx_formulas(data: bytes) -> list[str]:
-    """Symbols of every Office Math expression, read from the XML without the converter."""
-    return [
-        "".join(node.text or "" for node in expression.iter(f"{M}t"))
-        for paragraph in _source_content(data)
-        for expression in paragraph.iter(f"{M}oMath")
-    ]
-
-
 def verify_word_fidelity(
     docx_payloads: list[bytes],
     rendered_html: str,
@@ -134,8 +109,10 @@ def verify_word_fidelity(
     expected: Counter[str] = Counter()
     formulas: Counter[str] = Counter()
     for payload in docx_payloads:
-        expected += tokenize(extract_docx_source_text(payload))
-        for formula in extract_docx_formulas(payload):
+        paragraphs = _source_content(payload)
+        expected += tokenize("\n".join(_plain_text(p, split_scripts=True) for p in paragraphs))
+        for expression in (node for p in paragraphs for node in p.iter(f"{M}oMath")):
+            formula = "".join(node.text or "" for node in expression.iter(f"{M}t"))
             # Word also stores plain prose as math, and the converter prints it as text.
             if re.fullmatch(r"\s*[а-яёА-ЯЁ]+\s*", formula):
                 expected += tokenize(formula)
@@ -160,9 +137,6 @@ def verify_word_fidelity(
 
 
 __all__ = [
-    "_is_toc_sdt",
-    "extract_docx_formulas",
-    "extract_docx_source_text",
     "html_to_text",
     "tokenize",
     "verify_word_fidelity",

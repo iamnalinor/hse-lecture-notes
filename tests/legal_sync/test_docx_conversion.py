@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import re
 
 import pytest
 
@@ -680,12 +681,12 @@ def test_footnote_removed_by_a_tracked_change_does_not_count(tag):
     assert losses(raw, conv.markdown, conv.approval_lines) == []
 
 
-def test_typed_mark_of_a_note_stays_superscript():
+def test_typed_mark_and_a_square_stay_superscript():
     digit = '<w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:t>2</w:t></w:r>'
     text = '<w:r><w:t xml:space="preserve"> Мероприятие в зале 40 м</w:t></w:r>'
     raw = make_docx(f"<w:p>{digit}{text}{digit}</w:p>")
     conv = convert_docx_bytes(raw)
-    assert "<sup>2</sup> Мероприятие в зале 40 м2" in _render_pandoc_html(conv.markdown)
+    assert "<sup>2</sup> Мероприятие в зале 40 м<sup>2</sup>" in _render_pandoc_html(conv.markdown)
     assert losses(raw, conv.markdown, []) == []
 
 
@@ -933,3 +934,154 @@ def test_space_at_the_edge_of_a_mark_or_a_link_stays(in_table):
         rels_xml='<Relationship Id="rId1" Target="https://www.hse.ru/" TargetMode="External"/>',
     )
     assert text_of(raw) == "2 Всероссийским считается порядок НИУ ВШЭ."
+
+
+BEGIN, SEPARATE, END = (run(f'<w:fldChar w:fldCharType="{kind}"/>') for kind in ("begin", "separate", "end"))
+
+
+def code(text: str) -> str:
+    return run(f"<w:instrText>{text}</w:instrText>")
+
+
+@pytest.mark.parametrize("in_table", [False, True])
+@pytest.mark.parametrize("name", ["ТекстБезОглавления", "TocText", "Содержание"])
+def test_paragraph_with_a_style_named_like_a_table_of_contents_stays(name, in_table):
+    text = paragraph("2. Заявления принимаются до 20 июня.", properties=f'<w:pStyle w:val="{name}"/>')
+    raw = make_docx(paragraph("1. Пункт.") + (table(text) if in_table else text))
+    assert "Заявления принимаются до 20 июня." in text_of(raw)
+
+
+def test_table_of_contents_filled_in_by_a_field_goes():
+    page = BEGIN + code("PAGEREF _Toc1") + SEPARATE + run("<w:t>3</w:t>") + END
+    raw = make_docx(
+        f"<w:p>{BEGIN}{code('TOC \\o')}{SEPARATE}{run('<w:t>1. Сроки </w:t>')}{page}</w:p>"
+        f"<w:p>{run('<w:t>2. Оценки 4</w:t>')}</w:p>"
+        # Word may leave the end of the field in the first paragraph of the text.
+        f"<w:p>{END}{run('<w:t>1. Студент подает заявление.</w:t>')}</w:p>"
+    )
+    conv = convert_docx_bytes(raw)
+    assert text_of(raw).endswith("Студент подает заявление.")
+    assert "Сроки" not in conv.markdown and "Оценки" not in conv.markdown
+    assert "#p_1 " in conv.markdown
+
+
+@pytest.mark.parametrize(
+    "field",
+    [
+        '<w:fldSimple w:instr="SYMBOL 8805"/>',
+        BEGIN + code("SYMBOL 8805") + SEPARATE + END,
+        # The result of another field does not count.
+        BEGIN
+        + code("SYMBOL 8805")
+        + SEPARATE
+        + END
+        + BEGIN
+        + code("REF a")
+        + SEPARATE
+        + run("<w:t>8</w:t>")
+        + END,
+        BEGIN + code("IF") + run("<w:t>8</w:t>") + SEPARATE + run("<w:t>9</w:t>") + END,
+        BEGIN + code("REF a") + SEPARATE + run("<w:t>8</w:t>"),
+        END,
+    ],
+)
+def test_field_without_a_reliable_result_stops_the_conversion(field):
+    with pytest.raises(ValueError, match="field"):
+        convert_docx_bytes(make_docx(paragraph("Средний балл", extra=field)))
+
+
+def test_stored_results_of_nested_fields_stay():
+    inner = BEGIN + code("REF b") + SEPARATE + run("<w:t>8</w:t>") + END
+    raw = make_docx(paragraph("Балл ", extra=BEGIN + code("REF a") + SEPARATE + inner + END))
+    assert text_of(raw) == "Балл 8"
+
+
+SCRIPT_STYLES = (
+    '<w:style w:type="character" w:styleId="up"><w:name w:val="up"/>'
+    '<w:rPr><w:vertAlign w:val="superscript"/></w:rPr></w:style>'
+    '<w:style w:type="character" w:styleId="hidden"><w:name w:val="h"/><w:rPr><w:vanish/></w:rPr></w:style>'
+    '<w:style w:type="character" w:styleId="child"><w:name w:val="c"/><w:basedOn w:val="hidden"/></w:style>'
+)
+
+
+@pytest.mark.parametrize("place", ["paragraph", "cell", "heading", "footnote"])
+@pytest.mark.parametrize(
+    "properties, tag",
+    [
+        ('<w:vertAlign w:val="superscript"/>', "sup"),
+        ('<w:vertAlign w:val="subscript"/>', "sub"),
+        ('<w:rStyle w:val="up"/>', "sup"),
+        ('<w:b/><w:vertAlign w:val="superscript"/>', "sup"),
+    ],
+)
+def test_raised_and_lowered_text_keeps_its_place(properties, tag, place):
+    # Word splits the exponent into runs at will.
+    script = run("<w:t>−</w:t>", properties) + run("<w:t>3</w:t>", properties)
+    text = paragraph("Доля 10", extra=script + run('<w:t xml:space="preserve"> от объема</w:t>'))
+    body = {
+        "paragraph": text,
+        "cell": table(text, paragraph("")),
+        "heading": text.replace("<w:pPr>", f"<w:pPr>{CENTER}"),
+        "footnote": paragraph("Пункт.", extra=run('<w:footnoteReference w:id="1"/>')),
+    }[place]
+    raw = make_docx(body, styles_xml=SCRIPT_STYLES, footnotes_xml=f'<w:footnote w:id="1">{text}</w:footnote>')
+    conv = convert_docx_bytes(raw)
+    html = _render_pandoc_html(conv.markdown)
+    assert f"10<{tag}>−3</{tag}> от объема" in re.sub(r"</?(strong|em)>", "", html)
+    assert losses(raw, conv.markdown, conv.approval_lines) == []
+    # The check notices when the exponent is glued to the number.
+    glued = conv.markdown.replace(f"<{tag}>", "").replace(f"</{tag}>", "").replace("−", "")
+    assert losses(raw, glued, conv.approval_lines) != []
+
+
+def test_small_print_that_is_raised_as_a_whole_is_ordinary_text():
+    raised = '<w:vertAlign w:val="superscript"/>'
+    raw = make_docx(f"<w:p>{run('<w:t>(фамилия, </w:t>', raised)}{run('<w:t>имя)</w:t>', raised)}</w:p>")
+    assert "<sup>" not in convert_docx_bytes(raw).markdown
+
+
+@pytest.mark.parametrize(
+    "properties", ["<w:vanish/>", "<w:strike/>", "<w:dstrike/>", '<w:rStyle w:val="child"/>']
+)
+def test_hidden_or_struck_out_text_stops_the_conversion(properties):
+    text = paragraph("Студентам", extra=run("<w:t> не </w:t>", properties) + run("<w:t>разрешается</w:t>"))
+    with pytest.raises(ValueError, match="hidden or struck out"):
+        convert_docx_bytes(make_docx(text, styles_xml=SCRIPT_STYLES))
+
+
+@pytest.mark.parametrize(
+    "properties", ['<w:vanish w:val="0"/>', '<w:rStyle w:val="child"/><w:vanish w:val="0"/>']
+)
+def test_text_with_hiding_switched_off_stays(properties):
+    raw = make_docx(paragraph("Студентам", extra=run("<w:t> не</w:t>", properties)), styles_xml=SCRIPT_STYLES)
+    assert text_of(raw) == "Студентам не"
+
+
+def test_hidden_paragraph_mark_and_struck_out_full_stop_do_not_stop_the_conversion():
+    raw = make_docx(
+        paragraph("Пункт", properties="<w:rPr><w:vanish/></w:rPr>", extra=run("<w:t>.</w:t>", "<w:strike/>"))
+    )
+    assert text_of(raw) == "Пункт."
+
+
+@pytest.mark.parametrize(
+    "line", ["к Положениям об аттестации студентов НИУ ВШЭ", "к Положенному об аттестации студентов НИУ ВШЭ"]
+)
+def test_reference_to_several_regulations_is_not_a_stamp(line):
+    raw = make_docx(paragraph("Приложение 5") + paragraph(line) + paragraph("1. Первый пункт."))
+    conv = convert_docx_bytes(raw, document_title=PARENT, parent_titles=(PARENT,))
+    assert line in conv.markdown
+
+
+@pytest.mark.parametrize("in_table", [False, True])
+def test_search_keeps_an_exponent_apart_from_the_number(tmp_path, in_table):
+    text = paragraph("1. Размер 10", extra=run("<w:t>−3</w:t>", '<w:vertAlign w:val="superscript"/>'))
+    raw = make_docx(
+        paragraph("Раздел 1. Сроки", properties=CENTER)
+        + (table(text + paragraph("баллов")) if in_table else text)
+    )
+    path = tmp_path / "doc.md"
+    markdown = convert_docx_bytes(raw).markdown + "\n\nТекст раздела для поиска." * 20
+    path.write_text(f"---\ntitle: Документ\n---\n\n{markdown}\n", encoding="utf-8")
+    _, blocks = parse_legal_document(path, {"slug": "doc", "short_title": "Документ"}, 1)
+    assert any("10^(−3)" in block.statement_tex for block in blocks)
