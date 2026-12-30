@@ -161,6 +161,14 @@ def escape_line_start(text: str) -> str:
     return _LEADING_OL_RE.sub(r"\1\\\2", text)
 
 
+def _with_marker(marker: ListMarker | None, text: str, *, as_html: bool = False) -> str:
+    """The rendered text of a paragraph after the marker that Word prints. A number may be the whole paragraph."""
+    if marker is None or (marker.is_bullet and not text):
+        return text
+    label = html_lib.escape(marker.text) if as_html else escape_pandoc_text(marker.text)
+    return f"{label} {text}".strip()
+
+
 def slugify_ru(text: str, max_len: int = 44) -> str:
     """Transliterate Russian/ASCII text into a stable lowercase underscore identifier."""
     out: list[str] = []
@@ -406,6 +414,7 @@ class _DocxConverter:
         self._used_footnotes: list[str] = []
         self._table_footnotes: list[str] = []
         self._footnotes_raw: dict[str, ET.Element] = {}
+        self._footnote_markers: dict[ET.Element, ListMarker | None] = {}
         self._rels: dict[str, tuple[str, str]] = {}
         self._fn_rels: dict[str, tuple[str, str]] = {}
         self._heading_styles: dict[str, int] = {}
@@ -435,18 +444,12 @@ class _DocxConverter:
             self._numbering = NumberingTracker(numbering_xml, styles_xml)
             self._rels = _load_rels(z, "word/_rels/document.xml.rels")
             self._fn_rels = _load_rels(z, "word/_rels/footnotes.xml.rels")
-            fn_root = None
-            if "word/footnotes.xml" in names:
-                fn_root = ET.fromstring(z.read("word/footnotes.xml"))
-                for fn in fn_root.findall(f"{W}footnote"):
-                    ftype = fn.attrib.get(f"{W}type", "")
-                    fid = fn.attrib.get(f"{W}id", "")
-                    if ftype not in ("separator", "continuationSeparator") and fid and _has_content(fn):
-                        self._footnotes_raw[fid] = fn
             doc_root = ET.fromstring(z.read("word/document.xml"))
+            fn_root = ET.fromstring(z.read("word/footnotes.xml")) if "word/footnotes.xml" in names else None
             expressions = list(doc_root.iter(f"{M}oMath"))
             if fn_root is not None:
                 expressions.extend(fn_root.iter(f"{M}oMath"))
+                self._load_footnotes(fn_root, doc_root, NumberingTracker(numbering_xml, styles_xml))
             self._office_math = _convert_office_math(expressions)
             body = doc_root.find(f"{W}body")
             if body is not None:
@@ -455,6 +458,18 @@ class _DocxConverter:
             self._out.extend(
                 f"[^{self._fn_prefix}_{fid}]: {self._render_footnote(fid)}" for fid in self._used_footnotes
             )
+
+    def _load_footnotes(self, fn_root: ET.Element, doc_root: ET.Element, numbering: NumberingTracker) -> None:
+        for fn in fn_root.findall(f"{W}footnote"):
+            ftype = fn.attrib.get(f"{W}type", "")
+            fid = fn.attrib.get(f"{W}id", "")
+            if ftype not in ("separator", "continuationSeparator") and fid and _has_content(fn):
+                self._footnotes_raw[fid] = fn
+        # Word counts the lists of footnotes apart from the body, in the order of the references.
+        for fid in dict.fromkeys(ref.get(f"{W}id", "") for ref in doc_root.iter(f"{W}footnoteReference")):
+            if fid in self._footnotes_raw:
+                for p in self._footnotes_raw[fid].iter(f"{W}p"):
+                    self._footnote_markers[p] = numbering.next_marker(p)
 
     def result(self) -> ConvertedDocx:
         md = "\n\n".join(part for part in self._out if part.strip()).strip()
@@ -722,10 +737,14 @@ class _DocxConverter:
 
     def _render_footnote(self, fid: str) -> str:
         paras = [
-            self._render_inlines(p, rels=self._fn_rels, as_html=False, allow_footnotes=False)
-            for p in self._footnotes_raw[fid].findall(f".//{W}p")
+            _with_marker(
+                self._footnote_markers.get(p),
+                self._render_inlines(p, rels=self._fn_rels, as_html=False, allow_footnotes=False),
+            )
+            for p in self._footnotes_raw[fid].iter(f"{W}p")
         ]
-        text = " ".join(p for p in paras if p).strip()
+        # Hard line breaks keep the items of a list apart and the footnote in one paragraph.
+        text = escape_line_start("  \n".join(filter(None, paras)))
         self._check_objects(self._footnotes_raw[fid], f"Footnote {fid}")
         if not text:
             raise ValueError(f"Footnote {fid} has content that cannot be converted")
@@ -990,10 +1009,18 @@ class _DocxConverter:
         plain = _plain_text(p)
         rendered = self._render_inlines(p)
         has_objects = any(node.tag in _OBJECT_TAGS for node in p.iter())
-        # Word counts a blank paragraph of a list too.
+        # Word counts a blank paragraph of a list too and prints its number.
         marker = self._numbering.next_marker(p)
         if not rendered.strip():
-            return
+            rendered = _with_marker(marker, "")
+            plain = marker.text if marker and rendered else ""
+            # The next paragraph may repeat the number as text.
+            repeated = following is not None and re.match(
+                rf"{re.escape(plain)}(?!\d)", _plain_text(following)
+            )
+            if not plain or repeated:
+                return
+            marker = None
         dotless_clause = None
         if marker is None and following is not None and (match := _DOTLESS_CLAUSE_RE.match(plain)):
             number = match.group(1)
@@ -1016,6 +1043,8 @@ class _DocxConverter:
             return
         if not plain:
             self._started_body = True
+            if marker is not None:
+                rendered = escape_line_start(_with_marker(marker, rendered))
             self._append_to_clause_or_body(rendered)
             return
         if dotless_clause is None and self._is_unknown_preamble(p, plain, marker):
@@ -1095,16 +1124,11 @@ class _DocxConverter:
         for row in grid:
             cells: list[str] = []
             for cell in row:
-                ps = cell["tc"].findall(f"{W}p")
-                parts = []
-                for p in ps:
-                    m = self._numbering.next_marker(p)
-                    txt = self._render_inlines(p)
-                    if m and txt:
-                        txt = f"{escape_pandoc_text(m.text)} {txt}" if not m.is_bullet else f"• {txt}"
-                    if txt:
-                        parts.append(txt)
-                cells.append(" ".join(parts))
+                parts = [
+                    _with_marker(self._numbering.next_marker(p), self._render_inlines(p))
+                    for p in cell["tc"].findall(f"{W}p")
+                ]
+                cells.append(" ".join(filter(None, parts)))
             md_rows.append(cells)
         if not md_rows:
             return ""
@@ -1128,12 +1152,8 @@ class _DocxConverter:
                 ps = cell["tc"].findall(f"{W}p")
                 cell_parts: list[str] = []
                 for p in ps:
-                    m = self._numbering.next_marker(p)
-                    txt = self._render_inlines(p, as_html=True, allow_footnotes=allow_fn_notes)
-                    if m and txt:
-                        prefix = "• " if m.is_bullet else f"{html_lib.escape(m.text)} "
-                        txt = prefix + txt
-                    if txt:
+                    rendered = self._render_inlines(p, as_html=True, allow_footnotes=allow_fn_notes)
+                    if txt := _with_marker(self._numbering.next_marker(p), rendered, as_html=True):
                         cell_parts.append(txt)
                 cells.append(TableCell(cell_parts, cell["colspan"], cell["rowspan"]))
             rows.append(cells)
@@ -1210,7 +1230,11 @@ class _DocxConverter:
         """
         in_table = blocks[start].tag == f"{W}tbl"
         if in_table:
-            candidates = [p for p in self._stamp_table_paragraphs(blocks[start]) if _has_content(p)]
+            candidates = [
+                p
+                for p in self._stamp_table_paragraphs(blocks[start])
+                if _has_content(p) or self._numbering.is_numbered(p)
+            ]
         else:
             candidates = blocks[start : start + _STAMP_BLOCKS]
         text = ""

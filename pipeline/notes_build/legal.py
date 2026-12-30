@@ -22,8 +22,10 @@ from .html import write_preview
 LEGAL_SCOPE = "legal"
 MANIFEST = f"{LEGAL_SCOPE}/manifest.yaml"
 _RESERVED_SLUGS = {"theory", *PREP_IDS, "glossary", "registry"}
-# `![alt](fig/name)` or `<img src="fig/name">`. An address with `fig/` inside is not a local image.
-_LOCAL_IMAGE_RE = re.compile(r"""(?<!\\)\]\(fig/([^\s()]+)\)|(?<!\\)<img\b[^>]*?\ssrc="fig/([^"]+)\"""")
+# `![alt](fig/name)` or `<img src="fig/name">`. A link or an address with `fig/` inside is not an image.
+_LOCAL_IMAGE_RE = re.compile(
+    r"""(?<!\\)!\[(?:\\.|[^\]\\])*\]\(fig/([^\s()]+)\)|(?<!\\)<img\b[^>]*?\ssrc="fig/([^"]+)\""""
+)
 _ANCHOR_RE = re.compile(r"\{#([a-zA-Z0-9_]+)\b|::: \{\.(?:clause|legal-table) #([a-zA-Z0-9_]+)\b")
 
 # The source Markdown keeps printed addresses. In the reader, link the exact adjacent phrase.

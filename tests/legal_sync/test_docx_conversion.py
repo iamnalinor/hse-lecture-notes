@@ -560,6 +560,68 @@ def test_blank_numbered_paragraph_takes_a_number():
     assert "Приложение 1 Форма" in html and "Приложение 3 Форма" in html
 
 
+def test_number_printed_by_word_may_be_a_whole_paragraph():
+    names = ("заявления", "протокола")
+    raw = make_docx(
+        paragraph("1.1. Формы приведены ниже.")
+        + "".join(
+            paragraph("", properties=NUMBERED) + paragraph(f"Форма {name}", properties=CENTER)
+            for name in names
+        ),
+        numbering_xml=APPENDIX_NUMBERING,
+    )
+    markdown = convert_docx_bytes(raw).markdown
+    assert "## Приложение 1. Форма заявления" in markdown
+    assert "## Приложение 2. Форма протокола" in markdown
+
+
+@pytest.mark.parametrize("space", [" ", ""])
+def test_number_that_the_next_paragraph_repeats_as_text_is_printed_once(space):
+    raw = make_docx(
+        paragraph("", properties=NUMBERED) + paragraph(f"Приложение 1{space}содержит форму заявления."),
+        numbering_xml=APPENDIX_NUMBERING,
+    )
+    assert convert_docx_bytes(raw).markdown.count("Приложение 1") == 1
+
+
+@pytest.mark.parametrize("lines", [1, 2])
+def test_table_column_with_only_numbers_printed_by_word_keeps_them(lines):
+    rows = "".join(
+        f"<w:tr><w:tc>{paragraph('', properties=NUMBERED)}</w:tc>"
+        f"<w:tc>{paragraph(name) * lines}</w:tc></w:tr>"
+        for name in ("Заявление", "Справка")
+    )
+    raw = make_docx(f"<w:tbl>{rows}</w:tbl>", numbering_xml=APPENDIX_NUMBERING)
+    html = _render_pandoc_html(convert_docx_bytes(raw).markdown)
+    cells = [html.index(text) for text in ("Приложение 1", "Заявление", "Приложение 2", "Справка")]
+    assert cells == sorted(cells)
+
+
+@pytest.mark.parametrize("in_table", [False, True])
+def test_stamp_in_a_table_with_a_blank_numbered_paragraph_stays(in_table):
+    label = paragraph("Приложение 3") + paragraph(f"к {PARENT}")
+    stamp = table(paragraph("", properties=NUMBERED), label) if in_table else label
+    raw = make_docx(paragraph("Текст.") + stamp + paragraph("Форма."), numbering_xml=APPENDIX_NUMBERING)
+    conv = convert_docx_bytes(raw, document_title=PARENT, parent_titles=(PARENT,))
+    assert ("Приложение 1" in conv.markdown) == in_table
+
+
+@pytest.mark.parametrize("in_table", [False, True])
+def test_list_in_a_footnote_keeps_its_numbers_and_items(in_table):
+    items = ("жюри из разных стран;", "участники из разных стран.")
+    numbered = "".join(paragraph(text, properties=NUMBERED) for text in items)
+    note = paragraph("Требования:") + numbered + paragraph("Иное решает комиссия.")
+    reference = paragraph("Конкурс", extra='<w:r><w:footnoteReference w:id="2"/></w:r>')
+    raw = make_docx(
+        paragraph("Форма.", properties=NUMBERED) + (table(reference) if in_table else reference),
+        numbering_xml=APPENDIX_NUMBERING,
+        footnotes_xml=f'<w:footnote w:id="2">{note}</w:footnote>',
+    )
+    html = " ".join(_render_pandoc_html(convert_docx_bytes(raw).markdown).split())
+    lines = ("Требования:", f"Приложение 1 {items[0]}", f"Приложение 2 {items[1]}", "Иное решает")
+    assert "<br /> ".join(lines) in html
+
+
 @pytest.mark.parametrize("numbered_label", [False, True])
 def test_table_caption_with_a_number_printed_by_word_keeps_it(numbered_label):
     raw = make_docx(

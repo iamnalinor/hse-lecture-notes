@@ -195,7 +195,8 @@ class NumberingTracker:
             if overrides:
                 self._start_overrides[nid] = overrides
 
-    def _resolve_numpr(self, p: ET.Element) -> tuple[str | None, int]:
+    def _list_level(self, p: ET.Element) -> tuple[str, int] | None:
+        """numId and level of the list of `p`, by its own properties or its style, if the list is defined."""
         ppr = p.find(f"{W}pPr")
         nid: str | None = None
         ilvl: int | None = None
@@ -213,21 +214,21 @@ class NumberingTracker:
                     nid = s_nid
                     if ilvl is None:
                         ilvl = s_ilv
-        if nid == "0":
-            return None, 0
-        return nid, ilvl or 0
+        level = ilvl or 0
+        # numId 0 takes the paragraph out of the list of its style.
+        if nid is None or nid == "0" or level not in self._num_levels.get(nid, {}):
+            return None
+        return nid, level
 
     def is_numbered(self, p: ET.Element) -> bool:
-        """Whether Word prints a marker for `p`, by its own properties or its style. Counters do not move."""
-        nid, ilvl = self._resolve_numpr(p)
-        return nid is not None and ilvl in self._num_levels.get(nid, {})
+        """Whether Word prints a marker for `p`. Counters do not move."""
+        return self._list_level(p) is not None
 
     def next_marker(self, p: ET.Element) -> ListMarker | None:
         """Advance numbering state for paragraph `p` and return its rendered marker, if any."""
-        if not self.is_numbered(p):
+        if (position := self._list_level(p)) is None:
             return None
-        nid, ilvl = self._resolve_numpr(p)
-        assert nid is not None
+        nid, ilvl = position
         levels = self._num_levels[nid]
         spec = levels[ilvl]
         if nid not in self._counters:

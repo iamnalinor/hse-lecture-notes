@@ -61,7 +61,9 @@ def test_an_image_is_checked_by_whatever_name_it_is_called():
 
 def test_an_address_with_fig_inside_is_not_a_local_image():
     link = "[Форма](https://www.hse.ru/fig/forms/01.pdf) https://www.hse.ru/fig/02.pdf"
-    assert legal_asset_problems("doc", link, {}) == []
+    for shown in (link, "[бланк](fig/forms.pdf)"):
+        assert legal_asset_problems("doc", shown, {}) == []
+    assert legal_asset_problems("doc", r"![рис. \[1\]](fig/a.png)", {}) == ["missing image assets/doc/a.png"]
 
 
 def test_lint_accepts_valid_manifest(demo: Path):
