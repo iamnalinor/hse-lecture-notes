@@ -44,7 +44,7 @@ _LEADING_OL_RE = re.compile(r"^(\d+)([.)]\s)")
 
 _EXPLICIT_CLAUSE_RE = re.compile(r"^(\d+(?:\.\d+)*)\.(?:\s+|$|(?=[а-яёА-ЯЁa-zA-Z]))(.*)$")
 _DOTLESS_CLAUSE_RE = re.compile(r"^(\d+)\s+[А-ЯЁA-Z]")
-_DOTLESS_SUBCLAUSE_RE = re.compile(r"^(\d+(?:\.\d+)+)\.\d+(?=\s+[А-ЯЁа-яё])")
+_DOTLESS_SUBCLAUSE_RE = re.compile(r"^\d+(?:\.\d+){2,}(?=\s+[А-ЯЁа-яё])")
 _EXPLICIT_SUBITEM_RE = re.compile(r"^([а-яёa-z0-9]{1,3}\))\s+(.*)$")
 _EXPLICIT_DASH_RE = re.compile(r"^[-–—•]\s+(.*)$")
 _TABLE_LABEL_RE = re.compile(r"^Таблица\s+\d+\.?$", re.IGNORECASE)
@@ -68,6 +68,7 @@ _STAMP_ISSUER = (
     r"(?:(?:приказом|решением|протоколом)(?:\s+уч[её]ного\s+совета)?|уч[её]ным\s+советом|ректором)"
     rf"(?:\s+НИУ\s+ВШЭ)?(?:\s+{_STAMP_DATE})?"
 )
+_COVER_YEAR = r"(?:19|20)\d{2}(?:\s*г\.?)?"
 _APPROVAL = r"УТВЕРЖДЕН[ОЫА]?"
 _APPENDIX = r"Приложение(?:\s+\d+)?"
 _STAMP_AMENDMENT = rf"{_STAMP_ISSUER}(?:,?\s+протокол\s+№\s*[\w./-]+)?"
@@ -76,7 +77,7 @@ _STAMP_LINE_RE = re.compile(
     r"(?:\s+НИУ\s+ВШЭ)?|"
     rf"(?:приказа?\s+)?{_STAMP_DATE}|№\s*[\w./-]+|"
     rf"{_APPROVAL}(?:\s+{_STAMP_ISSUER})?|(?:введен[оыа]?\s+в\s+действие\s+)?{_STAMP_ISSUER}|"
-    rf"НИУ\s+ВШЭ|ректор|\(?протокол\s+(?:{_STAMP_DATE}|№\s*[\w./-]+)\)?|(?:Москва,?\s*)?\d{{4}}(?:\s*г\.?)?|"
+    rf"НИУ\s+ВШЭ|ректор|\(?протокол\s+(?:{_STAMP_DATE}|№\s*[\w./-]+)\)?|Москва,?\s*{_COVER_YEAR}|"
     # The source of plagiarism_ai prints the preposition twice.
     rf"(?:с\s+)?с\s+изменениями,\s+(?:внесенными|утвержденными)\s+{_STAMP_AMENDMENT}"
     rf"(?:,\s+(?:введенными\s+в\s+действие\s+)?{_STAMP_AMENDMENT})*|"
@@ -281,6 +282,20 @@ def _words(text: str) -> list[str]:
     return re.findall(r"[^\W_]+", text.casefold().replace("ё", "е"))
 
 
+def _clause_number(attrs: str) -> str:
+    match = re.match(r'number="([\d.]+)"', attrs)
+    return match[1] if match else ""
+
+
+def _continues_numbering(last: str, number: str) -> bool:
+    """Whether `number` comes right after `last`: its first child, or the next one at any level above."""
+    if not last:
+        return False
+    old, new = ([int(part) for part in value.split(".")] for value in (last, number))
+    depth = len(new) - 1
+    return new == [*old, 1] or (depth < len(old) and new == [*old[:depth], old[depth] + 1])
+
+
 def _has_content(footnote: ET.Element) -> bool:
     return bool(_plain_text(footnote)) or any(node.tag in _OBJECT_TAGS for node in footnote.iter())
 
@@ -374,6 +389,9 @@ class _DocxConverter:
         self._current_heading = ""
         self._open_clause: tuple[str, str, list[str]] | None = None  # (id, attr_str, lines)
         self._last_clause_number = ""  # Survives the end of the clause, up to the next heading.
+        # Index of the first line of the open clause that may belong to its parent clause instead.
+        self._parent_text_start: int | None = None
+        self._previous_plain = ""
         self._out: list[str] = []
         self._approval_lines: list[str] = []
         self._started_body = False
@@ -699,15 +717,23 @@ class _DocxConverter:
         if self._open_clause is None:
             return
         cid, attrs, lines = self._open_clause
-        body = "\n\n".join(line for line in lines if line.strip()).strip()
+        body = "\n\n".join(line for line in lines[: self._parent_text_start] if line.strip()).strip()
         if body:
             self._out.append(f"::: {{.clause #{cid} {attrs}}}\n{body}\n:::")
+        if self._parent_text_start is not None:
+            self._out.extend(lines[self._parent_text_start :])
+        self._parent_text_start = None
         self._open_clause = None
 
     def _open_new_clause(self, cid: str, attrs: str, first_para: str) -> None:
+        number = _clause_number(attrs)
+        if self._open_clause is not None and number:
+            last = _clause_number(self._open_clause[1])
+            if number.count(".") >= last.count(".") and _continues_numbering(last, number):
+                # The enumeration was not over, so the text before this number belongs to the open item.
+                self._parent_text_start = None
         self._flush_clause()
-        number = re.match(r'number="([\d.]+)"', attrs)
-        self._last_clause_number = number[1] if number else ""
+        self._last_clause_number = number
         self._open_clause = (cid, attrs, [first_para] if first_para else [])
 
     def _append_to_clause_or_body(self, text: str) -> None:
@@ -762,6 +788,8 @@ class _DocxConverter:
             return False
         return (
             bool(_STAMP_LINE_RE.fullmatch(plain))
+            # A year alone may be an amount or a number of the text.
+            or (self._previous_plain == "Москва" and re.fullmatch(_COVER_YEAR, plain) is not None)
             or self._repeats_title(p, plain)
             or self._names_parent_document(plain)
         )
@@ -910,35 +938,34 @@ class _DocxConverter:
                 attrs += f' source-number="{clause_num}"'
             self._open_new_clause(cid, attrs, escape_line_start(body_md))
         else:
-            if self._returns_to_parent_clause(plain):
-                self._flush_clause()
+            if self._open_clause is not None and self._returns_to_parent_clause(plain):
+                self._parent_text_start = len(self._open_clause[2])
             self._append_to_clause_or_body(escape_line_start(rendered))
 
     def _returns_to_parent_clause(self, plain: str) -> bool:
         """Whether an unnumbered paragraph follows a finished enumeration («4.1.4 …; 4.1.5 … .»).
 
         An item of an enumeration starts with a lower-case letter and the last one ends with a full stop.
-        A new sentence after it belongs to the clause above, not to the last item.
+        A new sentence after it belongs to the clause above, not to the last item. The next number may still
+        show that the item was not the last one, see `_open_new_clause`.
         """
-        if self._open_clause is None or not self._open_clause[2]:
+        if self._open_clause is None or not self._open_clause[2] or self._parent_text_start is not None:
             return False
         _, attrs, lines = self._open_clause
-        number = re.match(r'number="([\d.]+)"', attrs)
         return (
-            number is not None
-            and number[1].count(".") >= 2
+            _clause_number(attrs).count(".") >= 2
             and lines[0].lstrip("*")[:1].islower()
             and lines[-1].rstrip("*").endswith(".")
             and plain[:1].isupper()
         )
 
     def _dotless_subclause(self, plain: str) -> str | None:
-        """Number of a clause printed as «4.4.1 текст», if it continues the numbering of the last clause.
+        """Number of a clause printed as «4.4.1 текст», if it comes right after the last clause.
 
         Without that context a line can start with a version or a date.
         """
         match = _DOTLESS_SUBCLAUSE_RE.match(plain)
-        if match is None or not f"{self._last_clause_number}.".startswith(f"{match[1]}."):
+        if match is None or not _continues_numbering(self._last_clause_number, match[0]):
             return None
         return match[0]
 
@@ -977,8 +1004,13 @@ class _DocxConverter:
             self._started_body = True
             self._append_to_clause_or_body(rendered)
             return
+        repeats_parent = (
+            marker is None
+            and re.fullmatch(_APPENDIX, self._previous_plain, re.IGNORECASE) is not None
+            and self._names_parent_document(plain)
+        )
         if (
-            self._is_preamble_line(p, plain, marker)
+            (repeats_parent or self._is_preamble_line(p, plain, marker))
             and not has_objects
             and _pstyle(p) not in self._heading_styles
             and dotless_clause is None
@@ -1137,15 +1169,9 @@ class _DocxConverter:
         is_appendix = re.fullmatch(_APPENDIX, lines[0], re.IGNORECASE) is not None
         if is_appendix and self._names_parent_document(" ".join(lines[1:])):
             return True
-        # A two-line appendix stamp may include the name of its parent document.
-        if is_appendix and len(lines) == 2 and len(tbl.findall(f".//{W}tc")) == 1:
-            return bool(
-                re.fullmatch(
-                    r"к\s+(?:Положению|Порядку|Регламенту|Правилам)(?:\s+(?:[а-яё-]+|об?\s+[^.;:\d]+))?",
-                    lines[1],
-                    re.IGNORECASE,
-                )
-            )
+        # Appendix numbers alone are a list of appendices, not a stamp.
+        if is_appendix and all(re.fullmatch(_APPENDIX, line, re.IGNORECASE) for line in lines):
+            return False
         return (
             not self._started_body
             and (is_appendix or re.fullmatch(_APPROVAL, lines[0], re.IGNORECASE) is not None)
@@ -1208,7 +1234,9 @@ class _DocxConverter:
                 previous = blocks[i - 2] if i >= 2 and blocks[i - 2].tag == f"{W}p" else None
                 following = blocks[i] if i < len(blocks) and blocks[i].tag == f"{W}p" else None
                 self._handle_paragraph(block, previous, following)
+                self._previous_plain = _plain_text(block) or self._previous_plain
             elif block.tag == f"{W}tbl":
+                self._previous_plain = ""
                 if self._is_approval_table(block):
                     for p in block.iter(f"{W}p"):
                         t = _plain_text(p)

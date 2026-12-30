@@ -73,6 +73,10 @@ class SyncChange:
     amendments: list[dict[str, Any]]
 
 
+class DocumentWriteError(Exception):
+    """The files of a document may be half replaced, so nothing on disk may be published."""
+
+
 def sha256_bytes(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
@@ -226,6 +230,29 @@ def _lock_record(
     }
 
 
+def _change_reasons(prev_lock: dict[str, Any] | None, record: dict[str, Any], md_path: Path) -> list[str]:
+    """Why the document has to be generated again, judging by the lock and the files on disk."""
+    if prev_lock is None or not md_path.exists():
+        return ["initial sync"]
+    reasons: list[str] = []
+    if prev_lock.get("docx_sha256") != record["docx_sha256"]:
+        reasons.append("main .docx updated")
+    if prev_lock.get("included_appendices_sha256") != record["included_appendices_sha256"]:
+        reasons.append("included appendices updated")
+    if prev_lock.get("status") != record["status"]:
+        reasons.append(f"status changed to {record['status']}")
+    if prev_lock.get("generator_sha256") != record["generator_sha256"]:
+        reasons.append(CONVERTER_CHANGED)
+    status_and_hashes = {"status", "docx_sha256", "included_appendices_sha256", "generator_sha256"}
+    if any(prev_lock.get(key) != value for key, value in record.items() if key not in status_and_hashes):
+        reasons.append("source metadata updated")
+    if prev_lock.get("markdown_sha256") != sha256_bytes(md_path.read_bytes()):
+        reasons.append("generated Markdown changed")
+    if legal_asset_problems(LEGAL_DIR, md_path.stem, md_path.read_text(encoding="utf-8")):
+        reasons.append("generated assets changed")
+    return reasons
+
+
 def sync_one(
     entry: dict[str, Any],
     prev_lock: dict[str, Any] | None,
@@ -253,34 +280,15 @@ def sync_one(
     new_record = _lock_record(entry, page, main_sha, included_shas)
     md_path = LEGAL_DIR / f"{slug}.md"
 
-    changed_reasons: list[str] = []
-    if prev_lock is None or not md_path.exists():
-        changed_reasons.append("initial sync")
-    else:
-        if prev_lock.get("docx_sha256") != main_sha:
-            changed_reasons.append("main .docx updated")
-        if prev_lock.get("included_appendices_sha256") != included_shas:
-            changed_reasons.append("included appendices updated")
-        if prev_lock.get("status") != page.status:
-            changed_reasons.append(f"status changed to {page.status}")
-        if prev_lock.get("generator_sha256") != new_record["generator_sha256"]:
-            changed_reasons.append(CONVERTER_CHANGED)
-        status_and_hashes = {"status", "docx_sha256", "included_appendices_sha256", "generator_sha256"}
-        if any(
-            prev_lock.get(key) != value for key, value in new_record.items() if key not in status_and_hashes
-        ):
-            changed_reasons.append("source metadata updated")
-        if prev_lock.get("markdown_sha256") != sha256_bytes(md_path.read_bytes()):
-            changed_reasons.append("generated Markdown changed")
-        if legal_asset_problems(LEGAL_DIR, slug, md_path.read_text(encoding="utf-8")):
-            changed_reasons.append("generated assets changed")
-
+    changed_reasons = _change_reasons(prev_lock, new_record, md_path)
     if prev_lock is not None and "markdown_sha256" in prev_lock:
         new_record["markdown_sha256"] = prev_lock["markdown_sha256"]
 
+    if not update and not changed_reasons:
+        # A check converts every document: the lock may already have the hash of a converter that fails here.
+        changed_reasons.append(CONVERTER_CHANGED)
     needs_write = force or bool(changed_reasons)
     converter_only = changed_reasons == [CONVERTER_CHANGED] and not force
-    # A check converts too: otherwise it would promise an update that fails.
     if needs_write:
         main_conv = convert_docx_bytes(main_bytes, document_title=page.official_title)
         app_convs: list[tuple[AppendixLink, ConvertedDocx]] = []
@@ -322,7 +330,10 @@ def sync_one(
             if generated == _generated_files(slug):
                 return prev_lock, None
         if update:
-            _write_document(slug, md_bytes, assets)
+            try:
+                _write_document(slug, md_bytes, assets)
+            except OSError as exc:
+                raise DocumentWriteError(f"{slug}: {exc}") from exc
             new_record["markdown_sha256"] = sha256_bytes(md_bytes)
 
     change = (
@@ -409,6 +420,9 @@ def main() -> int:
             continue
         try:
             new_rec, change = sync_one(entry, lock_docs.get(slug), update=args.update, force=args.force)
+        except DocumentWriteError:
+            # Without a report the workflow publishes nothing.
+            raise
         except Exception as exc:
             errors.append((slug, str(exc)))
             print(f"ERROR   {slug}: {exc}", file=sys.stderr)
@@ -429,7 +443,7 @@ def main() -> int:
 
     report = format_report(changes, expired, errors)
     if args.report:
-        args.report.write_text(report, encoding="utf-8")
+        _replace_file(args.report, report.encode("utf-8"))
 
     if errors:
         return 1

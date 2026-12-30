@@ -451,6 +451,46 @@ def test_legal_sync_publishes_or_closes_only_from_current_main(repo, changed, st
     assert bool(git(repo, "branch", "--list", "bot/sync_legal")) == (not stale and changed)
 
 
+@pytest.mark.parametrize("failed_was_pending", [True, False])
+def test_partial_legal_sync_keeps_the_pending_update_of_a_failed_document(repo, failed_was_pending):
+    legal = repo / "content/legal"
+    legal.mkdir(parents=True)
+    for name in ("failed", "synced"):
+        (legal / f"{name}.md").write_text("old")
+    git(repo, "add", ".")
+    git(repo, "commit", "-qm", "legal")
+    git(repo, "remote", "add", "origin", str(repo))
+    git(repo, "switch", "-qc", "bot/sync_legal")
+    pending = "failed" if failed_was_pending else "synced"
+    (legal / f"{pending}.md").write_text("pending")
+    git(repo, "commit", "-qam", "bot")
+    previous = git(repo, "rev-parse", "HEAD")
+    git(repo, "switch", "-qc", "release", "main")
+    (legal / "synced.md").write_text("new")
+
+    gh = repo / "gh"
+    gh.write_text(
+        "#!/bin/bash\n"
+        'case "$1 $2" in "pr list") echo 7;; api*)\n'
+        f'  [[ "$*" == *filename* ]] && echo content/legal/{pending}.md;; *) exit 2;; esac\nexit 0\n'
+    )
+    gh.chmod(0o755)
+    description = repo / "pipeline/update_pr_description.py"
+    description.parent.mkdir()
+    description.write_text("")
+    run = subprocess.run(
+        ["bash", str(WORKFLOWS.parent / "scripts/publish-legal-sync.sh"), "report.md", "partial"],
+        cwd=repo,
+        env={**os.environ, "PATH": f"{repo}:{os.environ['PATH']}", "GITHUB_REPOSITORY": "test/repo"},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert run.returncode == 0, run.stdout + run.stderr
+    assert (git(repo, "rev-parse", "bot/sync_legal") == previous) == failed_was_pending
+    assert ("::warning::" in run.stdout) == failed_was_pending
+
+
 def test_legal_sync_publishes_the_rest_and_stays_red_after_a_failed_document():
     steps = workflow("sync-legal.yml")["jobs"]["sync"]["steps"]
     sync, publish, last = (
@@ -480,3 +520,8 @@ def test_legal_check_fails_only_on_errors(tmp_path, code, expected):
     run = subprocess.run(["bash", "-ec", command], env=env, check=False)
     assert run.returncode == expected
     assert summary.read_text() == "report\n"
+
+    # argparse also exits with 2, but then there is no report.
+    (tmp_path / "legal-report.md").unlink()
+    uv.write_text(f"#!/bin/bash\nexit {code}\n")
+    assert subprocess.run(["bash", "-ec", command], env=env, check=False).returncode == code

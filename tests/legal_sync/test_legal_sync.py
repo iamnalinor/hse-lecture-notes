@@ -369,6 +369,7 @@ def test_appendix_stamp_tables_duplicate_title_and_template_form() -> None:
         fn_prefix="app1_fn",
         heading_base_level=3,
         skip_title="Приложение 1. Порядок действий",
+        parent_title="Положение о контроле",
     )
     assert "<table>" not in conv.markdown
     assert "### Порядок действий" not in conv.markdown

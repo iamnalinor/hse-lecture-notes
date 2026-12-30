@@ -305,17 +305,53 @@ def test_appendix_stamp_goes_only_with_the_exact_parent_title(in_table, tail):
 
 def test_cover_page_year_and_bold_line_break_are_left_out():
     raw = make_docx(
-        paragraph("2025", properties=CENTER)
+        paragraph("Москва", properties=CENTER)
+        + paragraph("2025", properties=CENTER)
         + "<w:p><w:r><w:rPr><w:b/></w:rPr><w:br/></w:r></w:p>"
         + paragraph("Раздел 1. Общие положения")
         + paragraph("1. Первый пункт.")
     )
-    conv = convert_docx_bytes(raw)
+    conv = convert_docx_bytes(raw, document_title="Порядок НИУ ВШЭ (Москва)")
     assert conv.markdown.startswith("## Раздел 1. Общие положения {#sec_1}")
-    assert conv.approval_lines == ["2025"]
+    assert conv.approval_lines == ["Москва", "2025"]
 
 
-def test_subclause_without_a_full_stop_after_a_paragraph_of_the_parent_clause():
+@pytest.mark.parametrize("number", ["5000", "2025"])
+def test_number_alone_before_the_body_stays(number):
+    raw = make_docx(
+        paragraph("Размер стипендии в рублях:") + paragraph(number) + paragraph("1. Общие положения.")
+    )
+    conv = convert_docx_bytes(raw)
+    assert number in conv.markdown and not conv.approval_lines
+
+
+def test_list_of_appendices_in_a_table_stays():
+    raw = make_docx(
+        paragraph("Перечень приложений", properties=CENTER)
+        + table(*(paragraph(f"Приложение {n}") for n in (1, 2, 3)))
+        + paragraph("1. Первый пункт.")
+    )
+    conv = convert_docx_bytes(raw)
+    assert "Приложение 3" in conv.markdown and not conv.approval_lines
+
+
+@pytest.mark.parametrize("tail", ["", " прилагается перечень документов"])
+def test_stamp_of_an_appendix_inside_the_document_goes_only_with_the_exact_title(tail):
+    stamp = f"к Положению об аттестации студентов НИУ ВШЭ{tail}"
+    raw = make_docx(
+        paragraph("1. Первый пункт.")
+        + paragraph("Приложение 1", properties=CENTER)
+        + paragraph(stamp)
+        + paragraph("Форма заявления.")
+        + table(paragraph("Приложение 2") + paragraph(stamp))
+    )
+    conv = convert_docx_bytes(raw, document_title=PARENT)
+    assert conv.markdown.count("к Положению") == (2 if tail else 0)
+    assert "## Приложение 1 {#sec_1}" in conv.markdown
+    assert losses(raw, conv.markdown, conv.approval_lines) == []
+
+
+def test_text_before_the_next_subclause_belongs_to_the_open_one():
     raw = make_docx(
         paragraph("4.4. Студент подает документы:")
         + paragraph("4.4.1 для отпуска – листок нетрудоспособности.")
@@ -324,5 +360,16 @@ def test_subclause_without_a_full_stop_after_a_paragraph_of_the_parent_clause():
         + paragraph("4.4.2.1 смерть другого родителя.")
     )
     markdown = convert_docx_bytes(raw).markdown
-    assert ":::\n\nЕсли листок" in markdown
+    assert "нетрудоспособности.\n\nЕсли листок не прошел проверку, приказ отменяется.\n:::" in markdown
     assert [f"#p_4_4_{n} " in markdown for n in ("1", "2", "2_1")] == [True] * 3
+
+
+@pytest.mark.parametrize("text", ["4.4.2026 начинается прием заявлений.", "4.4.3 или более поздняя версия."])
+def test_date_or_version_after_a_subclause_is_not_a_clause(text):
+    raw = make_docx(
+        paragraph("4.4. Перечень:")
+        + paragraph("4.4.1 заявление.")
+        + paragraph("Требования приведены ниже.")
+        + paragraph(text)
+    )
+    assert text in convert_docx_bytes(raw).markdown

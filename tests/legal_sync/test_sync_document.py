@@ -96,7 +96,7 @@ def test_interrupted_write_keeps_the_old_document(site: Site, tmp_path: Path, mo
         return replace(self, target)
 
     monkeypatch.setattr(Path, "replace", fail_on_markdown)
-    with pytest.raises(OSError, match="disk full"):
+    with pytest.raises(sync_legal.DocumentWriteError, match="disk full"):
         sync(lock)
     assert (tmp_path / "rules.md").read_bytes() == before
     assert not list(tmp_path.rglob("*.tmp"))
@@ -157,3 +157,28 @@ def test_a_document_that_loses_text_keeps_its_files_and_lock(site, tmp_path, mon
     assert "word-fidelity check failed" in capsys.readouterr().err
     assert {path: path.read_bytes() for path in tmp_path.rglob("*") if path.is_file()} == before
     assert records["documents"]["rules"] == lock
+
+
+def test_failed_write_stops_the_sync_without_a_report(site, tmp_path, monkeypatch):
+    lock, _ = sync(None)
+    monkeypatch.setattr(sync_legal, "load_manifest", lambda: {"documents": [ENTRY]})
+    monkeypatch.setattr(sync_legal, "load_lock", lambda: {"documents": {"rules": lock}})
+
+    def fail(*_args):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(sync_legal, "_write_document", fail)
+    report = tmp_path / "report.md"
+    monkeypatch.setattr(sync_legal.sys, "argv", ["sync_legal.py", "--update", "--report", str(report)])
+    site.text = "1. Новый пункт."
+    with pytest.raises(sync_legal.DocumentWriteError):
+        sync_legal.main()
+    assert not report.exists()
+
+
+def test_check_converts_a_document_that_the_lock_calls_current(site, monkeypatch):
+    lock, _ = sync(None)
+    monkeypatch.setattr(sync_legal, "verify_word_fidelity", lambda *_args, **_kwargs: [("пункт", 1)])
+    assert sync(lock) == (lock, None)
+    with pytest.raises(RuntimeError, match="word-fidelity"):
+        sync_legal.sync_one(ENTRY, lock, update=False, force=False)

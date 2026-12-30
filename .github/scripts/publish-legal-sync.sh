@@ -23,6 +23,18 @@ if [[ -n "$previous" ]]; then
   fi
 fi
 
+# A failed document has the version from main here. Rewriting the branch would drop its newer version that waits there.
+if [[ "$result" == partial && -n "$previous" ]]; then
+  pending=$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$previous" \
+    --jq '.files[]?.filename | select(test("^content/legal/[^/]+\\.md$"))')
+  while IFS= read -r path; do
+    if [[ -n "$path" && -z "$(git status --porcelain -- "$path")" ]]; then
+      echo "::warning::$branch keeps the update of $path that this partial sync could not repeat. Merge the pull request or rerun the sync."
+      exit 0
+    fi
+  done <<< "$pending"
+fi
+
 source_revision=$(git rev-parse HEAD)
 require_current_main() {
   local main

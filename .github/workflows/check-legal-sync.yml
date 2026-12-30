@@ -44,7 +44,8 @@ jobs:
           if [[ -f "$RUNNER_TEMP/legal-report.md" ]]; then
             cat "$RUNNER_TEMP/legal-report.md" >> "$GITHUB_STEP_SUMMARY"
           fi
-          if [[ "$code" == 2 ]]; then
+          # Wrong arguments also give 2, but no report.
+          if [[ "$code" == 2 && -f "$RUNNER_TEMP/legal-report.md" ]]; then
             echo "::notice::The sync would change some documents, see the run summary. Rebuild them with sync_legal.py --update."
             exit 0
           fi
