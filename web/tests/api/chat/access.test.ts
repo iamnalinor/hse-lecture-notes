@@ -28,6 +28,7 @@ import { seedChatAuth } from "../../support/chat-auth.ts";
 vi.mock("#web/api/chat/widgets.ts", () => ({
   getBrowserFingerprint: vi.fn(),
   loadTelegramSdk: () => null,
+  preloadTelegramSdk: () => undefined,
   requestTurnstileToken: vi.fn(),
   openTelegramLoginPopup: vi.fn(),
   subscribeTurnstileCancellation: vi.fn(),

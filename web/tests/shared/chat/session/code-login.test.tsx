@@ -45,8 +45,7 @@ it("opens Telegram popup directly when SDK is ready and never fetches bot availa
 });
 
 it.each([
-  ["sdk timeout", new TelegramLoginError("sdk_unavailable", "timeout")],
-  ["sdk load failure", new TelegramLoginError("sdk_unavailable", "load")],
+  ["a missing sdk", new TelegramLoginError("sdk_unavailable")],
   ["csp block", new TelegramLoginError("blocked")],
 ])("opens the code dialog instead of an error on %s", async (_label, error) => {
   seedChatAuth({ browserToken: "browser-1" });
@@ -123,9 +122,7 @@ it.each([
 it("shows a retryable error and never opens an empty dialog when availability fails", async () => {
   seedChatAuth({ browserToken: "browser-1" });
   const chat = await openChat();
-  vi.mocked(loginViaTelegram).mockRejectedValueOnce(
-    new TelegramLoginError("sdk_unavailable", "load"),
-  );
+  vi.mocked(loginViaTelegram).mockRejectedValueOnce(new TelegramLoginError("sdk_unavailable"));
   vi.mocked(fetchTelegramCodeBot)
     .mockRejectedValueOnce(new Error("HTTP 503"))
     .mockResolvedValueOnce("hse_notes_bot");

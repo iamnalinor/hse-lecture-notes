@@ -996,7 +996,7 @@ test("the guest limit offers a code login when the Telegram script fails", async
   await login.click();
   await expect(codeDialog(page)).toBeVisible();
   await expect(loginStatus(page)).toBeEmpty();
-  expect(requests).toBe(2);
+  expect(requests).toBe(1);
   await page.keyboard.press("Escape");
   await expect(codeDialog(page)).toBeHidden();
   await expect(login).toBeEnabled();
@@ -1028,14 +1028,13 @@ test("a failed Telegram account switch clears its error on send and keeps the ac
   mock.complete();
 });
 
-test("a guest login offers a code after five seconds and retries Telegram while the first request hangs", async ({
+test("a hanging Telegram script gives way to a code three seconds after the chat opens and loads again on reopening", async ({
   page,
 }) => {
   await page.clock.install();
   await mockGuestChat(page);
   await mockCodeBot(page);
   const exchanges = await mockTelegramExchange(page);
-  const releaseRetry = await delayTelegram(page);
   // Keep the first request in flight even when the application removes the script element.
   await page.route(telegramScript, () => undefined, { times: 1 });
   const preload = page.waitForRequest(telegramScript);
@@ -1044,15 +1043,20 @@ test("a guest login offers a code after five seconds and retries Telegram while 
   const login = guestLogin(page);
   await login.click();
   await expect(login).toBeDisabled();
-  await page.clock.fastForward(5000);
+  await page.clock.fastForward(3000);
   await expect(codeDialog(page)).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(codeDialog(page)).toBeHidden();
-  await expect(login).toBeEnabled();
-  const requestedAgain = page.waitForRequest(telegramScript);
   await login.click();
+  await expect(codeDialog(page)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(codeDialog(page)).toBeHidden();
+
+  await page.getByRole("button", { name: "Закрыть чат" }).click();
+  const requestedAgain = page.waitForResponse(telegramScript);
+  await page.getByTitle("Чат с ИИ").click();
   await requestedAgain;
-  releaseRetry();
+  await guestLogin(page).click();
   await expect(page.getByText(/Ты вошел как Albert/u)).toBeVisible();
   expect(exchanges).toEqual(["browser-e2e"]);
 });

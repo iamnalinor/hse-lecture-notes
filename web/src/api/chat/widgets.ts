@@ -155,49 +155,72 @@ const telegramSdk = (): TelegramLoginSdk | undefined => {
   return typeof sdk?.auth === "function" ? sdk : undefined;
 };
 
-const telegramScript = { src: TELEGRAM_SDK_URL };
-const waitForTelegramSdk = async (
-  purpose: "login" | "preload",
-  signal?: AbortSignal,
-): Promise<void> => {
-  let timeout: ReturnType<typeof globalThis.setTimeout> | undefined;
-  const wait = { hasTimedOut: false };
-  try {
-    const script = loadExternalScript(
-      telegramScript.src,
-      TELEGRAM_SDK_ID,
-      () => telegramSdk() !== undefined,
-    );
-    if (purpose === "login") {
-      timeout = globalThis.setTimeout(() => {
-        wait.hasTimedOut = true;
-        // Removing the script may still leave a request in flight for the same URL.
-        telegramScript.src = `${TELEGRAM_SDK_URL}?retry=${Date.now()}`;
-        script.discard();
-      }, 5000);
+/**
+How long a login may wait for the SDK, counted from the start of the load and not from the click.
+Where Telegram is reachable the script takes well under two seconds; a blocked request just hangs.
+*/
+const TELEGRAM_SDK_TIMEOUT_MS = 3000;
+
+type TelegramLoad = {
+  hasFailed: boolean;
+  readonly script: ScriptLoad;
+  readonly finished: Promise<void>;
+};
+const telegram: { load: null | TelegramLoad } = { load: null };
+
+const startTelegramLoad = (): TelegramLoad => {
+  const previous = telegram.load;
+  previous?.script.discard();
+  const script = loadExternalScript(
+    // Removing the script may still leave a request in flight for the same URL.
+    previous === null ? TELEGRAM_SDK_URL : `${TELEGRAM_SDK_URL}?retry=${Date.now()}`,
+    TELEGRAM_SDK_ID,
+    () => telegramSdk() !== undefined,
+  );
+  const { promise: timedOut, resolve } = Promise.withResolvers<undefined>();
+  const timeout = globalThis.setTimeout(() => {
+    resolve(undefined);
+  }, TELEGRAM_SDK_TIMEOUT_MS);
+  const finish = async (): Promise<void> => {
+    try {
+      await Promise.race([script.loaded, timedOut]);
+    } catch {
+      // The missing SDK below covers a failed request too.
     }
-    await (signal === undefined ? script.loaded : awaitWithSignal(script.loaded, signal));
-    if (telegramSdk() === undefined) {
-      script.discard();
-    }
-  } catch {
-    if (signal?.aborted === true) {
-      throw new TelegramLoginCancelled();
-    }
-  } finally {
     globalThis.clearTimeout(timeout);
+    // A slow script stays on the page: if it arrives later, the next click opens the popup.
+    load.hasFailed = telegramSdk() === undefined;
+  };
+  const load: TelegramLoad = { hasFailed: false, script, finished: finish() };
+  telegram.load = load;
+  return load;
+};
+
+const waitForTelegramSdk = async (signal?: AbortSignal): Promise<void> => {
+  const load = telegram.load ?? startTelegramLoad();
+  try {
+    await (signal === undefined ? load.finished : awaitWithSignal(load.finished, signal));
+  } catch {
+    throw new TelegramLoginCancelled();
   }
-  if (purpose === "login" && telegramSdk() === undefined) {
-    throw new TelegramLoginError("sdk_unavailable", wait.hasTimedOut ? "timeout" : "load");
+  if (telegramSdk() === undefined) {
+    throw new TelegramLoginError("sdk_unavailable");
   }
 };
 
-/** A ready SDK returns null so the caller can open the popup in the click stack, without awaiting. */
-export const loadTelegramSdk = (
-  purpose: "login" | "preload",
-  signal?: AbortSignal,
-): null | Promise<void> =>
-  telegramSdk() === undefined ? waitForTelegramSdk(purpose, signal) : null;
+/** Starts loading the SDK when the chat opens, again if the previous load failed. */
+export const preloadTelegramSdk = (): void => {
+  if (telegramSdk() === undefined && telegram.load?.hasFailed !== false) {
+    startTelegramLoad();
+  }
+};
+
+/**
+Waits for the load started by `preloadTelegramSdk` and rejects at once if it has already failed.
+A ready SDK returns null so the caller can open the popup in the click stack, without awaiting.
+*/
+export const loadTelegramSdk = (signal?: AbortSignal): null | Promise<void> =>
+  telegramSdk() === undefined ? waitForTelegramSdk(signal) : null;
 
 const warmupTurnstile = async (siteKey: string, hooks: TurnstileHooks): Promise<void> => {
   try {

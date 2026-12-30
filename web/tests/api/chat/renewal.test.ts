@@ -12,6 +12,7 @@ import { sessionTokens } from "../../support/session-tokens.ts";
 vi.mock("#web/api/chat/widgets.ts", () => ({
   getBrowserFingerprint: vi.fn().mockResolvedValue("fingerprint"),
   loadTelegramSdk: () => null,
+  preloadTelegramSdk: () => undefined,
   requestTurnstileToken: vi.fn(),
   openTelegramLoginPopup: vi.fn(),
   subscribeTurnstileCancellation: () => vi.fn(),

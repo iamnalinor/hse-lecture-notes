@@ -235,7 +235,7 @@ export const loginViaTelegram = async (
 ): Promise<{ readonly user: ChatUser; readonly tier: ChatTier }> => {
   const { browserToken, sessionToken } = readStoredAuth();
   const expectedLogin = loginKey(sessionToken);
-  const pending = loadTelegramSdk("login", waitSignal);
+  const pending = loadTelegramSdk(waitSignal);
   if (pending !== null) {
     await pending;
     if (waitSignal?.aborted === true || readLoginKey() !== expectedLogin) {

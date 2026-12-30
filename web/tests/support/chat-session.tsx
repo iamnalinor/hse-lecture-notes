@@ -36,7 +36,7 @@ vi.mock("#web/api/chat/stream.ts", () => ({ openChatMessageStream: vi.fn() }));
 vi.mock("#web/api/chat/widgets.ts", () => ({
   cancelActiveTurnstile: vi.fn(),
   warmupChatWidgets: vi.fn(),
-  loadTelegramSdk: () => Promise.resolve(),
+  preloadTelegramSdk: () => undefined,
 }));
 
 export const mount = () =>
