@@ -1,0 +1,185 @@
+import type { TrackedD1 } from "../db";
+import type { Env, FetchLike } from "../types";
+
+import { completeTelegramLogin } from "../auth/complete-login";
+import { resolveBrowserToken } from "../auth/session";
+import { clientIp } from "../http/ip-address";
+import { BROWSER_TOKEN_MESSAGE } from "../http/public-error";
+import { rateLimitHeaders } from "../rate-limit/limiter";
+import { networkKey } from "../rate-limit/network-key";
+import { isNonEmpty } from "../text";
+import { extractBotIdFromToken } from "./bot-api";
+import {
+  consumeLoginCodeAtomic,
+  GUESS_LIMIT_BROWSER,
+  GUESS_LIMIT_GLOBAL,
+  GUESS_LIMIT_NETWORK,
+  type GuessSlot,
+  hashLoginCode,
+  readTelegramLoginBotUsername,
+  refundGuessSlots,
+  tryConsumeGuessSlot,
+} from "./code-repo";
+import { notifyTelegramLogin } from "./login-notify";
+
+const LOGIN_CODE_RE = /^\d{6}$/u;
+const INVALID_CODE_MESSAGE =
+  "Код не подошел или устарел. Нажми «Старт» в боте еще раз, придет новый.";
+const RATE_LIMITED_MESSAGE = "Слишком много попыток входа. Попробуй позже.";
+const UNAVAILABLE_MESSAGE = "Вход по коду сейчас недоступен.";
+
+export async function handleTelegramCodeAvailability(
+  env: Env,
+  db: TrackedD1,
+): Promise<{ status: number; body: Record<string, unknown> }> {
+  const tokenBotId = extractBotIdFromToken(env.TELEGRAM_BOT_TOKEN);
+  if (tokenBotId === null || tokenBotId !== env.TELEGRAM_CLIENT_ID.trim()) {
+    return {
+      status: 503,
+      body: { code: "telegram_code_unavailable", message: UNAVAILABLE_MESSAGE },
+    };
+  }
+  const botUsername = await readTelegramLoginBotUsername(db);
+  if (!isNonEmpty(botUsername)) {
+    return {
+      status: 503,
+      body: { code: "telegram_code_unavailable", message: UNAVAILABLE_MESSAGE },
+    };
+  }
+  return { status: 200, body: { botUsername } };
+}
+
+type GuessReservation =
+  | { allowed: false; retryAfterSec: number }
+  | { allowed: true; sharedSlots: GuessSlot[]; browserSlot: GuessSlot };
+
+async function reserveGuessLimits(
+  db: TrackedD1,
+  { browserId, netKey, nowMs }: { browserId: string; netKey: string; nowMs: number },
+): Promise<GuessReservation> {
+  const browser = await tryConsumeGuessSlot(db, {
+    scopeKey: `br:${browserId}`,
+    limit: GUESS_LIMIT_BROWSER,
+    nowMs,
+  });
+  if (!browser.allowed) {
+    return browser;
+  }
+
+  const network = await tryConsumeGuessSlot(db, {
+    scopeKey: `net:${netKey}`,
+    limit: GUESS_LIMIT_NETWORK,
+    nowMs,
+  });
+  if (!network.allowed) {
+    await refundGuessSlots(db, [browser.slot]);
+    return network;
+  }
+
+  const global = await tryConsumeGuessSlot(db, {
+    scopeKey: "global",
+    limit: GUESS_LIMIT_GLOBAL,
+    nowMs,
+  });
+  if (!global.allowed) {
+    await refundGuessSlots(db, [browser.slot, network.slot]);
+    return global;
+  }
+
+  return { allowed: true, browserSlot: browser.slot, sharedSlots: [network.slot, global.slot] };
+}
+
+export type CodeLoginOptions = {
+  nowMs?: number;
+  fetchImpl?: FetchLike;
+  defer?: (work: Promise<unknown>) => void;
+};
+
+async function finishCodeLogin(
+  context: { env: Env; db: TrackedD1; request: Request },
+  resolved: {
+    browser: { browserId: string; browserToken: string };
+    account: { telegramId: number; telegramName: string };
+    slots: GuessSlot[];
+    nowMs: number;
+  },
+  options: CodeLoginOptions,
+): Promise<{ status: number; body: Record<string, unknown> }> {
+  // A successful login must not use up shared (network/global) guessing limits.
+  await refundGuessSlots(context.db, resolved.slots);
+  const completed = await completeTelegramLogin(
+    { env: context.env, db: context.db },
+    { browser: resolved.browser, account: resolved.account, nowMs: resolved.nowMs },
+  );
+  const notification = notifyTelegramLogin(
+    context.env,
+    {
+      telegramId: resolved.account.telegramId,
+      nowMs: resolved.nowMs,
+      userAgent: context.request.headers.get("User-Agent"),
+    },
+    options.fetchImpl ?? fetch,
+  );
+  if (options.defer === undefined) {
+    await notification;
+  } else {
+    options.defer(notification);
+  }
+  return (
+    completed ?? {
+      status: 401,
+      body: { code: "invalid_login_code", message: INVALID_CODE_MESSAGE },
+    }
+  );
+}
+
+export async function handleTelegramCodeLogin(
+  context: { env: Env; db: TrackedD1; request: Request; body: { code?: unknown } },
+  options: CodeLoginOptions = {},
+): Promise<{ status: number; body: Record<string, unknown>; headers?: Headers }> {
+  const { env, db, request, body } = context;
+  const btCheck = await resolveBrowserToken(
+    env.BROWSER_TOKEN_SECRET,
+    request.headers.get("X-Browser-Token"),
+  );
+  if (btCheck.status === "missing") {
+    return {
+      status: 401,
+      body: { code: "browser_token_required", message: BROWSER_TOKEN_MESSAGE },
+    };
+  }
+
+  // Reject malformed codes before touching D1 so garbage cannot spend D1 writes or rate limits.
+  const code = typeof body.code === "string" ? body.code : "";
+  if (!LOGIN_CODE_RE.test(code)) {
+    return { status: 400, body: { code: "invalid_login_code", message: INVALID_CODE_MESSAGE } };
+  }
+
+  const nowMs = options.nowMs ?? Date.now();
+  const limits = await reserveGuessLimits(db, {
+    browserId: btCheck.browserId,
+    netKey: networkKey(clientIp(request)),
+    nowMs,
+  });
+  if (!limits.allowed) {
+    return {
+      status: 429,
+      headers: rateLimitHeaders(limits.retryAfterSec),
+      body: {
+        code: "login_code_rate_limited",
+        message: RATE_LIMITED_MESSAGE,
+        retryAfterSec: limits.retryAfterSec,
+      },
+    };
+  }
+
+  const codeHash = await hashLoginCode(env.ALLOWANCE_JWT_SECRET, code);
+  const account = await consumeLoginCodeAtomic(db, { codeHash, nowMs });
+  return account === null
+    ? { status: 401, body: { code: "invalid_login_code", message: INVALID_CODE_MESSAGE } }
+    : await finishCodeLogin(
+        context,
+        { browser: btCheck, account, slots: [limits.browserSlot, ...limits.sharedSlots], nowMs },
+        options,
+      );
+}

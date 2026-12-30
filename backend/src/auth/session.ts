@@ -1,26 +1,23 @@
 import type { TrackedD1 } from "../db";
 import type { Env, SessionJwtPayload } from "../types";
 
-import { claimGuestThreadsStatement } from "../chat/thread-repo";
 import {
   bytesToBase64Url,
   decodeJwtUnverified,
   type JwksDocument,
-  signHs256Jwt,
   verifyBrowserToken,
   verifyHs256Jwt,
   verifyRs256JwtWithJwks,
 } from "../crypto";
 import { BROWSER_TOKEN_MESSAGE } from "../http/public-error";
 import { MAX_CHAT_BODY_BYTES } from "../http/request-json";
-import { loadPolicy } from "../quotas/policy";
-import { claimRunningGuestRunsStatement, moveRecentRunOwnerStatement } from "../quotas/usage-repo";
 import { isNonEmpty } from "../text";
+import { completeTelegramLogin, formatTelegramDisplayName, issueSession } from "./complete-login";
 import { telegramKeysFor } from "./telegram-jwks";
-import { loadAccountTier } from "./tiers";
+
+export { issueSession } from "./complete-login";
 
 const LOGIN_FAILED_MESSAGE = "Telegram не подтвердил вход. Попробуй войти еще раз.";
-const MIGRATION_IDEMPOTENCY_WINDOW_MS = 10 * 60_000;
 
 const TURNSTILE_TIMEOUT_MS = 10_000;
 
@@ -79,25 +76,6 @@ export async function verifyActiveSession(
     telegramName: payload.tgName,
     expiresAt: payload.exp * 1000,
   };
-}
-
-/** A new login gets a distinct id even for the same account and second. Renewal keeps it. */
-export async function issueSession(
-  env: Pick<Env, "ALLOWANCE_JWT_SECRET">,
-  account: { telegramId: number; telegramName: string; browserId: string; loginId?: string },
-  { sessionTtlMs, nowMs }: { sessionTtlMs: number; nowMs: number },
-): Promise<{ sessionToken: string; expiresAt: number }> {
-  const exp = Math.floor((nowMs + sessionTtlMs) / 1000);
-  const sessionToken = await signHs256Jwt(env.ALLOWANCE_JWT_SECRET, {
-    typ: "session_v2",
-    sid: account.loginId ?? crypto.randomUUID(),
-    tgId: account.telegramId,
-    tgName: account.telegramName,
-    browserId: account.browserId,
-    iat: Math.floor(nowMs / 1000),
-    exp,
-  } satisfies SessionJwtPayload);
-  return { sessionToken, expiresAt: exp * 1000 };
 }
 
 export async function sessionRenewal(
@@ -249,11 +227,11 @@ export async function verifyTelegramIdToken(
     return null;
   }
 
-  const name = typeof claims.name === "string" ? claims.name.trim() : "";
-  const username =
-    typeof claims.preferred_username === "string" ? claims.preferred_username.trim() : "";
-  const fallbackName = isNonEmpty(username) ? username : `Пользователь ${telegramId}`;
-  const telegramName = isNonEmpty(name) ? name : fallbackName;
+  const telegramName = formatTelegramDisplayName({
+    telegramId,
+    name: typeof claims.name === "string" ? claims.name : null,
+    username: typeof claims.preferred_username === "string" ? claims.preferred_username : null,
+  });
 
   return { telegramId, telegramName, expiresAt: claims.exp * 1000 };
 }
@@ -302,44 +280,19 @@ export async function handleTelegramLogin(
     };
   }
 
-  const policy = await loadPolicy(db);
-  const tier = await loadAccountTier(db, verified.telegramId);
-
-  const issued = await issueSession(
-    env,
-    { ...verified, browserId: btCheck.browserId },
+  const completed = await completeTelegramLogin(
+    { env, db },
     {
+      browser: btCheck,
+      account: verified,
       nowMs,
-      sessionTtlMs: policy.sessionTtlMs,
+      isStillValid: () => verified.expiresAt > Date.now(),
     },
   );
-
-  if (verified.expiresAt <= Date.now()) {
-    return {
+  return (
+    completed ?? {
       status: 401,
       body: { code: "invalid_telegram_token", message: LOGIN_FAILED_MESSAGE },
-    };
-  }
-  // Claim guest threads, running requests and recent retry keys in one transaction.
-  const owner = { telegramId: verified.telegramId, browserId: btCheck.browserId, nowMs };
-  await db.batch([
-    claimGuestThreadsStatement(db, owner),
-    claimRunningGuestRunsStatement(db, owner),
-    moveRecentRunOwnerStatement(db, {
-      fromOwnerKey: `br:${owner.browserId}`,
-      toOwnerKey: `tg:${owner.telegramId}`,
-      createdSince: nowMs - MIGRATION_IDEMPOTENCY_WINDOW_MS,
-      nowMs,
-    }),
-  ]);
-
-  return {
-    status: 200,
-    body: {
-      ...issued,
-      browserToken: btCheck.browserToken,
-      tier,
-      user: { id: verified.telegramId, name: verified.telegramName },
-    },
-  };
+    }
+  );
 }

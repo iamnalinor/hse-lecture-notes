@@ -206,6 +206,7 @@ describe("rate limit binding", () => {
       ["RELAY_RATE_LIMIT_PER_BROWSER", true, 60],
       ["RELAY_RATE_LIMIT_PER_NETWORK", true, 60],
       ["GRADES_RATE_LIMIT_PER_NETWORK", true, 60],
+      ["TELEGRAM_WEBHOOK_INSTALL_RATE_LIMIT", true, 60],
     ]);
     // The numbers live in one place, next to their reasons; the unit tests count by the same ones.
     expect(Object.fromEntries(limits.map(({ name, simple }) => [name, simple.limit]))).toEqual(

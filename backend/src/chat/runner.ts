@@ -7,6 +7,7 @@ import { TrackedD1 } from "../db";
 import { classifyError } from "../http/public-error";
 import { createLlmProvider } from "../llm/provider";
 import { loadPolicy } from "../quotas/policy";
+import { purgeExpiredTelegramLoginRows } from "../telegram/code-repo";
 import { executeAgentRun } from "./agent-loop";
 import { type AcceptedMessage, metaFrame } from "./send-route";
 
@@ -73,6 +74,7 @@ export class ChatRunner extends DurableObject<Env> {
   /** Each cron or alarm invocation processes one bounded archive batch. */
   async runDailyArchive(): Promise<ArchiveBatchStats> {
     const db = new TrackedD1(this.env.DB);
+    await purgeExpiredTelegramLoginRows(db, Date.now());
     const storage =
       this.env.ARCHIVE_BUCKET === undefined ? null : r2ToArchiveStorage(this.env.ARCHIVE_BUCKET);
     if (storage === null) {

@@ -3,6 +3,7 @@ import type { Env, FetchLike } from "../types";
 
 import { logEvent } from "../logger";
 import { claimAlertLease, markAlertSent } from "../service-config-repo";
+import { sendTelegramMessage } from "../telegram/bot-api";
 import { isNonEmpty } from "../text";
 
 export type AlertKey =
@@ -66,35 +67,21 @@ async function hasDelivered(
   env: AlertEnv,
   { alert, message, fetchImpl }: { alert: Alert; message: string; fetchImpl: FetchLike },
 ): Promise<boolean> {
-  let isDelivered: boolean;
-  let status: number | undefined;
-  try {
-    const resp = await fetchImpl(
-      `https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`,
-      {
-        method: "POST",
-        signal: AbortSignal.timeout(15_000),
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          chat_id: env.OWNER_TELEGRAM_ID,
-          text: `[hse-lecture-notes-api] ${message}`,
-          disable_web_page_preview: true,
-        }),
-      },
-    );
-    status = resp.status;
-    const result = resp.ok ? await resp.json<{ ok?: boolean }>() : undefined;
-    isDelivered = result?.ok === true;
-  } catch {
-    // Network errors may include the bot token in the URL.
-    isDelivered = false;
-  }
-  if (!isDelivered && typeof alert !== "string") {
+  const response = await sendTelegramMessage(
+    env.TELEGRAM_BOT_TOKEN ?? "",
+    {
+      chat_id: env.OWNER_TELEGRAM_ID ?? "",
+      text: `[hse-lecture-notes-api] ${message}`,
+      disable_web_page_preview: true,
+    },
+    fetchImpl,
+  );
+  if (typeof alert !== "string" && !response.ok) {
     logEvent("error", "workflow_alert", {
       key: alert.key,
-      status,
+      status: response.status,
       message: "Telegram delivery failed",
     });
   }
-  return isDelivered;
+  return response.ok;
 }
