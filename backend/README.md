@@ -58,11 +58,11 @@ Workers rate limit bindings (`ratelimits` in `wrangler.jsonc`) track requests pe
 - `POST /v1/allowance` and `GET /v1/account` return JSON with `code: "rate_limited"`, `message`, and `retryAfterSec: 60`. Both expose `Retry-After` via `Access-Control-Expose-Headers`. The site also reads `retryAfterSec` from the body.
 - The eJudge WebSocket upgrade (`GET /v1/ejudge/ws/<host>:<port>`) returns an empty body when either the browser or network limit refuses it. This response omits `Access-Control-Expose-Headers`.
 
-| Binding                            | Counts                                                 | Limit            | Why                                                                                    |
-| ---------------------------------- | ------------------------------------------------------ | ---------------- | -------------------------------------------------------------------------------------- |
-| `ALLOWANCE_RATE_LIMIT_PER_NETWORK` | `POST /v1/allowance` and `GET /v1/account`, by network | 15 / minute each | Separate counters (`account:` prefix) keep chat reads from consuming captcha attempts. |
-| `RELAY_RATE_LIMIT_PER_BROWSER`     | Relay connections, by `browserId`                      | 30 / minute      | Bounds connections opened with one allowance.                                          |
-| `RELAY_RATE_LIMIT_PER_NETWORK`     | Relay connections, by network                          | 60 / minute      | Bounds connections across browsers on one network.                                     |
+| Binding                               | Counts                                                 | Limit            | Why                                                                                    |
+| ------------------------------------- | ------------------------------------------------------ | ---------------- | -------------------------------------------------------------------------------------- |
+| `ALLOWANCE_RATE_LIMIT_PER_NETWORK`    | `POST /v1/allowance` and `GET /v1/account`, by network | 15 / minute each | Separate counters (`account:` prefix) keep chat reads from consuming captcha attempts. |
+| `RELAY_RATE_LIMIT_PER_BROWSER`        | Relay connections, by `browserId`                      | 30 / minute      | Bounds connections opened with one allowance.                                          |
+| `RELAY_RATE_LIMIT_PER_NETWORK`        | Relay connections, by network                          | 60 / minute      | Bounds connections across browsers on one network.                                     |
 | `GRADES_RATE_LIMIT_PER_NETWORK`       | Grade lookups, by network                              | 10 / minute      | A visit takes one lookup.                                                              |
 | `TELEGRAM_WEBHOOK_INSTALL_RATE_LIMIT` | `POST /v1/telegram/webhook/install`, global            | 6 / minute       | Bounds repeated webhook installation calls while allowing deploy retries.              |
 
