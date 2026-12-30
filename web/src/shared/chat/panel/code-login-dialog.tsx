@@ -1,6 +1,7 @@
 import {
   type ChangeEvent,
   type ClipboardEvent,
+  Fragment,
   type JSX,
   useEffect,
   useRef,
@@ -9,7 +10,7 @@ import {
 
 import { ModalDialog } from "#web/shared/ui/modal-dialog.tsx";
 
-import type { CodeLoginStatus } from "../session/use-code-login.ts";
+import type { CodeLoginDialogState, CodeLoginStatus } from "../session/use-code-login.ts";
 
 import { useChat } from "../session/context.tsx";
 import { BotSteps } from "./code-login-steps.tsx";
@@ -36,6 +37,9 @@ const isErrorStatus = (status: CodeLoginStatus): boolean =>
 const statusClassName = (status: CodeLoginStatus): string => {
   if (status.kind === "ok") {
     return "ai-code-otp is-ok";
+  }
+  if (status.kind === "invalid") {
+    return "ai-code-otp is-bad is-rejected";
   }
   if (isErrorStatus(status)) {
     return "ai-code-otp is-bad";
@@ -199,7 +203,11 @@ const OtpSection = ({
             <span className="contents" key={index}>
               {index === 3 && <span className="ai-otp-gap" />}
               <span className={index === activeCell ? "ai-otp-cell is-on" : "ai-otp-cell"}>
-                {digits[index] ?? ""}
+                {digits[index] !== undefined && (
+                  <span className="ai-otp-digit" key={digits[index]}>
+                    {digits[index]}
+                  </span>
+                )}
               </span>
             </span>
           ))}
@@ -226,27 +234,51 @@ const OtpSection = ({
         />
       </div>
       <p aria-live="polite" className="ai-code-msg" id="ai-code-status" role="status">
-        <StatusMessage onRetry={onRetry} status={status} />
+        <span className="ai-fade" key={status.kind}>
+          <StatusMessage onRetry={onRetry} status={status} />
+        </span>
       </p>
     </div>
   );
+};
+
+/** What the card shows: the current login or, while the card fades out, the one just closed. */
+const useShownLogin = (login: CodeLoginDialogState | null, isCheckOpen: boolean) => {
+  const [isShown, setIsShown] = useState(false);
+  // Each opening starts with empty cells, even one that interrupts the previous fade.
+  const [opening, setOpening] = useState(0);
+  const [content, setContent] = useState<CodeLoginDialogState | null>(null);
+  // A browser check already on screen comes first: this dialog would cover it.
+  if (!isShown && login !== null && !isCheckOpen) {
+    setIsShown(true);
+    setOpening(opening + 1);
+  }
+  if (isShown && login === null) {
+    setIsShown(false);
+  }
+  const isOpen = isShown && login !== null;
+  if (isOpen && content !== login) {
+    setContent(login);
+  }
+  return {
+    clearContent: () => {
+      setContent(null);
+    },
+    content,
+    isOpen,
+    opening,
+  };
 };
 
 export const CodeLoginDialog = (): JSX.Element | null => {
   const {
     clearCodeLoginStatus = noop,
     closeCodeLogin = noop,
-    codeLogin,
+    codeLogin: login = null,
     submitLoginCode = noopSubmit,
     turnstileOpen,
   } = useChat();
-  const hasLogin = codeLogin !== null && codeLogin !== undefined;
-  // A browser check already on screen comes first: this dialog would cover it.
-  const [isShown, setIsShown] = useState(false);
-  if (isShown ? !hasLogin : hasLogin && !turnstileOpen) {
-    setIsShown(hasLogin);
-  }
-  const isOpen = hasLogin && isShown;
+  const { clearContent, content, isOpen, opening } = useShownLogin(login, turnstileOpen);
   const returnFocusRef = useRef<HTMLElement | null>(null);
 
   return (
@@ -255,27 +287,27 @@ export const CodeLoginDialog = (): JSX.Element | null => {
       initialFocusSelector="#ai-code-input"
       isOpen={isOpen}
       onClose={() => {
-        returnFocusRef.current = codeLogin?.opener ?? null;
+        returnFocusRef.current = login?.opener ?? null;
         closeCodeLogin();
       }}
       onClosed={() => {
+        clearContent();
         returnFocusRef.current?.focus({ preventScroll: true });
         returnFocusRef.current = null;
       }}
       title="Вход через Telegram"
       titleId="ai-code-title"
     >
-      {isOpen && (
-        <>
-          <BotSteps botUsername={codeLogin.botUsername} key={codeLogin.botUsername} />
+      {content !== null && (
+        <Fragment key={opening}>
+          <BotSteps botUsername={content.botUsername} />
           <OtpSection
-            key={`otp:${codeLogin.botUsername}`}
             onClearStatus={clearCodeLoginStatus}
             onSubmit={submitLoginCode}
-            status={codeLogin.status}
+            status={content.status}
             turnstileOpen={turnstileOpen}
           />
-        </>
+        </Fragment>
       )}
     </ModalDialog>
   );

@@ -15,6 +15,23 @@
     transform: scale(0.6);
   }
 }
+@keyframes ai-otp-digit {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.9);
+  }
+}
+@keyframes ai-otp-shake {
+  20% {
+    transform: translateX(-6px);
+  }
+  45% {
+    transform: translateX(5px);
+  }
+  70% {
+    transform: translateX(-3px);
+  }
+}
 @keyframes ai-step-in {
   from {
     opacity: 0;
@@ -341,6 +358,16 @@
   line-height: 1;
   font-variant-numeric: tabular-nums;
   color: var(--ink);
+  transition:
+    border-color 150ms ease-out,
+    color 150ms ease-out,
+    opacity 150ms ease-out;
+}
+.ai-otp-digit {
+  animation: ai-otp-digit 140ms ease-out both;
+}
+.ai-code-otp.is-rejected .ai-otp-cells {
+  animation: ai-otp-shake 280ms ease-out;
 }
 .ai-otp-cell.is-on {
   border-color: var(--def);
@@ -1326,11 +1353,14 @@
   .ai-steps-body,
   .ai-steps-toggle svg,
   .ai-tip,
+  .ai-otp-cell,
   .ai-ico-swap > svg {
     transition: none !important;
   }
   .ai-enter,
   .ai-fade,
+  .ai-otp-digit,
+  .ai-code-otp.is-rejected .ai-otp-cells,
   .ai-step-enter,
   .ai-step-ic > *,
   .ai-step-res,

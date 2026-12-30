@@ -160,3 +160,31 @@ it("waits for a browser check already on screen, then stays open during the next
   expect(screen.getByRole("dialog", { name: "Вход через Telegram" })).toBeInTheDocument();
   expect(input).toHaveValue("123");
 });
+
+it("keeps the content while the card fades out and starts empty when reopened", () => {
+  vi.useFakeTimers();
+  try {
+    const view = renderOpen();
+    const input = screen.getByLabelText("Код из Telegram");
+    fireEvent.change(input, { target: { value: "123" } });
+
+    state.codeLogin = null;
+    view.rerender(<CodeLoginDialog />);
+    expect(input).toBeInTheDocument();
+    expect(input).toHaveValue("123");
+
+    // Reopened before the fade has ended.
+    state.codeLogin = { botUsername: "hse_notes_bot", status: IDLE_STATUS };
+    view.rerender(<CodeLoginDialog />);
+    expect(screen.getByLabelText("Код из Telegram")).toHaveValue("");
+
+    state.codeLogin = null;
+    view.rerender(<CodeLoginDialog />);
+    act(() => {
+      vi.runAllTimers();
+    });
+    expect(screen.queryByLabelText("Код из Telegram")).not.toBeInTheDocument();
+  } finally {
+    vi.useRealTimers();
+  }
+});
