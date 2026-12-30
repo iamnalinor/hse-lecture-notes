@@ -105,7 +105,7 @@ class SearchChunks(HTMLParser):
                 self.handle_data("$")
             elif role == "script":
                 target, start = self.scripts.pop()
-                target[start:] = [script_to_text(open_tag, "".join(target[start:]))]
+                target[start:] = [script_to_text(open_tag, "".join(target[start:]), "".join(target[:start]))]
             if open_tag == tag:
                 break
 

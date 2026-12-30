@@ -521,10 +521,14 @@ _MARKDOWN_MARK_RE = re.compile(r"\\(.)|<[^>]+>|\*")
 _LEGAL_HTML_INLINE_TAG_RE = re.compile(r"</?(?:strong|em|sup|sub|br)\b[^>]*>", re.IGNORECASE)
 
 
+def _text_before(match: re.Match[str]) -> str:
+    return match.string[max(0, match.start() - 20) : match.start()]
+
+
 def _html_table_to_text(match: re.Match[str]) -> str:
     # A cell is HTML, so an asterisk or a backslash in it is ordinary text.
     raw = _LEGAL_SCRIPT_RE.sub(
-        lambda m: script_to_text(m[1], re.sub(r"<[^>]+>", "", m[2])),
+        lambda m: script_to_text(m[1], re.sub(r"<[^>]+>", "", m[2]), _text_before(m)),
         match.group(0),
     )
     rows: list[str] = []
@@ -546,7 +550,10 @@ def _html_table_to_text(match: re.Match[str]) -> str:
 def _clean_legal_text(text: str) -> str:
     cleaned = _LEGAL_HTML_TABLE_RE.sub(_html_table_to_text, text)
     cleaned = _LEGAL_SCRIPT_RE.sub(
-        lambda m: script_to_text(m[1], _MARKDOWN_MARK_RE.sub(lambda mark: mark[1] or "", m[2])), cleaned
+        lambda m: script_to_text(
+            m[1], _MARKDOWN_MARK_RE.sub(lambda mark: mark[1] or "", m[2]), _text_before(m)
+        ),
+        cleaned,
     )
     cleaned = _LEGAL_HTML_INLINE_TAG_RE.sub("", cleaned)
     return html.unescape(cleaned).strip()

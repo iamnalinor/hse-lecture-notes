@@ -23,7 +23,7 @@ import pypandoc
 
 from .ooxml_numbering import ListMarker, NumberingTracker, W
 from .ooxml_source import M, is_minor_punctuation, is_on, read_part, run_script
-from .table_layout import TableCell, normalize_research_ordinals, scoring_table
+from .table_layout import LIST_PREFIX, TableCell, normalize_research_ordinals, scoring_table
 
 R_NS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
 A_NS = "http://schemas.openxmlformats.org/drawingml/2006/main"
@@ -49,6 +49,10 @@ _DOTLESS_CLAUSE_RE = re.compile(r"^(\d+)\s+[А-ЯЁA-Z]")
 _DOTLESS_SUBCLAUSE_RE = re.compile(r"^\d+(?:\.\d+){2,}(?=\s+[А-ЯЁа-яё])")
 _EXPLICIT_SUBITEM_RE = re.compile(r"^([а-яёa-z0-9]{1,3}\))\s+(.*)$")
 _EXPLICIT_DASH_RE = re.compile(r"^[-–—•]\s+(.*)$")
+# A number that nothing or a unit follows: «0,5 × С», «10 °C». A word makes it an item: «1-4 разряд», «2 курс».
+_BARE_NUMBER_RE = re.compile(r"\d[\d\s.,]*(?![\d\s.,]|[-–]\d|\w{2})")
+# One term, alone or before an operator. Prose after a formula is an item of a list.
+_FORMULA_TERM_RE = re.compile(r"\S+\s*(?:$|[×*·∙⋅/+=])")
 _TABLE_LABEL_RE = re.compile(r"^Таблица\s+\d+\.?$", re.IGNORECASE)
 _ROMAN_HEADING_RE = re.compile(r"^[IVXLCDM]+\.$")
 _NUMERIC_HEADING_RE = re.compile(r"^\d+\.$")
@@ -442,6 +446,8 @@ class _DocxConverter:
         self._used_footnotes: list[str] = []
         self._table_footnotes: list[str] = []
         self._footnotes_raw: dict[str, ET.Element] = {}
+        # Paragraphs where a dash at the start is a minus, not the mark of a list item.
+        self._minuses: set[ET.Element] = set()
         self._footnote_markers: dict[ET.Element, ListMarker | None] = {}
         self._rels: dict[str, tuple[str, str]] = {}
         self._fn_rels: dict[str, tuple[str, str]] = {}
@@ -475,7 +481,9 @@ class _DocxConverter:
             doc_root = read_part(z, "document")
             fn_root = read_part(z, "footnotes") if "word/footnotes.xml" in names else None
             expressions = list(doc_root.iter(f"{M}oMath"))
+            self._find_minuses(doc_root)
             if fn_root is not None:
+                self._find_minuses(fn_root)
                 expressions.extend(fn_root.iter(f"{M}oMath"))
                 self._load_footnotes(fn_root, doc_root, NumberingTracker(numbering_xml, styles_xml))
             self._office_math = _convert_office_math(expressions)
@@ -498,7 +506,33 @@ class _DocxConverter:
         for fid in dict.fromkeys(ref.get(f"{W}id", "") for ref in references):
             if fid in self._footnotes_raw:
                 for p in self._footnote_paragraphs(fid):
-                    self._footnote_markers[p] = numbering.next_marker(p)
+                    self._footnote_markers[p] = self._next_marker(p, numbering)
+
+    def _find_minuses(self, root: ET.Element) -> None:
+        """A dash is a minus before a bare number and on a line that continues a formula."""
+        for container in root.iter():
+            if container.tag not in (f"{W}body", f"{W}tc", f"{W}footnote"):
+                continue
+            in_formula = False
+            for block in _iter_children(container, f"{W}p", f"{W}tbl"):
+                if block.tag == f"{W}tbl":
+                    in_formula = False
+                    continue
+                text = _plain_text(block)
+                has_equals = "=" in text or any("=" in (node.text or "") for node in block.iter(f"{M}t"))
+                if not text and not has_equals:
+                    continue
+                line = re.sub(r"^[-–—]\s*", "", text)
+                if _BARE_NUMBER_RE.match(line) or (in_formula and _FORMULA_TERM_RE.match(line)):
+                    self._minuses.add(block)
+                continues = in_formula and (line != text or self._numbering.is_numbered(block))
+                in_formula = (has_equals or continues) and not text.endswith((";", ".", ":"))
+
+    def _next_marker(self, p: ET.Element, numbering: NumberingTracker) -> ListMarker | None:
+        marker = numbering.next_marker(p)
+        if marker is not None and marker.is_dash and p in self._minuses:
+            return dataclasses.replace(marker, text="–", is_bullet=False)
+        return marker
 
     def _footnote_paragraphs(self, fid: str) -> list[ET.Element]:
         return list(self._footnotes_raw[fid].iter(f"{W}p"))
@@ -1044,7 +1078,7 @@ class _DocxConverter:
         rendered = self._render_inlines(p)
         has_objects = any(node.tag in _OBJECT_TAGS for node in p.iter())
         # Word counts a blank paragraph of a list too and prints its number.
-        marker = self._numbering.next_marker(p)
+        marker = self._next_marker(p, self._numbering)
         if not rendered.strip():
             rendered = _with_marker(marker, "")
             plain = marker.text if marker and rendered else ""
@@ -1100,6 +1134,9 @@ class _DocxConverter:
             )
             return
         self._started_body = True
+        if marker is None and p in self._minuses and _EXPLICIT_DASH_RE.match(plain):
+            self._append_to_clause_or_body(escape_line_start(rendered))
+            return
         self._emit_body_paragraph(plain, rendered, marker, dotless_clause)
 
     def _render_table(self, tbl: ET.Element) -> str:
@@ -1188,7 +1225,11 @@ class _DocxConverter:
                 cell_parts: list[str] = []
                 for p in cell["paragraphs"]:
                     rendered = self._render_inlines(p, as_html=True, allow_footnotes=allow_fn_notes)
-                    if txt := _with_marker(self._numbering.next_marker(p), rendered, as_html=True):
+                    txt = _with_marker(self._next_marker(p, self._numbering), rendered, as_html=True)
+                    if p in self._minuses and txt[:1] in "-–—" and LIST_PREFIX.match(txt):
+                        # Written as an entity, the minus is not taken for the mark of a list item.
+                        txt = f"&#{ord(txt[0])};{txt[1:]}"
+                    if txt:
                         cell_parts.append(txt)
                 cells.append(TableCell(cell_parts, cell["colspan"], cell["rowspan"]))
             rows.append(cells)
@@ -1304,7 +1345,7 @@ class _DocxConverter:
             return end
         lines: list[str] = []
         centered = True
-        omits_heading = False
+        headings = omitted_headings = 0
         found = ""
         for i in range(start, min(start + _STAMP_BLOCKS, len(blocks))):
             block = blocks[i]
@@ -1315,18 +1356,18 @@ class _DocxConverter:
                     break
                 continue
             if _pstyle(block) in self._heading_styles:
-                # The file of an appendix may print its label as a heading above «к Положению о …».
-                if lines or not self._id_prefix or not _APPENDIX_STAMP_RE.fullmatch(plain):
+                # The file of an appendix may print its label and «к Положению о …» as headings.
+                if not self._id_prefix or not _APPENDIX_STAMP_RE.fullmatch(" ".join([*lines, plain])):
                     break
-                omits_heading = True
+                headings += 1
             lines.append(plain)
             centered = centered and _alignment(block) == "center"
             text = "\n".join(lines)
             if len(text) > _STAMP_LENGTH:
                 break
             if self._is_own_stamp(" ".join(lines)):
-                end, found = i + 1, "label"
-            elif omits_heading:
+                end, found, omitted_headings = i + 1, "label", headings
+            elif headings:
                 continue
             elif self._is_approval_stamp(text):
                 end, found = i + 1, "stamp"
@@ -1338,7 +1379,9 @@ class _DocxConverter:
             self._own_label_allowed = False
         if found in ("stamp", "title", "cover"):
             self._stamp_allowed = False
-        if (found == "label" and omits_heading) or (found == "title" and self._merged_title_suffix):
+        if found == "title" and self._merged_title_suffix:
+            omitted_headings = 1
+        for _ in range(omitted_headings):
             # Published links to these headings lead to the heading that the page prints instead of them.
             self._sec_counter += 1
             self._merged_title_suffix += f"[]{{#{self._unique_id(f'sec_{self._sec_counter}')}}}"

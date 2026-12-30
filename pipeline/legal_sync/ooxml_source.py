@@ -180,6 +180,7 @@ def _apply_run_styles(root: ET.Element, styles: _RunStyles) -> None:
     """Refuse text that Word hides or strikes out, and store the raised or lowered position in each run."""
     for paragraph in root.iter(f"{W}p"):
         visible = ""
+        shifts: set[str] = set()
         for run in paragraph.iter(f"{W}r"):
             if not any(map(_prints, run)):
                 continue
@@ -198,10 +199,19 @@ def _apply_run_styles(root: ET.Element, styles: _RunStyles) -> None:
             aligned = (
                 node.get(f"{W}val", "") for s in sources if (node := s.find(f"{W}vertAlign")) is not None
             )
-            run.set(_SCRIPT, {"superscript": "sup", "subscript": "sub"}.get(next(aligned, ""), ""))
+            script = {"superscript": "sup", "subscript": "sub"}.get(next(aligned, ""), "")
+            run.set(_SCRIPT, script)
+            if not script and not is_minor_punctuation(text):
+                shifted = (
+                    node.get(f"{W}val", "0") for s in sources if (node := s.find(f"{W}position")) is not None
+                )
+                shifts.add(next(shifted, "0"))
         # Between digits the same mark changes the number: 2,5 and 25.
         if re.search(rf"\d{_HIDDEN}+\d", visible):
             raise ValueError("Unsupported hidden or struck out text inside a number in DOCX")
+        # It may be an exponent or a matter of looks. A paragraph that is shifted as a whole reads the same.
+        if len(shifts) > 1:
+            raise ValueError("Unsupported text raised or lowered by hand in DOCX")
 
 
 def run_script(run: ET.Element) -> str:

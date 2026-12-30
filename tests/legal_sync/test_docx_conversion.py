@@ -1157,3 +1157,123 @@ def test_both_searches_keep_an_exponent_apart_from_the_number(tmp_path, exponent
     path.write_text(f"---\ntitle: Документ\n---\n\n{markdown}\n", encoding="utf-8")
     _, blocks = parse_legal_document(path, {"slug": "doc", "short_title": "Документ"}, 1)
     assert any(expected in block.statement_tex for block in blocks)
+
+
+BY_HAND = '<w:position w:val="10"/><w:sz w:val="16"/>'
+
+
+@pytest.mark.parametrize("in_table", [False, True])
+@pytest.mark.parametrize("exponent", ["2", "−3"])
+def test_exponent_raised_by_hand_stops_the_conversion(exponent, in_table):
+    text = paragraph("Доля 10", extra=run(f"<w:t>{exponent}</w:t>", BY_HAND))
+    with pytest.raises(ValueError, match="raised or lowered by hand"):
+        convert_docx_bytes(make_docx(table(text) if in_table else text))
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        paragraph("Доля 10", extra=run("<w:t>2</w:t>", BY_HAND + RAISED)),
+        paragraph("Доля 10", extra=run("<w:t>, </w:t>", BY_HAND) + run("<w:t>2</w:t>")),
+        f"<w:p>{run('<w:t>Доля 10</w:t>', BY_HAND)}{run('<w:t>, 2</w:t>', BY_HAND)}</w:p>",
+        paragraph("Доля 10, 2", extra=run("<w:t>!</w:t>", '<w:position w:val="0"/>')),
+    ],
+)
+def test_harmless_shift_of_text_does_not_stop_the_conversion(body):
+    assert re.fullmatch(r"Доля 10,? ?2!?", re.sub(r"\s+", " ", text_of(make_docx(body))))
+
+
+def dash_bullets(glyph: str) -> str:
+    return (
+        '<w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="bullet"/>'
+        f'<w:lvlText w:val="{glyph}"/></w:lvl></w:abstractNum>'
+        '<w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>'
+    )
+
+
+SECTION = paragraph("Раздел 1. Возврат", properties=CENTER)
+BULLET = '<w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>'
+
+
+@pytest.mark.parametrize("place", ["body", "clause", "table", "footnote"])
+@pytest.mark.parametrize("by_word", [False, True])
+@pytest.mark.parametrize(
+    "lines",
+    [
+        ["В = Сопл", "0,5 × Сгод,", "где Сгод – стоимость года обучения."],
+        ["В = Сопл", "Сгод × 0,5", "Скидка"],
+        ["Температура:", "10 °C", "20 °C"],
+    ],
+)
+def test_minus_at_the_start_of_a_line_stays(lines, by_word, place):
+    def line(text: str) -> str:
+        if text not in lines[1:] or text.startswith("где"):
+            return paragraph(text)
+        return paragraph(text, properties=BULLET) if by_word else paragraph(f"- {text}")
+
+    text = "".join(map(line, lines))
+    body = {"clause": paragraph("1. Размер возврата.") + text, "table": SECTION + table(text)}.get(
+        place, text
+    )
+    notes = None
+    if place == "footnote":
+        body = paragraph("Текст", extra=run('<w:footnoteReference w:id="1"/>'))
+        notes = f'<w:footnote w:id="1">{text}</w:footnote>'
+    raw = make_docx(body, numbering_xml=dash_bullets("\uf02d"), footnotes_xml=notes)
+    html = _render_pandoc_html(convert_docx_bytes(raw).markdown)
+    printed = re.sub(r"\s+", " ", html_to_text(html))
+    entries = legal_search_entries("doc", "Документ", "Документ", [], html)
+    for text in lines[1:]:
+        if not text.startswith("где"):
+            assert re.search(rf"[-–] {re.escape(text)}", printed)
+            if place in ("clause", "table"):
+                assert any(re.search(rf"[-–] {re.escape(text)}", entry["text"]) for entry in entries)
+
+
+@pytest.mark.parametrize("in_table", [False, True])
+@pytest.mark.parametrize(
+    "lines",
+    [
+        ["Разряды:", "1-4 разряд", "1–3 юношеский разряд"],
+        ["Студенты:", "2 курса", "3, 4 курсов"],
+        ["В = С;", "студенты", "аспиранты"],
+        ["Расчёт: 2 × 3 = 6,", "стоимость периода обучения", "стоимость кредита"],
+    ],
+)
+def test_items_of_a_list_with_dashes_stay_a_list(lines, in_table):
+    text = paragraph(lines[0]) + "".join(paragraph(f"– {line}") for line in lines[1:])
+    raw = make_docx(paragraph("1. Первый пункт.") + (table(text) if in_table else text))
+    assert _render_pandoc_html(convert_docx_bytes(raw).markdown).count("<li>") == 2
+
+
+def test_minus_after_a_line_break_in_a_list_item_stays():
+    extra = run('<w:br/><w:t xml:space="preserve">- 0,5 × Сгод</w:t>')
+    raw = make_docx(paragraph("- возврат В = Сопл", extra=extra) + paragraph("- прочее"))
+    html = _render_pandoc_html(convert_docx_bytes(raw).markdown)
+    assert "- 0,5 × Сгод" in html_to_text(html)
+
+
+def test_label_of_an_appendix_file_with_both_lines_styled_as_headings_goes():
+    styles = '<w:style w:type="paragraph" w:styleId="H1"><w:name w:val="heading 1"/></w:style>'
+    heading = '<w:pStyle w:val="H1"/>'
+    raw = make_docx(
+        paragraph("Приложение 1", properties=heading)
+        + paragraph("к Положению об аттестации студентов НИУ ВШЭ", properties=heading)
+        + paragraph("Порядок пересдач", properties=CENTER)
+        + paragraph("1. Первый пункт."),
+        styles_xml=styles,
+    )
+    conv = convert_docx_bytes(
+        raw, appendix_number=1, skip_title="Приложение 1. Порядок пересдач", parent_titles=(PARENT,)
+    )
+    assert "Приложение 1" not in conv.markdown and "к Положению" not in conv.markdown
+    assert "Первый пункт" in conv.markdown
+    # Links to both headings keep working.
+    assert all(f"app_1_sec_{number}" in conv.markdown + conv.merged_title_suffix for number in (1, 2))
+    assert losses(raw, conv.markdown, [*conv.approval_lines, "Порядок пересдач"]) == []
+
+
+def test_typed_mark_that_opens_a_note_is_not_an_exponent_in_search():
+    html = '<section id="sec_1"><h2>Раздел</h2><p>[9] <sup>2</sup> Всероссийским считается, с.г.о. <sub>n</sub> и [0;1]<sup>2</sup></p></section>'
+    entries = legal_search_entries("doc", "Документ", "Документ", [], html)
+    assert any("[9] 2 Всероссийским считается, с.г.о. _n и [0;1]^2" in entry["text"] for entry in entries)

@@ -30,6 +30,7 @@ _ROMAN_PAIRS = (
     (1, "I"),
 )
 _PLACEHOLDER_RE = re.compile(r"%(\d)")
+_DASH_BULLETS = frozenset("-–—−⎯\uf02d")  # The last one is the dash of the Symbol font.
 
 
 @dataclasses.dataclass(frozen=True)
@@ -47,6 +48,7 @@ class ListMarker:
     is_bullet: bool
     ilvl: int
     num_fmt: str
+    is_dash: bool = False  # Word turns a typed «- » into a bullet that looks like a dash.
 
 
 def _to_roman(n: int) -> str:
@@ -266,7 +268,8 @@ class NumberingTracker:
                 state[deeper] = None
 
         if spec.num_fmt == "bullet":
-            return ListMarker(text="•", is_bullet=True, ilvl=ilvl, num_fmt="bullet")
+            is_dash = spec.lvl_text.strip() in _DASH_BULLETS
+            return ListMarker(text="•", is_bullet=True, ilvl=ilvl, num_fmt="bullet", is_dash=is_dash)
 
         def _replace(m: re.Match[str]) -> str:
             ref_lvl = int(m.group(1)) - 1
