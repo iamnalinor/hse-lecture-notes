@@ -1202,6 +1202,9 @@ BULLET = '<w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>'
     [
         ["В = Сопл", "0,5 × Сгод,", "где Сгод – стоимость года обучения."],
         ["В = Сопл", "Сгод × 0,5", "Скидка"],
+        ["С.п.о. = П.с.о", "c.г.о.n х (норм.срок – n)"],
+        ["С.п.о. = П.с.о.", "c.г.о. n х 2,", "Сгод - Сдолг"],
+        ["В = Сопл", "Стоимость обучения х 0,5", "(Сгод - Сдолг) × 2"],
         ["Температура:", "10 °C", "20 °C"],
     ],
 )
@@ -1238,6 +1241,13 @@ def test_minus_at_the_start_of_a_line_stays(lines, by_word, place):
         ["Студенты:", "2 курса", "3, 4 курсов"],
         ["В = С;", "студенты", "аспиранты"],
         ["Расчёт: 2 × 3 = 6,", "стоимость периода обучения", "стоимость кредита"],
+        ["С.п.о. = П.с.о.", "стоимость периода обучения", "полная стоимость по договору"],
+        ["Скидка = 0,5 х Сгод.", "студенты", "экстерны"],
+        [
+            "Всего: 186 * 9 = 1674,",
+            "остаток, для него вычитается год: 1674 – 540*2 = 594",
+            "итог года: 5 х 2",
+        ],
     ],
 )
 def test_items_of_a_list_with_dashes_stay_a_list(lines, in_table):
@@ -1277,3 +1287,41 @@ def test_typed_mark_that_opens_a_note_is_not_an_exponent_in_search():
     html = '<section id="sec_1"><h2>Раздел</h2><p>[9] <sup>2</sup> Всероссийским считается, с.г.о. <sub>n</sub> и [0;1]<sup>2</sup></p></section>'
     entries = legal_search_entries("doc", "Документ", "Документ", [], html)
     assert any("[9] 2 Всероссийским считается, с.г.о. _n и [0;1]^2" in entry["text"] for entry in entries)
+
+
+@pytest.mark.parametrize("by_word", [False, True])
+def test_minus_in_a_table_with_one_line_per_cell_stays(by_word):
+    minus = paragraph("2", properties=BULLET) if by_word else paragraph("– 2")
+    rows = [
+        ("Основание", paragraph("Баллы")),
+        ("Просрочка", minus),
+        ("Дополнительное задание", paragraph("+ 1")),
+    ]
+    cells = "".join(
+        f"<w:tr><w:tc>{paragraph(name)}</w:tc><w:tc>{value}</w:tc></w:tr>" for name, value in rows
+    )
+    raw = make_docx(SECTION + f"<w:tbl>{cells}</w:tbl>", numbering_xml=dash_bullets("\uf02d"))
+    html = _render_pandoc_html(convert_docx_bytes(raw).markdown)
+    assert "Просрочка – 2 Дополнительное задание + 1" in " ".join(html_to_text(html).split())
+    assert any(
+        "– 2" in entry["text"] for entry in legal_search_entries("doc", "Документ", "Документ", [], html)
+    )
+
+
+@pytest.mark.parametrize("in_table", [False, True])
+@pytest.mark.parametrize("last", ["студентов НИУ ВШЭ", "студентов и слушателей"])
+def test_stamp_with_the_title_split_into_headings_goes_only_whole(in_table, last):
+    styles = '<w:style w:type="paragraph" w:styleId="H1"><w:name w:val="heading 1"/></w:style>'
+    stamp = "".join(
+        paragraph(line, properties='<w:pStyle w:val="H1"/>')
+        for line in ("Приложение 1", "к Положению об аттестации", last)
+    )
+    raw = make_docx(
+        paragraph("1. Первый пункт.") + (table(stamp) if in_table else stamp) + paragraph("2. Второй пункт."),
+        styles_xml=styles,
+    )
+    conv = convert_docx_bytes(raw, document_title=PARENT, parent_titles=(PARENT,))
+    whole = last.endswith("ВШЭ")
+    assert ("к Положению" not in conv.markdown) == (last not in conv.markdown) == whole
+    assert ("#app_1_p_2" in conv.markdown) or not whole
+    assert losses(raw, conv.markdown, conv.approval_lines) == []

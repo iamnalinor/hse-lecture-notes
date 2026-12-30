@@ -51,8 +51,14 @@ _EXPLICIT_SUBITEM_RE = re.compile(r"^([а-яёa-z0-9]{1,3}\))\s+(.*)$")
 _EXPLICIT_DASH_RE = re.compile(r"^[-–—•]\s+(.*)$")
 # A number that nothing or a unit follows: «0,5 × С», «10 °C». A word makes it an item: «1-4 разряд», «2 курс».
 _BARE_NUMBER_RE = re.compile(r"\d[\d\s.,]*(?![\d\s.,]|[-–]\d|\w{2})")
-# One term, alone or before an operator. Prose after a formula is an item of a list.
-_FORMULA_TERM_RE = re.compile(r"\S+\s*(?:$|[×*·∙⋅/+=])")
+# A line of a formula is a single term, maybe with an index («с.г.о. n»), or has an operator before any punctuation.
+# HSE multiplies with the letter «х» too. Other prose is an item of a list, even if it ends with a calculation.
+_FORMULA_LINE_RE = re.compile(
+    r"\S+(?:\s+\w)?$|(?:[^,;:]|,(?=\d))*?(?:[×*·∙⋅÷/+=]|(?<![^\W\d_])[хx](?![^\W\d_])|\s[-–—−]\s)",
+    re.IGNORECASE,
+)
+# The end of a sentence or of an item, but not of an abbreviation: «С.п.о. = П.с.о.».
+_FORMULA_END_RE = re.compile(r"(?:[;:]|(?<!\.\w)\.)$")
 _TABLE_LABEL_RE = re.compile(r"^Таблица\s+\d+\.?$", re.IGNORECASE)
 _ROMAN_HEADING_RE = re.compile(r"^[IVXLCDM]+\.$")
 _NUMERIC_HEADING_RE = re.compile(r"^\d+\.$")
@@ -308,16 +314,18 @@ def _words(text: str) -> list[str]:
     return re.findall(r"[^\W_]+", text.casefold().replace("ё", "е"))
 
 
-def _names_document(text: str, titles: Iterable[list[str]]) -> bool:
-    """Whether the text is «к Положению о …» with one of the full titles, given as words.
+def _names_document(text: str, titles: Iterable[list[str]], *, partly: bool = False) -> bool:
+    """Whether the text is «к Положению о …» with one of the full titles, given as words, or its start if `partly`.
 
     Only the first word of the title is declined. Anything beyond the title makes the line content.
     """
     words = _words(text)
-    return any(
-        len(title) > 1 and title[0] in _TITLE_DATIVES and words == ["к", _TITLE_DATIVES[title[0]], *title[1:]]
+    names = (
+        ["к", _TITLE_DATIVES[title[0]], *title[1:]]
         for title in titles
+        if len(title) > 1 and title[0] in _TITLE_DATIVES
     )
+    return any(words == (name[: len(words)] if partly else name) for name in names)
 
 
 def _continues_numbering(last: str, number: str) -> bool:
@@ -522,11 +530,11 @@ class _DocxConverter:
                 has_equals = "=" in text or any("=" in (node.text or "") for node in block.iter(f"{M}t"))
                 if not text and not has_equals:
                     continue
-                line = re.sub(r"^[-–—]\s*", "", text)
-                if _BARE_NUMBER_RE.match(line) or (in_formula and _FORMULA_TERM_RE.match(line)):
+                line = re.sub(r"^[-–—−]\s*", "", text)
+                if _BARE_NUMBER_RE.match(line) or (in_formula and _FORMULA_LINE_RE.match(line)):
                     self._minuses.add(block)
                 continues = in_formula and (line != text or self._numbering.is_numbered(block))
-                in_formula = (has_equals or continues) and not text.endswith((";", ".", ":"))
+                in_formula = (has_equals or continues) and not _FORMULA_END_RE.search(text)
 
     def _next_marker(self, p: ET.Element, numbering: NumberingTracker) -> ListMarker | None:
         marker = numbering.next_marker(p)
@@ -1198,7 +1206,7 @@ class _DocxConverter:
             cells: list[str] = []
             for cell in row:
                 parts = [
-                    _with_marker(self._numbering.next_marker(p), self._render_inlines(p))
+                    _with_marker(self._next_marker(p, self._numbering), self._render_inlines(p))
                     for p in cell["paragraphs"]
                 ]
                 cells.append(" ".join(filter(None, parts)))
@@ -1317,18 +1325,19 @@ class _DocxConverter:
         for offset, p in enumerate(candidates):
             if p.tag != f"{W}p" or not self._is_text_line(p):
                 break
-            # A heading below the label is a part of the stamp only when it completes the title.
+            # A heading below the label is a part of the stamp only while it spells the title.
             is_heading = bool(text) and _pstyle(p) in self._heading_styles
             text = f"{text} {_plain_text(p)}".strip()
             match = _APPENDIX_STAMP_RE.fullmatch(text)
             if match is None or len(text) > _STAMP_LENGTH:
                 break
-            if _names_document(match["parent"] or "", (self._title_words, *self._parent_title_words)):
+            parent, titles = match["parent"] or "", (self._title_words, *self._parent_title_words)
+            if _names_document(parent, titles):
                 if not in_table:
                     return match, start + offset + 1
                 if offset == len(candidates) - 1:
                     return match, start + 1
-            if is_heading:
+            if is_heading and not _names_document(parent, titles, partly=True):
                 break
         return None
 
