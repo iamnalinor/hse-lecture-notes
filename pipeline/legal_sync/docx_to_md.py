@@ -75,6 +75,9 @@ _STAMP_DECISION = rf"{_STAMP_ISSUER}(?:\s+{_STAMP_DATE}(?:,?\s+{_STAMP_PROTOCOL}
 _COVER_YEAR = r"(?:19|20)\d{2}(?:\s*г\.?)?"
 _APPENDIX = r"Приложение(?:\s+\d+)?"
 _APPENDIX_RE = re.compile(_APPENDIX, re.IGNORECASE)
+_APPENDIX_STAMP_RE = re.compile(
+    r"(?P<label>Приложение(?:\s+(?P<number>\d+))?)(?:\s+(?P<parent>к\b.*))?", re.IGNORECASE
+)
 _BARE_APPENDIX_HEADING_RE = re.compile(rf"(#+ {_APPENDIX}) \{{#([\w:-]+)\}}", re.IGNORECASE)
 _STAMP_ORDER = rf"к\s+приказу(?:\s+НИУ\s+ВШЭ)?\s+{_STAMP_DATE}"
 _STAMP_APPROVAL = (
@@ -89,8 +92,9 @@ _STAMP_RE = re.compile(
     re.IGNORECASE,
 )
 _COVER_RE = re.compile(rf"Москва,?\s*{_COVER_YEAR}|Оглавление|Содержание", re.IGNORECASE)
-# The longest group of front lines that is looked through for a stamp or the title.
-_FRONT_GROUP_LENGTH = 2000
+# The longest group of lines that is looked through for a stamp or the title: characters, and blocks with blank ones.
+_STAMP_LENGTH = 2000
+_STAMP_BLOCKS = 100
 _OBJECT_TAGS = {f"{W}drawing", f"{W}pict", f"{W}object", f"{M}oMath"}
 
 
@@ -364,21 +368,20 @@ class _DocxConverter:
         self,
         data: bytes,
         *,
-        id_prefix: str = "",
-        fn_prefix: str = "fn",
+        appendix_number: int | None = None,
         heading_base_level: int = 2,
         skip_title: str = "",
         document_title: str = "",
         parent_titles: tuple[str, ...] = (),
     ) -> None:
-        self._id_prefix = id_prefix
-        self._clause_prefix = id_prefix
-        self._fn_prefix = fn_prefix
+        self._appendix_number = appendix_number
+        self._id_prefix = "" if appendix_number is None else f"app_{appendix_number}_"
+        self._clause_prefix = self._id_prefix
+        self._fn_prefix = "fn" if appendix_number is None else f"app{appendix_number}_fn"
         self._heading_base_level = heading_base_level
-        title = re.sub(r"^Приложение\s+\d+\.\s+", "", skip_title, flags=re.IGNORECASE)
+        title = re.sub(r"^Приложение\s+\d+(?:[.:]?\s+|$)", "", skip_title, flags=re.IGNORECASE)
         # The page prints «Приложение N» of an appendix file itself, so one such label may go.
-        self._own_label = skip_title.split(". ", maxsplit=1)[0].casefold() if title != skip_title else ""
-        self._own_label_allowed = bool(id_prefix)
+        self._own_label_allowed = appendix_number is not None
         self._skip_title = re.sub(r"\s+", " ", title).strip().casefold()
         self._title_words = _words(document_title or title)
         self._parent_title_words = [_words(parent) for parent in parent_titles]
@@ -1163,7 +1166,7 @@ class _DocxConverter:
         lines = [text for p in tbl.iter(f"{W}p") if (text := _plain_text(p))]
         if not self._in_front():
             return False
-        if self._is_own_stamp(lines):
+        if self._is_own_stamp(" ".join(lines)):
             self._own_label_allowed = False
             return True
         if not self._stamp_allowed or not _STAMP_RE.fullmatch("\n".join(lines)):
@@ -1175,53 +1178,44 @@ class _DocxConverter:
         """Whether no text of the document has been kept yet. After it any line may be content."""
         return not self._started_body and not self._out and self._open_clause is None
 
-    def _is_appendix_stamp(self, lines: list[str]) -> bool:
-        return (
-            len(lines) > 1
-            and _APPENDIX_RE.fullmatch(lines[0]) is not None
-            and self._names_parent_document(" ".join(lines[1:]))
-        )
-
-    def _is_own_stamp(self, lines: list[str]) -> bool:
+    def _is_own_stamp(self, text: str) -> bool:
         """Whether the stamp is the label of this appendix file, not of another appendix inside it."""
+        match = _APPENDIX_STAMP_RE.fullmatch(text)
         return (
             self._own_label_allowed
-            and self._is_appendix_stamp(lines)
-            and " ".join(lines[0].split()).casefold()
-            in ("приложение", self._own_label or lines[0].casefold())
+            and match is not None
+            and (match["number"] is None or int(match["number"]) == self._appendix_number)
+            and self._names_parent_document(match["parent"] or "")
         )
 
-    def _appendix_stamp(self, blocks: list[ET.Element], start: int) -> tuple[list[ET.Element], int]:
-        """Lines of the stamp «Приложение N», «к Положению о …» at `start` and the index after it.
+    def _appendix_stamp(
+        self, blocks: list[ET.Element], start: int
+    ) -> tuple[ET.Element, re.Match[str], int] | None:
+        """The stamp «Приложение N к Положению о …» at `start`: its first paragraph, text and the index after it.
 
-        The stamp may be a table or paragraphs. There are no lines if it is something else.
+        The stamp is a whole table or paragraphs. Its text may be split into lines in any way.
         """
-        if blocks[start].tag == f"{W}tbl":
-            candidates, ends = [p for p in blocks[start].iter(f"{W}p") if _has_content(p)], None
+        in_table = blocks[start].tag == f"{W}tbl"
+        if in_table:
+            candidates = [p for p in blocks[start].iter(f"{W}p") if _has_content(p)]
         else:
-            candidates, ends = blocks[start:], start
-        lines: list[ET.Element] = []
+            candidates = blocks[start : start + _STAMP_BLOCKS]
+        text = ""
         for offset, p in enumerate(candidates):
             if p.tag != f"{W}p" or _is_toc_paragraph(p) or not self._is_text_line(p):
                 break
-            if not (plain := _plain_text(p)):
-                if not lines:
-                    break
-                continue
-            if not lines and not _APPENDIX_RE.fullmatch(plain):
+            if text and _pstyle(p) in self._heading_styles:
                 break
-            if lines and _pstyle(p) in self._heading_styles:
+            text = f"{text} {_plain_text(p)}".strip()
+            match = _APPENDIX_STAMP_RE.fullmatch(text)
+            if match is None or len(text) > _STAMP_LENGTH:
                 break
-            lines.append(p)
-            texts = [_plain_text(line) for line in lines]
-            if sum(map(len, texts)) > _FRONT_GROUP_LENGTH:
-                break
-            if self._is_appendix_stamp(texts):
-                if ends is not None:
-                    return lines, ends + offset + 1
+            if self._names_parent_document(match["parent"] or ""):
+                if not in_table:
+                    return candidates[0], match, start + offset + 1
                 if offset == len(candidates) - 1:
-                    return lines, start + 1
-        return [], start
+                    return candidates[0], match, start + 1
+        return None
 
     @staticmethod
     def _is_text_line(p: ET.Element) -> bool:
@@ -1238,7 +1232,7 @@ class _DocxConverter:
         centered = True
         omits_heading = False
         found = ""
-        for i in range(start, len(blocks)):
+        for i in range(start, min(start + _STAMP_BLOCKS, len(blocks))):
             block = blocks[i]
             if block.tag != f"{W}p" or not self._is_text_line(block):
                 break
@@ -1248,15 +1242,15 @@ class _DocxConverter:
                 continue
             if _pstyle(block) in self._heading_styles:
                 # The file of an appendix may print its label as a heading above «к Положению о …».
-                if lines or not self._id_prefix or not _APPENDIX_RE.fullmatch(plain):
+                if lines or not self._id_prefix or not _APPENDIX_STAMP_RE.fullmatch(plain):
                     break
                 omits_heading = True
             lines.append(plain)
             centered = centered and _alignment(block) == "center"
             text = "\n".join(lines)
-            if len(text) > _FRONT_GROUP_LENGTH:
+            if len(text) > _STAMP_LENGTH:
                 break
-            if self._is_own_stamp(lines):
+            if self._is_own_stamp(" ".join(lines)):
                 end, found = i + 1, "label"
             elif omits_heading:
                 continue
@@ -1330,17 +1324,13 @@ class _DocxConverter:
             if block.tag == f"{W}tbl" and self._is_approval_table(block):
                 self._approval_lines += filter(None, map(_plain_text, block.iter(f"{W}p")))
                 continue
-            stamp, stamp_end = self._appendix_stamp(blocks, i - 1)
-            if stamp:
+            if (stamp := self._appendix_stamp(blocks, i - 1)) is not None:
                 # The page keeps the label as a heading. Only the title of the whole document goes.
+                first, text, i = stamp
                 self._emit_heading(
-                    _plain_text(stamp[0]),
-                    "",
-                    self._numbering.next_marker(stamp[0]),
-                    level=self._heading_base_level,
+                    text["label"], "", self._numbering.next_marker(first), level=self._heading_base_level
                 )
-                self._approval_lines += map(_plain_text, stamp[1:])
-                i = stamp_end
+                self._approval_lines.append(text["parent"])
                 continue
             if block.tag == f"{W}p":
                 caption_end = self._table_caption_end(blocks, i - 1)
@@ -1364,8 +1354,7 @@ class _DocxConverter:
 def convert_docx_bytes(
     data: bytes,
     *,
-    id_prefix: str = "",
-    fn_prefix: str = "fn",
+    appendix_number: int | None = None,
     heading_base_level: int = 2,
     skip_title: str = "",
     document_title: str = "",
@@ -1376,11 +1365,11 @@ def convert_docx_bytes(
     `approval_lines` of the result lists what was left out before the body: requisites and lines that repeat
     `document_title` (or `skip_title` of an appendix). An appendix stamp may also name one of
     `parent_titles`, the forms of the title of the document it belongs to. Everything else stays in the Markdown.
+    `appendix_number` marks the file of an appendix. It sets the prefix of the IDs and the label that may go.
     """
     return _DocxConverter(
         data,
-        id_prefix=id_prefix,
-        fn_prefix=fn_prefix,
+        appendix_number=appendix_number,
         heading_base_level=heading_base_level,
         skip_title=skip_title,
         document_title=document_title,

@@ -300,8 +300,7 @@ def sync_one(
                 app,
                 convert_docx_bytes(
                     raw,
-                    id_prefix=f"app_{n}_",
-                    fn_prefix=f"app{n}_fn",
+                    appendix_number=n,
                     heading_base_level=3,
                     skip_title=app.title,
                     parent_titles=titles,

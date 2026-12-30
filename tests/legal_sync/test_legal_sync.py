@@ -387,8 +387,7 @@ def test_appendix_stamp_tables_duplicate_title_and_template_form() -> None:
     )
     conv = convert_docx_bytes(
         raw,
-        id_prefix="app_1_",
-        fn_prefix="app1_fn",
+        appendix_number=1,
         heading_base_level=3,
         skip_title="Приложение 1. Порядок действий",
         parent_titles=("Положение о контроле",),
@@ -420,7 +419,7 @@ def test_appendix_title_stays_after_source_preamble() -> None:
         styles_xml='<w:style w:styleId="Heading1"><w:name w:val="heading 1"/></w:style>',
     )
     conv = convert_docx_bytes(
-        raw, id_prefix="app_1_", heading_base_level=3, skip_title="Приложение 1. Категории мест"
+        raw, appendix_number=1, heading_base_level=3, skip_title="Приложение 1. Категории мест"
     )
     assert conv.appendix_title_in_body
     assert not conv.merged_title_suffix

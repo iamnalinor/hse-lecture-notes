@@ -358,7 +358,7 @@ def test_appendix_label_printed_as_a_heading_does_not_make_an_empty_section():
         styles_xml='<w:style w:type="paragraph" w:styleId="1"><w:name w:val="heading 1"/></w:style>',
     )
     conv = convert_docx_bytes(
-        raw, id_prefix="app_1_", skip_title="Приложение 1. Порядок пересдач", parent_titles=(PARENT,)
+        raw, appendix_number=1, skip_title="Приложение 1. Порядок пересдач", parent_titles=(PARENT,)
     )
     assert conv.markdown.startswith("## Раздел 1. Сроки {#app_1_sec_3}")
     assert conv.merged_title_suffix == "[]{#app_1_sec_1}[]{#app_1_sec_2}"
@@ -393,7 +393,7 @@ def test_appendix_stamp_goes_only_with_the_exact_parent_title(in_table, tail):
         + paragraph("1. Первый пункт.")
     )
     conv = convert_docx_bytes(
-        raw, id_prefix="app_5_", skip_title="Приложение 5. Порядок пересдач", parent_titles=(PARENT,)
+        raw, appendix_number=5, skip_title="Приложение 5. Порядок пересдач", parent_titles=(PARENT,)
     )
     assert ("к Положению" in conv.markdown) == bool(tail)
     assert losses(raw, conv.markdown, conv.approval_lines) == []
@@ -492,10 +492,42 @@ def test_appendix_file_leaves_out_only_its_own_label(in_table):
 
     raw = make_docx(stamp(5) + stamp(6) + paragraph("Форма заявления."))
     conv = convert_docx_bytes(
-        raw, id_prefix="app_5_", skip_title="Приложение 5. Порядок пересдач", parent_titles=(PARENT,)
+        raw, appendix_number=5, skip_title="Приложение 5. Порядок пересдач", parent_titles=(PARENT,)
     )
     assert "Приложение 6" in conv.markdown and "Приложение 5" not in conv.markdown
     assert losses(raw, conv.markdown, conv.approval_lines) == []
+
+
+@pytest.mark.parametrize("in_table", [False, True])
+@pytest.mark.parametrize("title", ["Приложение 1", "Приложение 1 Порядок пересдач", "Приложение 1. Порядок"])
+@pytest.mark.parametrize("number", [1, 2])
+def test_label_with_the_number_of_another_appendix_stays(in_table, title, number):
+    lines = paragraph(f"Приложение {number}"), paragraph("к Положению об аттестации студентов НИУ ВШЭ")
+    raw = make_docx((table(*lines) if in_table else "".join(lines)) + paragraph("Форма заявления."))
+    conv = convert_docx_bytes(raw, appendix_number=1, skip_title=title, parent_titles=(PARENT,))
+    assert ("Приложение 2" in conv.markdown) == (number == 2)
+    assert "Приложение 1" not in conv.markdown and "к Положению" not in conv.markdown
+
+
+@pytest.mark.parametrize("in_table", [False, True])
+def test_stamp_with_a_line_break_inside_a_paragraph_is_recognised(in_table):
+    stamp = (
+        "<w:p><w:r><w:t>Приложение 2</w:t><w:br/>"
+        "<w:t>к Положению об аттестации студентов НИУ ВШЭ</w:t></w:r></w:p>"
+    )
+    raw = make_docx(
+        paragraph("1. Первый пункт.") + (table(stamp) if in_table else stamp) + paragraph("Форма заявления.")
+    )
+    conv = convert_docx_bytes(raw, document_title=PARENT)
+    assert "Первый пункт.\n:::\n\n## Приложение 2 {#sec_1}\n\nФорма заявления." in conv.markdown
+    assert losses(raw, conv.markdown, conv.approval_lines) == []
+
+
+@pytest.mark.parametrize("lines", [("Москва", "2025"), ("Приложение 1", f"к {PARENT}")])
+def test_lines_far_apart_are_not_one_stamp(lines):
+    raw = make_docx(paragraph(lines[0]) + paragraph("") * 200 + paragraph(lines[1]))
+    conv = convert_docx_bytes(raw, document_title=PARENT)
+    assert lines[1] in conv.markdown and not conv.approval_lines
 
 
 def test_text_before_the_next_subclause_belongs_to_the_open_one():
