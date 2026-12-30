@@ -1,0 +1,230 @@
+import { act } from "@testing-library/react";
+import { expect, it, vi } from "vitest";
+
+import {
+  TelegramCodeSubmitError,
+  TelegramLoginCancelled,
+  TelegramLoginError,
+} from "#web/api/chat/abort.ts";
+import {
+  ensureChatAllowance,
+  fetchTelegramCodeBot,
+  loginViaTelegram,
+  loginViaTelegramCode,
+  verifyBrowserTokenForCodeLogin,
+} from "#web/api/chat/client.ts";
+import { readStoredAuth } from "#web/api/chat/storage.ts";
+
+import { seedChatAuth } from "../../../support/chat-auth.ts";
+
+const { allowance, mockLogin, mount } = await vi.hoisted(
+  async () => await import("../../../support/chat-session.tsx"),
+);
+
+const openChat = async () => {
+  const chat = mount();
+  await act(async () => {
+    chat.current.toggle();
+    await Promise.resolve();
+  });
+  return chat;
+};
+
+it("opens Telegram popup directly when SDK is ready and never fetches bot availability", async () => {
+  const chat = await openChat();
+  const signedIn = { ...allowance, tier: "student" as const, user: { id: 1, name: "Алиса" } };
+  mockLogin(signedIn);
+  vi.mocked(ensureChatAllowance).mockResolvedValue(signedIn);
+
+  await act(() => chat.current.login());
+
+  expect(loginViaTelegram).toHaveBeenCalledOnce();
+  expect(fetchTelegramCodeBot).not.toHaveBeenCalled();
+  expect(chat.current.codeLogin).toBeNull();
+  expect(chat.current.user).toEqual(signedIn.user);
+});
+
+it.each([
+  ["sdk timeout", new TelegramLoginError("sdk_unavailable", "timeout")],
+  ["sdk load failure", new TelegramLoginError("sdk_unavailable", "load")],
+  ["csp block", new TelegramLoginError("blocked")],
+])("opens the code dialog instead of an error on %s", async (_label, error) => {
+  seedChatAuth({ browserToken: "browser-1" });
+  const chat = await openChat();
+  vi.mocked(loginViaTelegram).mockRejectedValueOnce(error);
+  vi.mocked(fetchTelegramCodeBot).mockResolvedValueOnce("hse_notes_bot");
+
+  await act(() => chat.current.login());
+
+  expect(chat.current.loginError).toBeNull();
+  expect(chat.current.codeLoginError).toBeNull();
+  expect(chat.current.codeLogin).toEqual({
+    botUsername: "hse_notes_bot",
+    status: { kind: "idle" },
+  });
+});
+
+it.each([
+  ["popup closed", new TelegramLoginCancelled("popup")],
+  ["popup timeout", new TelegramLoginError("timeout")],
+  ["missing token", new TelegramLoginError("missing_token")],
+])(
+  "opens code dialog on the next press after %s, and closing it returns to Telegram",
+  async (_label, error) => {
+    seedChatAuth({ browserToken: "browser-1" });
+    const chat = await openChat();
+    vi.mocked(loginViaTelegram).mockRejectedValueOnce(error);
+
+    await act(() => chat.current.login());
+    expect(chat.current.codeLogin).toBeNull();
+
+    // Next press skips Telegram popup and opens the code dialog directly.
+    vi.mocked(fetchTelegramCodeBot).mockResolvedValueOnce("hse_notes_bot");
+    await act(() => chat.current.login());
+    expect(loginViaTelegram).toHaveBeenCalledTimes(1);
+    expect(chat.current.codeLogin?.botUsername).toBe("hse_notes_bot");
+
+    // Closing the code dialog without logging in returns the next press to Telegram.
+    act(() => {
+      chat.current.closeCodeLogin?.();
+    });
+    expect(chat.current.codeLogin).toBeNull();
+
+    const signedIn = { ...allowance, tier: "student" as const, user: { id: 5, name: "Олег" } };
+    mockLogin(signedIn);
+    vi.mocked(ensureChatAllowance).mockResolvedValue(signedIn);
+    await act(() => chat.current.login());
+    expect(loginViaTelegram).toHaveBeenCalledTimes(2);
+    expect(chat.current.user).toEqual(signedIn.user);
+  },
+);
+
+it.each([
+  ["popup_blocked", "Разреши всплывающие окна"],
+  ["activation_expired", "Нажми еще раз"],
+] as const)("keeps today's prompt and stays on Telegram after %s", async (reason, expectedText) => {
+  seedChatAuth({ browserToken: "browser-1" });
+  const chat = await openChat();
+  vi.mocked(loginViaTelegram).mockRejectedValueOnce(new TelegramLoginError(reason));
+
+  await act(() => chat.current.login());
+  expect(chat.current.codeLogin).toBeNull();
+  expect(chat.current.loginError).toContain(expectedText);
+
+  // Next press still uses Telegram, not the code dialog.
+  const signedIn = { ...allowance, tier: "default" as const, user: { id: 2, name: "Иван" } };
+  mockLogin(signedIn);
+  vi.mocked(ensureChatAllowance).mockResolvedValue(signedIn);
+  await act(() => chat.current.login());
+  expect(loginViaTelegram).toHaveBeenCalledTimes(2);
+  expect(fetchTelegramCodeBot).not.toHaveBeenCalled();
+});
+
+it("shows a retryable error and never opens an empty dialog when availability fails", async () => {
+  seedChatAuth({ browserToken: "browser-1" });
+  const chat = await openChat();
+  vi.mocked(loginViaTelegram).mockRejectedValueOnce(
+    new TelegramLoginError("sdk_unavailable", "load"),
+  );
+  vi.mocked(fetchTelegramCodeBot)
+    .mockRejectedValueOnce(new Error("HTTP 503"))
+    .mockResolvedValueOnce("hse_notes_bot");
+
+  await act(() => chat.current.login());
+  expect(chat.current.codeLogin).toBeNull();
+  expect(chat.current.codeLoginError).toContain("HTTP 503");
+
+  await act(async () => {
+    await chat.current.retryCodeLogin?.();
+  });
+  expect(chat.current.codeLoginError).toBeNull();
+  expect(chat.current.codeLogin?.botUsername).toBe("hse_notes_bot");
+});
+
+it("starts background browser verification when browserToken is missing and awaits it on submit", async () => {
+  const verifyPending = Promise.withResolvers<undefined>();
+  vi.mocked(verifyBrowserTokenForCodeLogin).mockImplementationOnce(async () => {
+    await verifyPending.promise;
+    seedChatAuth({ browserToken: "minted-browser" });
+  });
+  const signedIn = {
+    browserToken: "minted-browser",
+    tier: "student" as const,
+    user: { id: 9, name: "Нина" },
+  };
+  vi.mocked(loginViaTelegramCode).mockImplementationOnce(() => {
+    seedChatAuth({ ...signedIn, sessionToken: "code-session" });
+    return Promise.resolve(signedIn);
+  });
+  vi.mocked(ensureChatAllowance).mockResolvedValue({ ...allowance, ...signedIn });
+
+  const chat = await openChat();
+  vi.mocked(loginViaTelegram).mockRejectedValueOnce(new TelegramLoginError("blocked"));
+  vi.mocked(fetchTelegramCodeBot).mockResolvedValueOnce("hse_notes_bot");
+
+  await act(() => chat.current.login());
+  expect(verifyBrowserTokenForCodeLogin).toHaveBeenCalledOnce();
+
+  let submitting: Promise<void> | undefined;
+  act(() => {
+    submitting = chat.current.submitLoginCode?.("482915");
+  });
+  expect(chat.current.codeLogin?.status).toEqual({ kind: "checking" });
+  expect(loginViaTelegramCode).not.toHaveBeenCalled();
+
+  await act(async () => {
+    verifyPending.resolve(undefined);
+    await submitting;
+  });
+  expect(loginViaTelegramCode).toHaveBeenCalledWith("482915", null, expect.any(AbortSignal));
+  expect(chat.current.codeLogin).toBeNull();
+  expect(chat.current.user).toEqual(signedIn.user);
+});
+
+it("maps wrong code and 429 Retry-After responses to dialog statuses", async () => {
+  seedChatAuth({ browserToken: "browser-1" });
+  const chat = await openChat();
+  vi.mocked(loginViaTelegram).mockRejectedValueOnce(new TelegramLoginError("blocked"));
+  vi.mocked(fetchTelegramCodeBot).mockResolvedValueOnce("hse_notes_bot");
+  await act(() => chat.current.login());
+
+  vi.mocked(loginViaTelegramCode).mockRejectedValueOnce(
+    new TelegramCodeSubmitError("invalid", "Код не подошел"),
+  );
+  await act(async () => {
+    await chat.current.submitLoginCode?.("111111");
+  });
+  expect(chat.current.codeLogin?.status).toEqual({ kind: "invalid" });
+
+  vi.mocked(loginViaTelegramCode).mockRejectedValueOnce(
+    new TelegramCodeSubmitError("rate_limited", "Лимит", 185),
+  );
+  await act(async () => {
+    await chat.current.submitLoginCode?.("222222");
+  });
+  expect(chat.current.codeLogin?.status).toEqual({ kind: "rate_limited", minutes: 4 });
+});
+
+it("closes the code dialog and preserves the newer session if another tab logs in meanwhile", async () => {
+  seedChatAuth({ browserToken: "browser-1" });
+  const chat = await openChat();
+  vi.mocked(loginViaTelegram).mockRejectedValueOnce(new TelegramLoginError("blocked"));
+  vi.mocked(fetchTelegramCodeBot).mockResolvedValueOnce("hse_notes_bot");
+  await act(() => chat.current.login());
+  expect(chat.current.codeLogin).not.toBeNull();
+
+  await act(async () => {
+    seedChatAuth({
+      browserToken: "browser-1",
+      sessionToken: "other-tab-session",
+      tier: "student",
+      user: { id: 77, name: "Другая вкладка" },
+    });
+    globalThis.dispatchEvent(new StorageEvent("storage", { key: "hse_chat_auth" }));
+    await Promise.resolve();
+  });
+
+  expect(chat.current.codeLogin).toBeNull();
+  expect(chat.current.user).toEqual({ id: 77, name: "Другая вкладка" });
+  expect(readStoredAuth().sessionToken).toBe("other-tab-session");
+});

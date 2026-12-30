@@ -26,9 +26,12 @@ vi.mock("#web/api/chat/client.ts", () => ({
   ensureChatAllowance: vi.fn(),
   fetchChatRunStatus: vi.fn(),
   fetchChatThread: vi.fn(),
+  fetchTelegramCodeBot: vi.fn(),
   getChatEnvConfig: () => ({ apiUrl: "https://example.test" }),
   isChatConfigured: () => true,
   loginViaTelegram: vi.fn(),
+  loginViaTelegramCode: vi.fn(),
+  verifyBrowserTokenForCodeLogin: vi.fn(),
 }));
 vi.mock("#web/api/chat/stream.ts", () => ({ openChatMessageStream: vi.fn() }));
 vi.mock("#web/api/chat/widgets.ts", () => ({

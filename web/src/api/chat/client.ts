@@ -6,10 +6,21 @@ import type {
   ChatUser,
 } from "#web/domain/chat/model.ts";
 
-import { TelegramLoginCancelled, TelegramLoginError } from "./abort.ts";
+import { TelegramCodeSubmitError, TelegramLoginCancelled, TelegramLoginError } from "./abort.ts";
 import { BrowserVerificationError, ensureBrowserAllowance } from "./access.ts";
-import { apiJson, describeApiFailure, getChatEnvConfig, isExpiredSession } from "./http.ts";
-import { runStatusResponse, TelegramSessionSchema, threadResponse } from "./response-schemas.ts";
+import {
+  apiJson,
+  type ApiResult,
+  describeApiFailure,
+  getChatEnvConfig,
+  isExpiredSession,
+} from "./http.ts";
+import {
+  runStatusResponse,
+  TelegramCodeAvailabilitySchema,
+  TelegramSessionSchema,
+  threadResponse,
+} from "./response-schemas.ts";
 import { loginKey } from "./session-key.ts";
 import {
   assertSameSession,
@@ -118,6 +129,8 @@ const verifyBrowserForLogin = async (hooks: TurnstileHooks, signal: AbortSignal)
   }
 };
 
+export const verifyBrowserTokenForCodeLogin = verifyBrowserForLogin;
+
 const getLoginToken = async (
   hooks: TurnstileHooks,
   requiresBrowser: boolean,
@@ -138,39 +151,47 @@ const getLoginToken = async (
   }
 };
 
-export const loginViaTelegram = async (
-  turnstileHooks: TurnstileHooks,
-  waitSignal?: AbortSignal,
-): Promise<{ readonly user: ChatUser; readonly tier: ChatTier }> => {
-  const { browserToken, sessionToken } = readStoredAuth();
-  const expectedLogin = loginKey(sessionToken);
-  const pending = loadTelegramSdk("login", waitSignal);
-  if (pending !== null) {
-    await pending;
-    if (waitSignal?.aborted === true || readLoginKey() !== expectedLogin) {
-      throw new TelegramLoginCancelled();
-    }
-    // The browser may have withdrawn permission to open a popup while the script loaded.
-    const activation = globalThis.navigator.userActivation as undefined | UserActivation;
-    if (activation?.isActive !== true) {
-      throw new TelegramLoginError("activation_expired");
-    }
+const responseErrorCode = (data: unknown): string | undefined => {
+  if (typeof data !== "object" || data === null || !("code" in data)) {
+    return undefined;
   }
-  // From here on the login belongs to the popup and can outlive the chat panel.
-  const idToken = await getLoginToken(turnstileHooks, browserToken === null, pending !== null);
-  return await withChatLock("telegram-login", async () => {
+  return typeof data.code === "string" ? data.code : undefined;
+};
+
+const toCodeSubmitError = (res: ApiResult): TelegramCodeSubmitError => {
+  const code = responseErrorCode(res.data);
+  if (code === "invalid_login_code" && res.status === 401) {
+    return new TelegramCodeSubmitError("invalid", describeApiFailure(res));
+  }
+  if (code === "login_code_rate_limited" && res.status === 429) {
+    return new TelegramCodeSubmitError("rate_limited", describeApiFailure(res), res.retryAfterSec);
+  }
+  return new TelegramCodeSubmitError("network", describeApiFailure(res), res.retryAfterSec);
+};
+
+const completeTelegramAuth = async (
+  expectedLogin: null | string,
+  request: {
+    readonly path: "/v1/auth/telegram" | "/v1/auth/telegram-code";
+    readonly payload: Record<string, unknown>;
+    readonly signal?: AbortSignal;
+    readonly onFailure: (res: ApiResult) => Error;
+  },
+): Promise<{ readonly user: ChatUser; readonly tier: ChatTier }> =>
+  await withChatLock("telegram-login", async () => {
     const auth = assertSameSession(expectedLogin);
     const res = await apiJson(
-      "/v1/auth/telegram",
+      request.path,
       {
-        body: JSON.stringify({ telegramIdToken: idToken }),
+        body: JSON.stringify(request.payload),
         headers: { "Content-Type": "application/json" },
         method: "POST",
+        ...(request.signal !== undefined && { signal: request.signal }),
       },
       { auth, shouldSendSession: false },
     );
     if (!res.ok) {
-      throw new Error(describeApiFailure(res));
+      throw request.onFailure(res);
     }
     const session = TelegramSessionSchema.parse(res.data);
     // The verified browser owns the allowance. The session supplies the new account and tier.
@@ -182,5 +203,55 @@ export const loginViaTelegram = async (
         : { ...session, allowanceToken: null, allowanceExpiresAt: 0 },
     );
     return session;
+  });
+
+export const fetchTelegramCodeBot = async (signal?: AbortSignal): Promise<string> => {
+  const res = await apiJson(
+    "/v1/auth/telegram-code",
+    { method: "GET", ...(signal !== undefined && { signal }) },
+    { shouldSendSession: false },
+  );
+  if (!res.ok) {
+    throw new Error(describeApiFailure(res));
+  }
+  return TelegramCodeAvailabilitySchema.parse(res.data).botUsername;
+};
+
+export const loginViaTelegramCode = async (
+  code: string,
+  expectedLogin: null | string,
+  signal?: AbortSignal,
+): Promise<{ readonly user: ChatUser; readonly tier: ChatTier }> =>
+  await completeTelegramAuth(expectedLogin, {
+    path: "/v1/auth/telegram-code",
+    payload: { code },
+    ...(signal !== undefined && { signal }),
+    onFailure: toCodeSubmitError,
+  });
+
+export const loginViaTelegram = async (
+  turnstileHooks: TurnstileHooks,
+  waitSignal?: AbortSignal,
+): Promise<{ readonly user: ChatUser; readonly tier: ChatTier }> => {
+  const { browserToken, sessionToken } = readStoredAuth();
+  const expectedLogin = loginKey(sessionToken);
+  const pending = loadTelegramSdk("login", waitSignal);
+  if (pending !== null) {
+    await pending;
+    if (waitSignal?.aborted === true || readLoginKey() !== expectedLogin) {
+      throw new TelegramLoginCancelled("wait");
+    }
+    // The browser may have withdrawn permission to open a popup while the script loaded.
+    const activation = globalThis.navigator.userActivation as undefined | UserActivation;
+    if (activation?.isActive !== true) {
+      throw new TelegramLoginError("activation_expired");
+    }
+  }
+  // From here on the login belongs to the popup and can outlive the chat panel.
+  const idToken = await getLoginToken(turnstileHooks, browserToken === null, pending !== null);
+  return await completeTelegramAuth(expectedLogin, {
+    path: "/v1/auth/telegram",
+    payload: { telegramIdToken: idToken },
+    onFailure: (res) => new Error(describeApiFailure(res)),
   });
 };

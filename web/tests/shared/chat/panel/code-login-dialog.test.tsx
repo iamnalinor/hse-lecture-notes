@@ -1,0 +1,133 @@
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
+
+import type { CodeLoginDialogState } from "#web/shared/chat/session/use-code-login.ts";
+
+import { CodeLoginDialog } from "#web/shared/chat/panel/code-login-dialog.tsx";
+
+const state: {
+  clearCodeLoginStatus: ReturnType<typeof vi.fn>;
+  closeCodeLogin: ReturnType<typeof vi.fn>;
+  codeLogin: CodeLoginDialogState | null;
+  submitLoginCode: ReturnType<typeof vi.fn>;
+  turnstileOpen: boolean;
+} = {
+  clearCodeLoginStatus: vi.fn(),
+  closeCodeLogin: vi.fn(),
+  codeLogin: null,
+  submitLoginCode: vi.fn().mockResolvedValue(undefined),
+  turnstileOpen: false,
+};
+
+vi.mock("#web/shared/chat/session/context.tsx", () => ({
+  useChat: () => state,
+}));
+
+afterEach(() => {
+  vi.clearAllMocks();
+  vi.unstubAllGlobals();
+  state.codeLogin = null;
+  state.turnstileOpen = false;
+});
+
+const IDLE_STATUS: CodeLoginDialogState["status"] = { kind: "idle" };
+
+const renderOpen = (status: CodeLoginDialogState["status"] = IDLE_STATUS) => {
+  state.codeLogin = { botUsername: "hse_notes_bot", status };
+  return render(<CodeLoginDialog />);
+};
+
+it("renders the three steps without Telegram links, copies the bot handle, and focuses the OTP input", async () => {
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  vi.stubGlobal("navigator", { clipboard: { writeText } });
+  renderOpen();
+
+  const dialog = screen.getByRole("dialog", { name: "Вход через Telegram" });
+  expect(dialog).toBeInTheDocument();
+  expect(dialog.querySelector("a")).toBeNull();
+  expect(screen.getByText("@hse_notes_bot")).toBeInTheDocument();
+
+  const input = screen.getByLabelText("Код из Telegram");
+  expect(input).toHaveAttribute("inputmode", "numeric");
+  expect(input).toHaveAttribute("autocomplete", "one-time-code");
+  expect(input).toHaveFocus();
+
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Копировать имя бота" }));
+    await Promise.resolve();
+  });
+  expect(writeText).toHaveBeenCalledWith("@hse_notes_bot");
+  expect(screen.getByText("Скопировано")).toBeInTheDocument();
+  expect(screen.getByText("Имя бота скопировано")).toBeInTheDocument();
+});
+
+it.each(["482 915", "482-915", "Код: 482 915"])(
+  "accepts pasted %p and submits the 6 digits exactly once",
+  (pasted) => {
+    renderOpen();
+    const input = screen.getByLabelText("Код из Telegram");
+
+    fireEvent.paste(input, { clipboardData: { getData: () => pasted } });
+    expect(input).toHaveValue("482915");
+    expect(state.submitLoginCode).toHaveBeenCalledExactlyOnceWith("482915");
+
+    // Repeated change with the same 6 digits does not trigger a second submission.
+    fireEvent.change(input, { target: { value: "482915" } });
+    expect(state.submitLoginCode).toHaveBeenCalledOnce();
+  },
+);
+
+it("locks input while checking, shows wrong-code error, and clears it on next input", () => {
+  const view = renderOpen({ kind: "checking" });
+  const input = screen.getByLabelText("Код из Telegram");
+  expect(input).toBeDisabled();
+  expect(screen.getByText("Проверяем код…")).toBeInTheDocument();
+
+  state.codeLogin = { botUsername: "hse_notes_bot", status: { kind: "invalid" } };
+  view.rerender(<CodeLoginDialog />);
+  expect(input).not.toBeDisabled();
+  expect(input).toHaveAccessibleDescription(
+    "Код не подошел или устарел. Нажми «Старт» в боте еще раз, придет новый",
+  );
+
+  fireEvent.change(input, { target: { value: "12345" } });
+  expect(state.clearCodeLoginStatus).toHaveBeenCalledOnce();
+});
+
+it("shows rate-limit wait in Russian minutes and offers retry on network failure keeping digits", () => {
+  const view = renderOpen({ kind: "rate_limited", minutes: 5 });
+  const input = screen.getByLabelText("Код из Telegram");
+  expect(input).toHaveAccessibleDescription("Слишком много попыток. Попробуй через 5 минут.");
+
+  state.codeLogin = { botUsername: "hse_notes_bot", status: { kind: "idle" } };
+  view.rerender(<CodeLoginDialog />);
+  fireEvent.change(input, { target: { value: "482915" } });
+  expect(state.submitLoginCode).toHaveBeenCalledTimes(1);
+
+  state.codeLogin = {
+    botUsername: "hse_notes_bot",
+    status: { kind: "network", detail: "HTTP 502" },
+  };
+  view.rerender(<CodeLoginDialog />);
+  expect(input).toHaveValue("482915");
+  expect(input).toHaveAccessibleDescription("Не удалось проверить код: HTTP 502. Повторить");
+
+  fireEvent.click(screen.getByRole("button", { name: "Повторить" }));
+  expect(state.submitLoginCode).toHaveBeenCalledTimes(2);
+  expect(state.submitLoginCode).toHaveBeenLastCalledWith("482915");
+});
+
+it("closes only the dialog on Esc without propagating the event to the chat panel", () => {
+  const panelEscape = vi.fn();
+  document.addEventListener("keydown", panelEscape);
+  try {
+    renderOpen();
+    const dialog = screen.getByRole("dialog", { name: "Вход через Telegram" });
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    expect(panelEscape).not.toHaveBeenCalled();
+    fireEvent(dialog, new Event("cancel", { cancelable: true }));
+    expect(state.closeCodeLogin).toHaveBeenCalledOnce();
+  } finally {
+    document.removeEventListener("keydown", panelEscape);
+  }
+});

@@ -11,6 +11,10 @@ export const TelegramSessionSchema = z.object({
   user: UserSchema,
 });
 
+export const TelegramCodeAvailabilitySchema = z.object({
+  botUsername: z.string().min(1),
+});
+
 export const degraded = z.object({
   active: z.boolean(),
   restoresAt: z.number().nullable().exactOptional(),

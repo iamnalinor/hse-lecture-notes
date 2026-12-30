@@ -276,6 +276,129 @@
   height: 18px;
 }
 
+/* Telegram code login dialog (matches build/look/login-code.html screen 3) */
+.ai-code-card h2 {
+  margin-bottom: 14px;
+}
+.ai-code-steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 12px;
+  font-size: 15px;
+  line-height: 21px;
+}
+.ai-code-steps li {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  gap: 8px;
+}
+.ai-code-steps li > span:first-child {
+  color: var(--faint);
+}
+.ai-code-bot-field {
+  margin-top: 6px;
+}
+.ai-code-bot-field .ai-agent-url {
+  flex: 1;
+}
+.ai-otp {
+  position: relative;
+  margin-top: 18px;
+}
+.ai-otp input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  font-size: 16px;
+  cursor: text;
+}
+.ai-otp input:disabled {
+  cursor: default;
+}
+.ai-otp-cells {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) 8px repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.ai-otp-cell {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  height: 52px;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  background: var(--paper);
+  font-family: inherit;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+.ai-otp-cell.is-on {
+  border-color: var(--def);
+  box-shadow: 0 0 0 1px var(--def);
+}
+.ai-code-otp.is-bad .ai-otp-cell {
+  border-color: var(--red);
+}
+.ai-code-otp.is-ok .ai-otp-cell {
+  border-color: var(--ex);
+  color: var(--ex);
+}
+.ai-code-otp.is-busy .ai-otp-cell {
+  opacity: 0.7;
+}
+.ai-code-msg {
+  min-height: 38px;
+  margin: 10px 0 0;
+  font-size: 13px;
+  line-height: 19px;
+  color: var(--muted);
+}
+.ai-code-otp.is-bad .ai-code-msg {
+  color: var(--red);
+}
+.ai-code-otp.is-ok .ai-code-msg {
+  color: var(--ex);
+}
+.ai-code-checking {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.ai-code-retry {
+  position: relative;
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  color: var(--def);
+  cursor: pointer;
+}
+.ai-code-retry:hover {
+  text-decoration: underline;
+}
+.ai-code-retry::after {
+  content: "";
+  position: absolute;
+  inset: -12px -8px;
+}
+@media (max-width: 360px) {
+  .ai-otp-cells {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) 6px repeat(3, minmax(0, 1fr));
+    gap: 4px;
+  }
+  .ai-otp-cell {
+    height: 48px;
+    font-size: 22px;
+  }
+}
+
 .ai-msg {
   margin-bottom: 24px;
 }

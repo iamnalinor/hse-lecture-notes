@@ -1,10 +1,9 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import type { TurnstileHooks } from "#web/api/chat/widgets.ts";
 
-import { TelegramLoginCancelled, TelegramLoginError } from "#web/api/chat/abort.ts";
-import { BrowserVerificationError, describeAllowanceError } from "#web/api/chat/access.ts";
-import { ensureChatAllowance, loginViaTelegram } from "#web/api/chat/client.ts";
+import { describeAllowanceError } from "#web/api/chat/access.ts";
+import { ensureChatAllowance } from "#web/api/chat/client.ts";
 import {
   announceLogin,
   readLoginKey,
@@ -21,7 +20,9 @@ import {
   type ChatUser,
   resolveQuestionLimit,
 } from "#web/domain/chat/model.ts";
-import { failureDetail } from "#web/domain/failure.ts";
+
+import { useCodeLogin } from "./use-code-login.ts";
+import { useLoginAttempt } from "./use-login-attempt.ts";
 
 /**
 The question limit the page works with is a hint: the counter and the warning of the composer. The
@@ -184,94 +185,39 @@ const useLoginCheck = (deps: LoginDeps) => {
   };
 };
 
-const telegramErrors = {
-  activation_expired: "Нажми еще раз, чтобы открыть Telegram.",
-  popup_blocked:
-    "Браузер заблокировал окно Telegram. Разреши всплывающие окна для этого сайта и попробуй еще раз.",
-  blocked:
-    "Политика безопасности страницы (CSP) заблокировала запрос входа через Telegram. Открой страницу во внешнем браузере.",
-  timeout: "Telegram не ответил за 3 минуты. Обнови страницу или открой ее во внешнем браузере.",
-  missing_token: "Telegram не вернул токен входа. Повтори попытку.",
+type PopupOutcomeHandlerDeps = {
+  readonly code: Pick<
+    ReturnType<typeof useCodeLogin>,
+    "markPreferCodeNext" | "open" | "resetPreference"
+  >;
+  readonly finishLogin: (account: ChatUser, onLogin: (account: ChatUser) => void) => Promise<void>;
+  readonly onLogin: (account: ChatUser) => void;
+  readonly opener: HTMLElement | null;
 };
 
-const describeLoginError = (error: unknown): string => {
-  if (!(error instanceof TelegramLoginError)) {
-    return error instanceof BrowserVerificationError
-      ? error.message
-      : `Не удалось войти через Telegram: ${failureDetail(error)}`;
+const handlePopupOutcome = async (
+  outcome: Awaited<ReturnType<ReturnType<typeof useLoginAttempt>["authenticate"]>>,
+  deps: PopupOutcomeHandlerDeps,
+): Promise<void> => {
+  switch (outcome.kind) {
+    case "ok": {
+      deps.code.resetPreference();
+      await deps.finishLogin(outcome.user, deps.onLogin);
+      break;
+    }
+    case "fallback_code": {
+      await deps.code.open(deps.onLogin, deps.opener);
+      break;
+    }
+    case "popup_incomplete": {
+      deps.code.markPreferCodeNext();
+      break;
+    }
+    case "cancelled":
+    case "failed": {
+      break;
+    }
   }
-  if (error.reason === "sdk_unavailable") {
-    return error.sdkFailure === "timeout"
-      ? "Скрипт Telegram не загрузился за 5 секунд. Попробуй еще раз."
-      : "Не удалось загрузить скрипт Telegram. Попробуй еще раз.";
-  }
-  return telegramErrors[error.reason];
-};
-
-const useLoginAttempt = (isOpen: boolean, hooks: TurnstileHooks) => {
-  type Attempt = {
-    loginKey: null | string;
-  } & ({ status: "busy" } | { status: "failed"; message: string });
-  const [attempt, setAttempt] = useState<Attempt | null>(null);
-  const activeRef = useRef<AbortController | null>(null);
-  useLayoutEffect(() => {
-    if (!isOpen) {
-      return;
-    }
-    return () => {
-      // Only the SDK wait observes this signal. An open popup survives a panel remount.
-      activeRef.current?.abort();
-    };
-  }, [isOpen]);
-  useLayoutEffect(() => {
-    if (attempt === null) {
-      return;
-    }
-    return subscribeAuthStorage(() => {
-      if (attempt.loginKey === readLoginKey()) {
-        return;
-      }
-      activeRef.current?.abort();
-      activeRef.current = null;
-      setAttempt(null);
-    });
-  }, [attempt]);
-  const authenticate = useCallback(async () => {
-    const loginKey = readLoginKey();
-    const controller = new AbortController();
-    activeRef.current = controller;
-    setAttempt({ loginKey, status: "busy" });
-    try {
-      const res = await loginViaTelegram(hooks, controller.signal);
-      if (activeRef.current !== controller) {
-        return null;
-      }
-      setAttempt(null);
-      return res.user;
-    } catch (error) {
-      if (activeRef.current === controller) {
-        setAttempt(
-          error instanceof TelegramLoginCancelled
-            ? null
-            : { loginKey, status: "failed", message: describeLoginError(error) },
-        );
-      }
-      return null;
-    } finally {
-      if (activeRef.current === controller) {
-        activeRef.current = null;
-      }
-    }
-  }, [hooks]);
-  const current = attempt?.loginKey === readLoginKey() ? attempt : null;
-  return {
-    authenticate,
-    isLoginBusy: current?.status === "busy",
-    loginError: current?.status === "failed" ? current.message : null,
-    clearLoginError: () => {
-      setAttempt((prev) => (prev?.status === "failed" ? null : prev));
-    },
-  };
 };
 
 export const useTelegramAuthActions = (deps: LoginDeps & { readonly isOpen: boolean }) => {
@@ -281,31 +227,53 @@ export const useTelegramAuthActions = (deps: LoginDeps & { readonly isOpen: bool
   );
   const { checkLogin, clearVerificationError, ...verification } = useLoginCheck(deps);
   const { checkingLogin } = verification;
-  const login = useCallback(
-    async (onLogin: (account: ChatUser) => void): Promise<void> => {
-      if (isLoginBusy || checkingLogin) {
-        return;
-      }
-      clearVerificationError();
-      const account = await authenticate();
-      if (account === null) {
-        return;
-      }
+  const finishLogin = useCallback(
+    async (account: ChatUser, onLogin: (account: ChatUser) => void): Promise<void> => {
       onLogin(account);
       announceLogin();
       await checkLogin();
     },
-    [authenticate, checkingLogin, checkLogin, clearVerificationError, isLoginBusy],
+    [checkLogin],
+  );
+  const code = useCodeLogin({
+    isOpen: deps.isOpen,
+    onAuthenticated: finishLogin,
+    turnstileHooks: deps.turnstileHooks,
+  });
+  const clearLoginErrors = useCallback(() => {
+    clearVerificationError();
+    clearLoginError();
+    code.clearAvailabilityError();
+  }, [clearLoginError, clearVerificationError, code]);
+  const isLoginLocked =
+    isLoginBusy || checkingLogin || code.isLoadingAvailability || code.codeLogin !== null;
+  const login = useCallback(
+    async (onLogin: (account: ChatUser) => void): Promise<void> => {
+      if (isLoginLocked) {
+        return;
+      }
+      const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      clearLoginErrors();
+      if (code.shouldPreferCode()) {
+        await code.open(onLogin, opener);
+        return;
+      }
+      await handlePopupOutcome(await authenticate(), { code, finishLogin, onLogin, opener });
+    },
+    [authenticate, clearLoginErrors, code, finishLogin, isLoginLocked],
   );
 
   return {
     ...verification,
-    clearLoginErrors: () => {
-      clearVerificationError();
-      clearLoginError();
-    },
-    isLoginBusy: isLoginBusy || checkingLogin,
+    clearCodeLoginStatus: code.clearStatus,
+    clearLoginErrors,
+    closeCodeLogin: code.close,
+    codeLogin: code.codeLogin,
+    codeLoginError: code.codeLoginError,
+    isLoginBusy: isLoginBusy || checkingLogin || code.isLoadingAvailability,
     loginError,
     login,
+    retryCodeLogin: code.retryOpen,
+    submitLoginCode: code.submitCode,
   };
 };

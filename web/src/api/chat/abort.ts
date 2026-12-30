@@ -17,6 +17,25 @@ export class TelegramLoginError extends Error {
 
 export class TelegramLoginCancelled extends Error {
   override readonly name = "TelegramLoginCancelled";
+  readonly source: "popup" | "wait";
+
+  constructor(source: "popup" | "wait" = "wait") {
+    super();
+    this.source = source;
+  }
+}
+
+export type TelegramCodeFailureKind = "invalid" | "network" | "rate_limited";
+
+export class TelegramCodeSubmitError extends Error {
+  readonly kind: TelegramCodeFailureKind;
+  readonly retryAfterSec: null | number;
+
+  constructor(kind: TelegramCodeFailureKind, message: string, retryAfterSec: null | number = null) {
+    super(message);
+    this.kind = kind;
+    this.retryAfterSec = retryAfterSec;
+  }
 }
 
 /** Stops waiting even when an SDK or a browser API does not support AbortSignal. */

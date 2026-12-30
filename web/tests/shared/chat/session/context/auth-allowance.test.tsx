@@ -607,8 +607,8 @@ it("does not send an old draft using credentials another tab already replaced", 
 });
 
 it.each([
-  ["blocked", "CSP"],
   ["popup_blocked", "Разреши всплывающие окна"],
+  ["activation_expired", "Нажми еще раз"],
   ["timeout", "3 минуты"],
   ["missing_token", "не вернул токен"],
 ] as const)("unlocks login and explains the Telegram failure: %s", async (reason, detail) => {

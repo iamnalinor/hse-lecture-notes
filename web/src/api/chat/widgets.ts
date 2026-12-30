@@ -273,7 +273,7 @@ export const openTelegramLoginPopup = async (
         result.error === "popup_closed" ||
         result.error === "access_denied"
       ) {
-        reject(new TelegramLoginCancelled());
+        reject(new TelegramLoginCancelled("popup"));
         return;
       }
       if (typeof result.id_token === "string" && result.id_token !== "") {

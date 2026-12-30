@@ -14,6 +14,7 @@ import { isMaterialLink } from "../messages/markdown-parse.ts";
 import { ChatRefPreview } from "../messages/ref-preview.tsx";
 import { entranceStyle } from "../open-state.ts";
 import { useChat } from "../session/context.tsx";
+import { CodeLoginDialog } from "./code-login-dialog.tsx";
 import { ChatPanelHeader } from "./parts.tsx";
 import { ChatResizeHandle } from "./resize-handle.tsx";
 import { useChatAutoScroll } from "./use-auto-scroll.ts";
@@ -38,6 +39,7 @@ const highlightTargetBlock = (target: Element): void => {
 
 type EscHandlerDeps = {
   readonly closeHistory: () => void;
+  readonly codeLoginOpen: boolean;
   readonly handleClose: () => void;
   readonly historyOpen: boolean;
   readonly isOpen: boolean;
@@ -49,6 +51,7 @@ const usePanelEscapeKey = (deps: EscHandlerDeps): void => {
     if (
       event.key !== "Escape" ||
       deps.turnstileOpen ||
+      deps.codeLoginOpen ||
       document.querySelector("dialog[open]") !== null
     ) {
       return;
@@ -227,6 +230,7 @@ export const ChatPanel = ({
     closeHistory: () => {
       setHistoryOpen(false);
     },
+    codeLoginOpen: chat.codeLogin !== null && chat.codeLogin !== undefined,
     handleClose,
     historyOpen,
     isOpen: chat.isOpen,
@@ -278,6 +282,7 @@ export const ChatPanel = ({
           panelElement={panelEl}
         />
       )}
+      <CodeLoginDialog />
     </>
   );
 };

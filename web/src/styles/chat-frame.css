@@ -78,7 +78,16 @@ html.ai-open .ai-panel {
 @media (max-width: 720px) {
   .ai-top {
     height: 56px;
-    padding-left: 16px;
+    gap: 2px;
+    padding: 0 6px 0 16px;
+  }
+}
+@media (max-width: 720px), (any-pointer: coarse) {
+  /* Keep header buttons non-overlapping with at least 44 px touch targets on phones. */
+  .ai-top .ai-icon-btn {
+    width: 44px;
+    height: 44px;
+    flex: none;
   }
 }
 
