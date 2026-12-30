@@ -6,24 +6,19 @@ import { readBoundedJson } from "../http/request-json";
 import { isNonEmpty } from "../text";
 import { escapeTelegramHtml, sendTelegramMessage } from "./bot-api";
 import {
+  cancelLoginCode,
+  claimRefusedStart,
   CODE_ISSUE_LIMIT,
-  didClaimWebhookUpdate,
-  issueUniqueLoginCode,
-  recordCodeIssueAttempt,
-  releaseWebhookUpdate,
-  rollbackUnsentLoginCode,
+  issueLoginCode,
+  readStartState,
+  releaseUnsentStart,
+  type StartCommand,
 } from "./code-repo";
 import { isAuthorizedTelegramWebhook } from "./webhook-auth";
 
 const MAX_WEBHOOK_BODY_BYTES = 16_384;
 const BOT_MENTION_RE = /^@\w+$/u;
 const TOO_MANY_CODES_TEXT = "Слишком много кодов подряд. Попробуй через несколько минут";
-
-type StartCommand = {
-  updateId: number;
-  telegramId: number;
-  telegramName: string;
-};
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -74,6 +69,7 @@ function parseStartCommand(body: Record<string, unknown>): null | StartCommand {
     typeof body.update_id !== "number" ||
     !Number.isSafeInteger(body.update_id) ||
     !isRecord(body.message) ||
+    !isPositiveSafeInt(body.message.message_id) ||
     !isStartCommandText(body.message.text)
   ) {
     return null;
@@ -84,6 +80,7 @@ function parseStartCommand(body: Record<string, unknown>): null | StartCommand {
   }
   return {
     updateId: body.update_id,
+    messageId: body.message.message_id,
     telegramId: sender.telegramId,
     telegramName: extractSenderName(sender.from, sender.telegramId),
   };
@@ -112,20 +109,47 @@ export type WebhookOptions = {
   generateCode?: () => string;
 };
 
-async function deliverCodeForStart(
-  { env, db, botToken }: { env: Env; db: TrackedD1; botToken: string },
+type DeliveryContext = { env: Env; db: TrackedD1; botToken: string };
+type DeliveryOptions = { nowMs: number; fetchImpl: FetchLike; generateCode?: () => string };
+
+async function issueAndSendCode(
+  { env, db, botToken }: DeliveryContext,
   command: StartCommand,
-  {
-    nowMs,
-    fetchImpl,
-    generateCode,
-  }: { nowMs: number; fetchImpl: FetchLike; generateCode?: () => string },
+  { nowMs, fetchImpl, generateCode }: DeliveryOptions,
 ): Promise<{ status: number; body: Record<string, unknown> }> {
-  const attempt = await recordCodeIssueAttempt(db, { telegramId: command.telegramId, nowMs });
-  if (attempt.count > CODE_ISSUE_LIMIT + 1) {
+  const issued = await issueLoginCode(db, env.ALLOWANCE_JWT_SECRET, {
+    command,
+    nowMs,
+    ...(generateCode !== undefined && { generateCode }),
+  });
+  const sent = await sendTelegramMessage(
+    botToken,
+    buildCodeMessagePayload(command.telegramId, issued.code),
+    fetchImpl,
+  );
+  if (sent.ok) {
     return { status: 200, body: { ok: true } };
   }
-  if (attempt.count === CODE_ISSUE_LIMIT + 1) {
+  // The bot is blocked or the chat is gone, so another delivery cannot succeed either.
+  if (sent.status === 400 || sent.status === 403) {
+    await cancelLoginCode(db, issued.codeHash);
+    return { status: 200, body: { ok: true } };
+  }
+  await releaseUnsentStart(db, command, issued.codeHash);
+  return { status: 502, body: { code: "telegram_delivery_failed", message: "Delivery failed" } };
+}
+
+async function deliverCodeForStart(
+  { env, db, botToken }: DeliveryContext,
+  command: StartCommand,
+  { nowMs, fetchImpl, generateCode }: DeliveryOptions,
+): Promise<{ status: number; body: Record<string, unknown> }> {
+  const { isHandled, issuedCount } = await readStartState(db, command, nowMs);
+  if (isHandled || issuedCount > CODE_ISSUE_LIMIT) {
+    return { status: 200, body: { ok: true } };
+  }
+  if (issuedCount === CODE_ISSUE_LIMIT) {
+    await claimRefusedStart(db, command, nowMs);
     await sendTelegramMessage(
       botToken,
       { chat_id: command.telegramId, text: TOO_MANY_CODES_TEXT, disable_web_page_preview: true },
@@ -134,38 +158,11 @@ async function deliverCodeForStart(
     return { status: 200, body: { ok: true } };
   }
 
-  const issued = await issueUniqueLoginCode(db, env.ALLOWANCE_JWT_SECRET, {
-    telegramId: command.telegramId,
-    telegramName: command.telegramName,
+  return await issueAndSendCode({ env, db, botToken }, command, {
     nowMs,
+    fetchImpl,
     ...(generateCode !== undefined && { generateCode }),
   });
-  if (issued === null) {
-    await rollbackUnsentLoginCode(db, {
-      updateId: command.updateId,
-      codeHash: "",
-      telegramId: command.telegramId,
-      windowStart: attempt.windowStart,
-    });
-    return { status: 503, body: { code: "code_generation_failed", message: "Try again later" } };
-  }
-
-  const sent = await sendTelegramMessage(
-    botToken,
-    buildCodeMessagePayload(command.telegramId, issued.code),
-    fetchImpl,
-  );
-  // 400 and 403: the bot is blocked or the chat is gone, so another delivery cannot succeed either.
-  if (sent.ok || sent.status === 400 || sent.status === 403) {
-    return { status: 200, body: { ok: true } };
-  }
-  await rollbackUnsentLoginCode(db, {
-    updateId: command.updateId,
-    codeHash: issued.codeHash,
-    telegramId: command.telegramId,
-    windowStart: attempt.windowStart,
-  });
-  return { status: 502, body: { code: "telegram_delivery_failed", message: "Delivery failed" } };
 }
 
 async function readAuthorizedWebhookBody(
@@ -214,26 +211,13 @@ export async function handleTelegramWebhook(
   if (command === null) {
     return { status: 200, body: { ok: true } };
   }
-  const nowMs = options.nowMs ?? Date.now();
-  const isNewUpdate = await didClaimWebhookUpdate(context.db, {
-    updateId: command.updateId,
-    nowMs,
-  });
-  if (!isNewUpdate) {
-    return { status: 200, body: { ok: true } };
-  }
-  try {
-    return await deliverCodeForStart(
-      { env: context.env, db: context.db, botToken: parsed.botToken },
-      command,
-      {
-        nowMs,
-        fetchImpl: options.fetchImpl ?? fetch,
-        ...(options.generateCode !== undefined && { generateCode: options.generateCode }),
-      },
-    );
-  } catch (error) {
-    await releaseWebhookUpdate(context.db, command.updateId);
-    throw error;
-  }
+  return await deliverCodeForStart(
+    { env: context.env, db: context.db, botToken: parsed.botToken },
+    command,
+    {
+      nowMs: options.nowMs ?? Date.now(),
+      fetchImpl: options.fetchImpl ?? fetch,
+      ...(options.generateCode !== undefined && { generateCode: options.generateCode }),
+    },
+  );
 }

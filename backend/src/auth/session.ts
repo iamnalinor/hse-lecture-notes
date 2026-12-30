@@ -286,7 +286,7 @@ export async function handleTelegramLogin(
       browser: btCheck,
       account: verified,
       nowMs,
-      isStillValid: () => verified.expiresAt > Date.now(),
+      didAcceptCredential: () => verified.expiresAt > Date.now(),
     },
   );
   return (

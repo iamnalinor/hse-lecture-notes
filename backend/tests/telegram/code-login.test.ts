@@ -7,7 +7,8 @@ import { DbTelemetry, TrackedD1 } from "../../src/db";
 import { admitRunAtomic } from "../../src/quotas/admit";
 import { loadPolicy } from "../../src/quotas/policy";
 import {
-  issueUniqueLoginCode,
+  issueLoginCode,
+  LOGIN_CODE_RESERVE_MS,
   LOGIN_CODE_TTL_MS,
   purgeExpiredTelegramLoginRows,
 } from "../../src/telegram/code-repo";
@@ -52,6 +53,28 @@ function codeLoginRequest(browserToken: string, ip = "198.51.100.10"): Request {
   });
 }
 
+const commands = { count: 0 };
+
+/** Issues a code the way a new /start of this account does. */
+async function giveCode(
+  db: TrackedD1,
+  secret: string,
+  {
+    telegramId,
+    telegramName,
+    nowMs,
+    generateCode,
+  }: { telegramId: number; telegramName: string; nowMs: number; generateCode: () => string },
+): Promise<string> {
+  commands.count += 1;
+  const { code } = await issueLoginCode(db, secret, {
+    command: { updateId: commands.count, messageId: commands.count, telegramId, telegramName },
+    nowMs,
+    generateCode,
+  });
+  return code;
+}
+
 describe("Telegram code login", () => {
   test("rejects malformed codes without any D1 write and enforces TTL boundary", async () => {
     const shim = new SqliteD1Shim();
@@ -75,7 +98,7 @@ describe("Telegram code login", () => {
 
     const db = new TrackedD1(shim.asD1());
     const issuedAt = 1_700_000_000_000;
-    await issueUniqueLoginCode(db, env.ALLOWANCE_JWT_SECRET, {
+    await giveCode(db, env.ALLOWANCE_JWT_SECRET, {
       telegramId: 42,
       telegramName: "Алиса",
       nowMs: issuedAt,
@@ -96,7 +119,7 @@ describe("Telegram code login", () => {
     expect(expired.body.code).toBe("invalid_login_code");
 
     // 1 ms before expiry succeeds.
-    await issueUniqueLoginCode(db, env.ALLOWANCE_JWT_SECRET, {
+    await giveCode(db, env.ALLOWANCE_JWT_SECRET, {
       telegramId: 42,
       telegramName: "Алиса",
       nowMs: issuedAt,
@@ -129,7 +152,7 @@ describe("Telegram code login", () => {
     const browserB = await mintBrowserToken(env.BROWSER_TOKEN_SECRET);
     const now = 1_700_000_000_000;
 
-    await issueUniqueLoginCode(db, env.ALLOWANCE_JWT_SECRET, {
+    await giveCode(db, env.ALLOWANCE_JWT_SECRET, {
       telegramId: 77,
       telegramName: "Борис",
       nowMs: now,
@@ -157,15 +180,40 @@ describe("Telegram code login", () => {
     expect(reuse.status).toBe(401);
     expect(reuse.body.code).toBe("invalid_login_code");
 
-    // The used number is not handed to another account while the first message is still valid.
+    // The used number is not handed to another account while the first message can still be tried,
+    // even after the code has expired: a slow request with it must not open the other account.
     const queue = ["482915", "482916"];
-    const other = await issueUniqueLoginCode(db, env.ALLOWANCE_JWT_SECRET, {
+    const other = await giveCode(db, env.ALLOWANCE_JWT_SECRET, {
       telegramId: 78,
       telegramName: "Вера",
-      nowMs: now + 3000,
+      nowMs: now + LOGIN_CODE_TTL_MS,
       generateCode: () => queue.shift() ?? "000000",
     });
-    expect(other?.code).toBe("482916");
+    expect(other).toBe("482916");
+  });
+
+  test("a failure while preparing the session leaves the code usable", async () => {
+    const shim = new SqliteD1Shim();
+    const db = new TrackedD1(shim.asD1());
+    const env = makeTestEnv(shim.asD1());
+    const browser = await mintBrowserToken(env.BROWSER_TOKEN_SECRET);
+    await giveCode(db, env.ALLOWANCE_JWT_SECRET, {
+      telegramId: 77,
+      telegramName: "Борис",
+      nowMs: Date.now(),
+      generateCode: () => "482915",
+    });
+    const login = async () =>
+      await handleTelegramCodeLogin(
+        { env, db, request: codeLoginRequest(browser.browserToken), body: { code: "482915" } },
+        { fetchImpl: noopFetch },
+      );
+
+    shim.sqlite.run("ALTER TABLE telegram_account_tiers RENAME TO broken");
+    await expect(login()).rejects.toThrow();
+    shim.sqlite.run("ALTER TABLE broken RENAME TO telegram_account_tiers");
+    expect((await login()).status).toBe(200);
+    expect((await login()).status).toBe(401);
   });
 
   test("a failed refund of the guessing limits does not cost the finished login", async () => {
@@ -173,7 +221,7 @@ describe("Telegram code login", () => {
     const db = new TrackedD1(shim.asD1());
     const env = makeTestEnv(shim.asD1());
     const browser = await mintBrowserToken(env.BROWSER_TOKEN_SECRET);
-    await issueUniqueLoginCode(db, env.ALLOWANCE_JWT_SECRET, {
+    await giveCode(db, env.ALLOWANCE_JWT_SECRET, {
       telegramId: 77,
       telegramName: "Борис",
       nowMs: Date.now(),
@@ -204,7 +252,7 @@ describe("Telegram code login", () => {
 
     // 1. Per-browser limit: 5 wrong guesses block the 6th even with a valid code.
     const browser1 = await mintBrowserToken(env.BROWSER_TOKEN_SECRET);
-    await issueUniqueLoginCode(db, env.ALLOWANCE_JWT_SECRET, {
+    await giveCode(db, env.ALLOWANCE_JWT_SECRET, {
       telegramId: 101,
       telegramName: "Студент",
       nowMs: now,
@@ -240,7 +288,7 @@ describe("Telegram code login", () => {
     for (let i = 0; i < 32; i += 1) {
       const b = await mintBrowserToken(env.BROWSER_TOKEN_SECRET);
       const code = String(200_000 + i);
-      await issueUniqueLoginCode(db, env.ALLOWANCE_JWT_SECRET, {
+      await giveCode(db, env.ALLOWANCE_JWT_SECRET, {
         telegramId: 1000 + i,
         telegramName: `Student ${i}`,
         nowMs: now,
@@ -355,7 +403,7 @@ describe("Telegram code login", () => {
       throw new Error("Expected admitted");
     }
 
-    await issueUniqueLoginCode(db, env.ALLOWANCE_JWT_SECRET, {
+    await giveCode(db, env.ALLOWANCE_JWT_SECRET, {
       telegramId: 888_123,
       telegramName: "Мария Соколова",
       nowMs: now,
@@ -437,9 +485,9 @@ describe("Telegram code login", () => {
 
     shim.sqlite
       .query(
-        "INSERT INTO telegram_login_codes (code_hash, telegram_id, telegram_name, created_at, expires_at) VALUES ('old', 1, 'A', ?, ?), ('fresh', 2, 'B', ?, ?)",
+        "INSERT INTO telegram_login_codes (code_hash, telegram_id, telegram_name, message_id, created_at, expires_at) VALUES ('old', 1, 'A', 1, ?, ?), ('reserved', 2, 'B', 1, ?, ?)",
       )
-      .run(now - 600_000, now - 1, now, now + 300_000);
+      .run(0, now - LOGIN_CODE_RESERVE_MS, 0, now - LOGIN_CODE_RESERVE_MS + 1);
     shim.sqlite
       .query(
         "INSERT INTO telegram_webhook_updates (update_id, created_at, expires_at) VALUES (1, ?, ?), (2, ?, ?)",
@@ -449,7 +497,7 @@ describe("Telegram code login", () => {
     await purgeExpiredTelegramLoginRows(db, now);
 
     expect(shim.sqlite.query("SELECT code_hash FROM telegram_login_codes").all()).toEqual([
-      { code_hash: "fresh" },
+      { code_hash: "reserved" },
     ]);
     expect(shim.sqlite.query("SELECT update_id FROM telegram_webhook_updates").all()).toEqual([
       { update_id: 2 },
@@ -501,6 +549,7 @@ describe("Telegram code login", () => {
           body: JSON.stringify({
             update_id: 99,
             message: {
+              message_id: 1,
               chat: { id: 321, type: "private" },
               from: { id: 321, is_bot: false, first_name: "SecretNameXYZ" },
               text: "/start secret_payload_abc",
@@ -511,7 +560,7 @@ describe("Telegram code login", () => {
         ctx,
       );
 
-      await issueUniqueLoginCode(new TrackedD1(shim.asD1()), env.ALLOWANCE_JWT_SECRET, {
+      await giveCode(new TrackedD1(shim.asD1()), env.ALLOWANCE_JWT_SECRET, {
         telegramId: 321,
         telegramName: "SecretNameXYZ",
         nowMs: Date.now(),

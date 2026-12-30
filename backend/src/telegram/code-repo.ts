@@ -3,12 +3,10 @@ import type { TrackedD1 } from "../db";
 const encoder = new TextEncoder();
 
 export const LOGIN_CODE_TTL_MS = 5 * 60_000;
+/** How long after expiry a number cannot be issued again: the old message with it is still in a chat. */
+export const LOGIN_CODE_RESERVE_MS = 24 * 3_600_000;
 export const CODE_ISSUE_WINDOW_MS = 5 * 60_000;
 export const CODE_ISSUE_LIMIT = 5;
-export const GUESS_WINDOW_MS = 5 * 60_000;
-export const GUESS_LIMIT_BROWSER = 5;
-export const GUESS_LIMIT_NETWORK = 30;
-export const GUESS_LIMIT_GLOBAL = 200;
 
 const WEBHOOK_UPDATE_TTL_MS = 48 * 3_600_000;
 const MAX_CODE_VALUE = 1_000_000;
@@ -87,30 +85,52 @@ export async function writeTelegramLoginBot(
   );
 }
 
-/** Claims a Telegram `update_id` by equality; returns false when already handled within its TTL. */
-export async function didClaimWebhookUpdate(
+export type StartCommand = {
+  updateId: number;
+  messageId: number;
+  telegramId: number;
+  telegramName: string;
+};
+
+/**
+Tells whether the command needs no answer any more (a repeated delivery, or an older command than the
+one behind the current code), and how many codes the account got in the current window.
+*/
+export async function readStartState(
   db: TrackedD1,
-  { updateId, nowMs }: { updateId: number; nowMs: number },
-): Promise<boolean> {
-  const res = await db.run(
+  command: StartCommand,
+  nowMs: number,
+): Promise<{ isHandled: boolean; issuedCount: number }> {
+  const row = await db.first<{ is_handled: number; issued_count: number }>(
     db
       .prepare(
-        `INSERT INTO telegram_webhook_updates (update_id, created_at, expires_at) VALUES (?1, ?2, ?3)
-         ON CONFLICT(update_id) DO UPDATE SET
-           created_at = excluded.created_at,
-           expires_at = excluded.expires_at
-         WHERE telegram_webhook_updates.expires_at <= excluded.created_at`,
+        `SELECT
+           EXISTS (SELECT 1 FROM telegram_webhook_updates WHERE update_id = ?1)
+           OR EXISTS (
+             SELECT 1 FROM telegram_login_codes
+             WHERE telegram_id = ?2 AND message_id > ?3 AND expires_at > ?4
+           ) AS is_handled,
+           COALESCE((
+             SELECT count FROM telegram_code_issue_limits WHERE telegram_id = ?2 AND expires_at > ?4
+           ), 0) AS issued_count`,
       )
-      .bind(updateId, nowMs, nowMs + WEBHOOK_UPDATE_TTL_MS),
+      .bind(command.updateId, command.telegramId, command.messageId, nowMs),
   );
-  return res.meta.changes === 1;
+  return { isHandled: row?.is_handled === 1, issuedCount: row?.issued_count ?? 0 };
 }
 
-export async function recordCodeIssueAttempt(
+/** Marks the command as handled and counts it. The plain INSERT aborts a concurrent repeated delivery. */
+function claimStartStatements(
   db: TrackedD1,
-  { telegramId, nowMs }: { telegramId: number; nowMs: number },
-): Promise<{ count: number; windowStart: number }> {
-  const row = await db.first<{ count: number; window_start: number }>(
+  command: StartCommand,
+  nowMs: number,
+): D1PreparedStatement[] {
+  return [
+    db
+      .prepare(
+        "INSERT INTO telegram_webhook_updates (update_id, created_at, expires_at) VALUES (?, ?, ?)",
+      )
+      .bind(command.updateId, nowMs, nowMs + WEBHOOK_UPDATE_TTL_MS),
     db
       .prepare(
         `INSERT INTO telegram_code_issue_limits (telegram_id, window_start, count, expires_at)
@@ -127,174 +147,157 @@ export async function recordCodeIssueAttempt(
            expires_at = CASE
              WHEN telegram_code_issue_limits.expires_at <= excluded.window_start THEN excluded.expires_at
              ELSE telegram_code_issue_limits.expires_at
-           END
-         RETURNING count, window_start`,
+           END`,
       )
-      .bind(telegramId, nowMs, nowMs + CODE_ISSUE_WINDOW_MS),
-  );
-  return { count: row?.count ?? 1, windowStart: row?.window_start ?? nowMs };
+      .bind(command.telegramId, nowMs, nowMs + CODE_ISSUE_WINDOW_MS),
+  ];
 }
 
-/** Lets Telegram redeliver an update whose handling failed halfway. */
-export async function releaseWebhookUpdate(db: TrackedD1, updateId: number): Promise<void> {
-  await db.run(
-    db.prepare("DELETE FROM telegram_webhook_updates WHERE update_id = ?").bind(updateId),
-  );
-}
-
-export async function rollbackUnsentLoginCode(
+/** Handles a command over the limit without issuing a code. */
+export async function claimRefusedStart(
   db: TrackedD1,
-  rollback: { updateId: number; codeHash: string; telegramId: number; windowStart: number },
+  command: StartCommand,
+  nowMs: number,
 ): Promise<void> {
-  await db.batch([
-    // A failed send may still have reached the chat, so the number stays reserved until it expires.
-    db
-      .prepare("UPDATE telegram_login_codes SET is_active = 0 WHERE code_hash = ?")
-      .bind(rollback.codeHash),
-    db.prepare("DELETE FROM telegram_webhook_updates WHERE update_id = ?").bind(rollback.updateId),
-    db
-      .prepare(
-        `UPDATE telegram_code_issue_limits
-         SET count = MAX(0, count - 1)
-         WHERE telegram_id = ? AND window_start = ?`,
-      )
-      .bind(rollback.telegramId, rollback.windowStart),
-  ]);
+  await db.batch(claimStartStatements(db, command, nowMs));
 }
 
-/**
-Cancels any active code for `telegramId` and stores a fresh unique code hash, regenerating on
-collision with any code issued within its lifetime, even a used or cancelled one.
-*/
-export async function issueUniqueLoginCode(
+async function findFreeCode(
   db: TrackedD1,
   secret: string,
-  input: {
-    telegramId: number;
-    telegramName: string;
-    nowMs: number;
-    generateCode?: () => string;
-  },
-): Promise<null | { code: string; codeHash: string }> {
-  const generate = input.generateCode ?? generateLoginCode;
+  { nowMs, generateCode }: { nowMs: number; generateCode: () => string },
+): Promise<{ code: string; codeHash: string }> {
   for (let attempt = 0; attempt < MAX_COLLISION_RETRIES; attempt += 1) {
-    const code = generate();
+    const code = generateCode();
     const codeHash = await hashLoginCode(secret, code);
-    const results = await db.batch([
+    const taken = await db.first(
       db
-        .prepare("UPDATE telegram_login_codes SET is_active = 0 WHERE telegram_id = ?")
-        .bind(input.telegramId),
-      db
-        .prepare(
-          `INSERT INTO telegram_login_codes (code_hash, telegram_id, telegram_name, created_at, expires_at)
-           VALUES (?1, ?2, ?3, ?4, ?5)
-           ON CONFLICT(code_hash) DO UPDATE SET
-             telegram_id = excluded.telegram_id,
-             telegram_name = excluded.telegram_name,
-             is_active = 1,
-             created_at = excluded.created_at,
-             expires_at = excluded.expires_at
-           WHERE telegram_login_codes.expires_at <= excluded.created_at`,
-        )
-        .bind(
-          codeHash,
-          input.telegramId,
-          input.telegramName,
-          input.nowMs,
-          input.nowMs + LOGIN_CODE_TTL_MS,
-        ),
-    ]);
-    if (results[1]?.meta.changes === 1) {
+        .prepare("SELECT 1 FROM telegram_login_codes WHERE code_hash = ? AND expires_at > ?")
+        .bind(codeHash, nowMs - LOGIN_CODE_RESERVE_MS),
+    );
+    if (taken === null) {
       return { code, codeHash };
     }
   }
-  return null;
+  throw new Error("No free Telegram login code");
 }
 
-/** Single-statement atomic consumption: two parallel requests for the same code cannot both win. */
-export async function consumeLoginCodeAtomic(
+/**
+Handles the command and replaces the account's code in one transaction. When it fails, or loses a race
+for the number, the update or the account, nothing is stored and Telegram's redelivery starts over.
+*/
+export async function issueLoginCode(
+  db: TrackedD1,
+  secret: string,
+  {
+    command,
+    nowMs,
+    generateCode = generateLoginCode,
+  }: { command: StartCommand; nowMs: number; generateCode?: () => string },
+): Promise<{ code: string; codeHash: string }> {
+  const issued = await findFreeCode(db, secret, { nowMs, generateCode });
+  await db.batch([
+    ...claimStartStatements(db, command, nowMs),
+    // A newer command keeps its active code, and the unique index then aborts this transaction.
+    db
+      .prepare(
+        `UPDATE telegram_login_codes SET is_active = 0
+         WHERE telegram_id = ? AND is_active = 1 AND (message_id < ? OR expires_at <= ?)`,
+      )
+      .bind(command.telegramId, command.messageId, nowMs),
+    db
+      .prepare("DELETE FROM telegram_login_codes WHERE code_hash = ? AND expires_at <= ?")
+      .bind(issued.codeHash, nowMs - LOGIN_CODE_RESERVE_MS),
+    db
+      .prepare(
+        `INSERT INTO telegram_login_codes
+           (code_hash, telegram_id, telegram_name, message_id, created_at, expires_at)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+      )
+      .bind(
+        issued.codeHash,
+        command.telegramId,
+        command.telegramName,
+        command.messageId,
+        nowMs,
+        nowMs + LOGIN_CODE_TTL_MS,
+      ),
+  ]);
+  return issued;
+}
+
+/**
+Cancels a code whose message failed and leaves the command to redelivery. The message may have arrived
+anyway: once its code is used or replaced, the command counts as handled.
+*/
+export async function releaseUnsentStart(
+  db: TrackedD1,
+  { updateId, telegramId }: StartCommand,
+  codeHash: string,
+): Promise<void> {
+  const whileActive =
+    "EXISTS (SELECT 1 FROM telegram_login_codes WHERE code_hash = ? AND is_active = 1)";
+  await db.batch([
+    db
+      .prepare(`DELETE FROM telegram_webhook_updates WHERE update_id = ? AND ${whileActive}`)
+      .bind(updateId, codeHash),
+    db
+      .prepare(
+        `UPDATE telegram_code_issue_limits SET count = MAX(0, count - 1)
+         WHERE telegram_id = ? AND ${whileActive}`,
+      )
+      .bind(telegramId, codeHash),
+    deactivateCodeStatement(db, codeHash),
+  ]);
+}
+
+function deactivateCodeStatement(db: TrackedD1, codeHash: string): D1PreparedStatement {
+  return db
+    .prepare("UPDATE telegram_login_codes SET is_active = 0 WHERE code_hash = ? AND is_active = 1")
+    .bind(codeHash);
+}
+
+export async function cancelLoginCode(db: TrackedD1, codeHash: string): Promise<void> {
+  await db.run(deactivateCodeStatement(db, codeHash));
+}
+
+export async function findLoginCodeAccount(
   db: TrackedD1,
   { codeHash, nowMs }: { codeHash: string; nowMs: number },
 ): Promise<null | { telegramId: number; telegramName: string }> {
   const row = await db.first<{ telegram_id: number; telegram_name: string }>(
     db
       .prepare(
-        `UPDATE telegram_login_codes SET is_active = 0
-         WHERE code_hash = ? AND is_active = 1 AND expires_at > ?
-         RETURNING telegram_id, telegram_name`,
+        `SELECT telegram_id, telegram_name FROM telegram_login_codes
+         WHERE code_hash = ? AND is_active = 1 AND expires_at > ?`,
       )
       .bind(codeHash, nowMs),
   );
   return row === null ? null : { telegramId: row.telegram_id, telegramName: row.telegram_name };
 }
 
-export type GuessSlot = { scopeKey: string; windowStart: number };
-export type GuessLimitResult =
-  { allowed: false; retryAfterSec: number } | { allowed: true; slot: GuessSlot };
-
-/** Atomically reserves one attempt in a 5-minute window, or reports the remaining seconds. */
-export async function tryConsumeGuessSlot(
+/** Uses up the code in one statement: two parallel requests with the same code cannot both win. */
+export async function didConsumeLoginCode(
   db: TrackedD1,
-  { scopeKey, limit, nowMs }: { scopeKey: string; limit: number; nowMs: number },
-): Promise<GuessLimitResult> {
-  const row = await db.first<{ window_start: number }>(
+  { codeHash, nowMs }: { codeHash: string; nowMs: number },
+): Promise<boolean> {
+  const res = await db.run(
     db
       .prepare(
-        `INSERT INTO telegram_code_rate_limits (scope_key, window_start, count, expires_at)
-         VALUES (?1, ?2, 1, ?3)
-         ON CONFLICT(scope_key) DO UPDATE SET
-           window_start = CASE
-             WHEN telegram_code_rate_limits.expires_at <= excluded.window_start THEN excluded.window_start
-             ELSE telegram_code_rate_limits.window_start
-           END,
-           count = CASE
-             WHEN telegram_code_rate_limits.expires_at <= excluded.window_start THEN 1
-             ELSE telegram_code_rate_limits.count + 1
-           END,
-           expires_at = CASE
-             WHEN telegram_code_rate_limits.expires_at <= excluded.window_start THEN excluded.expires_at
-             ELSE telegram_code_rate_limits.expires_at
-           END
-         WHERE telegram_code_rate_limits.expires_at <= excluded.window_start
-            OR telegram_code_rate_limits.count < ?4
-         RETURNING window_start`,
+        `UPDATE telegram_login_codes SET is_active = 0
+         WHERE code_hash = ? AND is_active = 1 AND expires_at > ?`,
       )
-      .bind(scopeKey, nowMs, nowMs + GUESS_WINDOW_MS, limit),
+      .bind(codeHash, nowMs),
   );
-  if (row !== null) {
-    return { allowed: true, slot: { scopeKey, windowStart: row.window_start } };
-  }
-  const existing = await db.first<{ expires_at: number }>(
-    db
-      .prepare("SELECT expires_at FROM telegram_code_rate_limits WHERE scope_key = ?")
-      .bind(scopeKey),
-  );
-  const remainingMs = (existing?.expires_at ?? nowMs + GUESS_WINDOW_MS) - nowMs;
-  return { allowed: false, retryAfterSec: Math.max(1, Math.ceil(remainingMs / 1000)) };
-}
-
-/** Releases reserved guess slots (e.g. shared network/global limits after a valid login). */
-export async function refundGuessSlots(db: TrackedD1, slots: readonly GuessSlot[]): Promise<void> {
-  if (slots.length === 0) {
-    return;
-  }
-  await db.batch(
-    slots.map((slot) =>
-      db
-        .prepare(
-          `UPDATE telegram_code_rate_limits
-           SET count = MAX(0, count - 1)
-           WHERE scope_key = ? AND window_start = ?`,
-        )
-        .bind(slot.scopeKey, slot.windowStart),
-    ),
-  );
+  return res.meta.changes > 0;
 }
 
 /** Daily cleanup of expired login codes, webhook dedup records, and rate-limit windows. */
 export async function purgeExpiredTelegramLoginRows(db: TrackedD1, nowMs: number): Promise<void> {
   await db.batch([
-    db.prepare("DELETE FROM telegram_login_codes WHERE expires_at <= ?").bind(nowMs),
+    db
+      .prepare("DELETE FROM telegram_login_codes WHERE expires_at <= ?")
+      .bind(nowMs - LOGIN_CODE_RESERVE_MS),
     db.prepare("DELETE FROM telegram_webhook_updates WHERE expires_at <= ?").bind(nowMs),
     db.prepare("DELETE FROM telegram_code_issue_limits WHERE expires_at <= ?").bind(nowMs),
     db.prepare("DELETE FROM telegram_code_rate_limits WHERE expires_at <= ?").bind(nowMs),

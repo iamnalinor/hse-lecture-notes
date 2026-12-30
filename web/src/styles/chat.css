@@ -322,6 +322,7 @@
 }
 .ai-code-bot-field .ai-agent-url {
   flex: 1;
+  overflow-wrap: anywhere;
 }
 .ai-otp {
   position: relative;
@@ -416,7 +417,7 @@
 .ai-code-retry::after {
   content: "";
   position: absolute;
-  inset: -12px -8px;
+  inset: -13px -8px;
 }
 @media (max-width: 360px) {
   .ai-otp-cells {

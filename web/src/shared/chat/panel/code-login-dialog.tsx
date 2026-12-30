@@ -139,6 +139,10 @@ const useOtpInput = ({
     }
     const { selectionStart, value } = event.target;
     const raw = value.replaceAll(/\D/gu, "");
+    // A space or a letter changes nothing, so a rejected code stays rejected.
+    if (raw === digits) {
+      return;
+    }
     if (!hasError || raw.length <= 6) {
       applyDigits(raw.slice(0, 6));
       return;

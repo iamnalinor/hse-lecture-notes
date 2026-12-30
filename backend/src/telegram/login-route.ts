@@ -11,20 +11,27 @@ import { networkKey } from "../rate-limit/network-key";
 import { isNonEmpty } from "../text";
 import { extractBotIdFromToken } from "./bot-api";
 import {
-  consumeLoginCodeAtomic,
+  didConsumeLoginCode,
+  findLoginCodeAccount,
+  hashLoginCode,
+  readTelegramLoginBotUsername,
+} from "./code-repo";
+import {
   GUESS_LIMIT_BROWSER,
   GUESS_LIMIT_GLOBAL,
   GUESS_LIMIT_NETWORK,
   type GuessSlot,
-  hashLoginCode,
-  readTelegramLoginBotUsername,
   refundGuessSlots,
   tryConsumeGuessSlot,
-} from "./code-repo";
+} from "./guess-limits";
 import { notifyTelegramLogin } from "./login-notify";
 
 const LOGIN_CODE_RE = /^\d{6}$/u;
 const INVALID_CODE_MESSAGE = "Код не подошел или устарел. Отправь боту /start, придет новый.";
+const INVALID_CODE_RESPONSE = {
+  status: 401,
+  body: { code: "invalid_login_code", message: INVALID_CODE_MESSAGE },
+};
 const RATE_LIMITED_MESSAGE = "Слишком много попыток входа. Попробуй позже.";
 const UNAVAILABLE_MESSAGE = "Вход по коду сейчас недоступен.";
 
@@ -100,6 +107,7 @@ async function finishCodeLogin(
   resolved: {
     browser: { browserId: string; browserToken: string };
     account: { telegramId: number; telegramName: string };
+    codeHash: string;
     slots: GuessSlot[];
     nowMs: number;
   },
@@ -107,8 +115,20 @@ async function finishCodeLogin(
 ): Promise<{ status: number; body: Record<string, unknown> }> {
   const completed = await completeTelegramLogin(
     { env: context.env, db: context.db },
-    { browser: resolved.browser, account: resolved.account, nowMs: resolved.nowMs },
+    {
+      browser: resolved.browser,
+      account: resolved.account,
+      nowMs: resolved.nowMs,
+      didAcceptCredential: async () =>
+        await didConsumeLoginCode(context.db, {
+          codeHash: resolved.codeHash,
+          nowMs: options.nowMs ?? Date.now(),
+        }),
+    },
   );
+  if (completed === null) {
+    return INVALID_CODE_RESPONSE;
+  }
   // The code is already used, so a failed refund must not cost the reader the finished login.
   try {
     await refundGuessSlots(context.db, resolved.slots);
@@ -129,12 +149,7 @@ async function finishCodeLogin(
   } else {
     options.defer(notification);
   }
-  return (
-    completed ?? {
-      status: 401,
-      body: { code: "invalid_login_code", message: INVALID_CODE_MESSAGE },
-    }
-  );
+  return completed;
 }
 
 export async function handleTelegramCodeLogin(
@@ -178,12 +193,18 @@ export async function handleTelegramCodeLogin(
   }
 
   const codeHash = await hashLoginCode(env.ALLOWANCE_JWT_SECRET, code);
-  const account = await consumeLoginCodeAtomic(db, { codeHash, nowMs });
+  const account = await findLoginCodeAccount(db, { codeHash, nowMs });
   return account === null
-    ? { status: 401, body: { code: "invalid_login_code", message: INVALID_CODE_MESSAGE } }
+    ? INVALID_CODE_RESPONSE
     : await finishCodeLogin(
         context,
-        { browser: btCheck, account, slots: [limits.browserSlot, ...limits.sharedSlots], nowMs },
+        {
+          browser: btCheck,
+          account,
+          codeHash,
+          slots: [limits.browserSlot, ...limits.sharedSlots],
+          nowMs,
+        },
         options,
       );
 }

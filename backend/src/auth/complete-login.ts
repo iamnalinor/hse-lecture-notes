@@ -46,8 +46,11 @@ export type CompleteLoginInput = {
   browser: { browserId: string; browserToken: string };
   account: { telegramId: number; telegramName: string };
   nowMs: number;
-  /** Re-checked after D1 reads and JWT signing, before migrating guest threads. */
-  isStillValid?: () => boolean;
+  /**
+  Accepts the credential once the session is ready and before guest threads migrate, so a failure
+  while preparing the session does not use up a one-time code. False refuses the login.
+  */
+  didAcceptCredential: () => boolean | Promise<boolean>;
 };
 
 /**
@@ -56,7 +59,7 @@ browser-bound session token, migrates guest threads/runs, and returns the unifie
 */
 export async function completeTelegramLogin(
   { env, db }: { env: Env; db: TrackedD1 },
-  { browser, account, nowMs, isStillValid }: CompleteLoginInput,
+  { browser, account, nowMs, didAcceptCredential }: CompleteLoginInput,
 ): Promise<null | { status: 200; body: Record<string, unknown> }> {
   const policy = await loadPolicy(db);
   const tier = await loadAccountTier(db, account.telegramId);
@@ -66,7 +69,7 @@ export async function completeTelegramLogin(
     { nowMs, sessionTtlMs: policy.sessionTtlMs },
   );
 
-  if (isStillValid !== undefined && !isStillValid()) {
+  if (!(await didAcceptCredential())) {
     return null;
   }
 

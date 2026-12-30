@@ -44,6 +44,8 @@ async function webhookRequest(
   });
 }
 
+const messages = { count: 0 };
+
 function startUpdate(
   updateId: number,
   overrides: {
@@ -58,9 +60,11 @@ function startUpdate(
   } = {},
 ): Record<string, unknown> {
   const fromId = overrides.fromId ?? 555_001;
+  messages.count += 1;
   return {
     update_id: updateId,
     message: {
+      message_id: messages.count,
       chat: { id: overrides.chatId ?? fromId, type: overrides.chatType ?? "private" },
       from: {
         id: fromId,
@@ -72,6 +76,16 @@ function startUpdate(
       text: overrides.text ?? "/start",
     },
   };
+}
+
+function recordingBot(): { fetchImpl: FetchLike; sent: string[] } {
+  const sent: string[] = [];
+  const fetchImpl: FetchLike = async (_input, init) => {
+    await Promise.resolve();
+    sent.push(textField(parseJsonBody(init)));
+    return Response.json({ ok: true, result: {} });
+  };
+  return { fetchImpl, sent };
 }
 
 describe("Telegram webhook installation & availability", () => {
@@ -306,10 +320,10 @@ describe("Telegram webhook /start handling", () => {
       shim.sqlite.query("SELECT count(*) AS n FROM telegram_login_codes WHERE is_active = 1").get(),
     ).toEqual({ n: 2 });
 
-    // Once the lifetime is over the number is free again.
+    // A day after it expired the number is free again.
     await handleTelegramWebhook(
       { env, db, request: await webhookRequest(token, startUpdate(4, { fromId: 300 })) },
-      { nowMs: now + 5 * 60_000, fetchImpl, generateCode: () => "111111" },
+      { nowMs: now + 5 * 60_000 + 86_400_000, fetchImpl, generateCode: () => "111111" },
     );
     expect(textField(sent.at(-1))).toContain("<code>111 111</code>");
   });
@@ -342,6 +356,79 @@ describe("Telegram webhook /start handling", () => {
     expect((await deliver(2)).status).toBe(200);
     expect((await deliver(2)).status).toBe(200);
     expect(sent).toBe(2);
+    // Nobody received this code.
+    expect(
+      shim.sqlite.query("SELECT 1 FROM telegram_login_codes WHERE is_active = 1").get(),
+    ).toBeNull();
+  });
+
+  test("a storage outage neither loses the command nor counts against its limit", async () => {
+    const shim = new SqliteD1Shim();
+    const db = new TrackedD1(shim.asD1());
+    const env = makeTestEnv(shim.asD1());
+    const token = env.TELEGRAM_BOT_TOKEN ?? "";
+    const { fetchImpl, sent } = recordingBot();
+    const update = startUpdate(1);
+    const deliver = async () =>
+      await handleTelegramWebhook(
+        { env, db, request: await webhookRequest(token, update) },
+        { fetchImpl, generateCode: () => "123456" },
+      );
+
+    shim.sqlite.run(
+      `CREATE TRIGGER refuse_code BEFORE INSERT ON telegram_login_codes
+       BEGIN SELECT RAISE(ABORT, 'D1 unavailable'); END`,
+    );
+    for (let i = 0; i < 6; i += 1) {
+      await expect(deliver()).rejects.toThrow();
+    }
+    shim.sqlite.run("DROP TRIGGER refuse_code");
+    expect((await deliver()).status).toBe(200);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toContain("<code>123 456</code>");
+  });
+
+  test("a redelivered command replaces neither a used code nor the code of a newer command", async () => {
+    const shim = new SqliteD1Shim();
+    const db = new TrackedD1(shim.asD1());
+    const env = makeTestEnv(shim.asD1());
+    const token = env.TELEGRAM_BOT_TOKEN ?? "";
+    let sent = 0;
+    let status = 502;
+    let isCodeUsedOnArrival = true;
+    const fetchImpl: FetchLike = async () => {
+      await Promise.resolve();
+      sent += 1;
+      if (isCodeUsedOnArrival) {
+        shim.sqlite.run("UPDATE telegram_login_codes SET is_active = 0");
+      }
+      return Response.json({ ok: status === 200, result: {} }, { status });
+    };
+    const [first, second, third] = [startUpdate(1), startUpdate(2), startUpdate(3)];
+    const deliver = async (update: Record<string, unknown>) =>
+      await handleTelegramWebhook(
+        { env, db, request: await webhookRequest(token, update) },
+        { fetchImpl },
+      );
+
+    // The message arrived and its code was used, but Telegram's answer got lost.
+    expect((await deliver(first)).status).toBe(502);
+    expect((await deliver(first)).status).toBe(200);
+    expect(sent).toBe(1);
+
+    // Command 2 fails, command 3 gets a code, then command 2 comes again.
+    isCodeUsedOnArrival = false;
+    expect((await deliver(second)).status).toBe(502);
+    status = 200;
+    expect((await deliver(third)).status).toBe(200);
+    const active = shim.sqlite.query(
+      "SELECT code_hash FROM telegram_login_codes WHERE is_active = 1",
+    );
+    const current = active.all();
+    expect(current).toHaveLength(1);
+    expect((await deliver(second)).status).toBe(200);
+    expect(sent).toBe(3);
+    expect(active.all()).toEqual(current);
   });
 
   test("limits issued codes to 5 in 5 minutes, warns once, then stays silent until the window resets", async () => {
@@ -349,12 +436,7 @@ describe("Telegram webhook /start handling", () => {
     const db = new TrackedD1(shim.asD1());
     const env = makeTestEnv(shim.asD1());
     const token = env.TELEGRAM_BOT_TOKEN ?? "";
-    const sent: string[] = [];
-    const fetchImpl: FetchLike = async (_input, init) => {
-      await Promise.resolve();
-      sent.push(textField(parseJsonBody(init)));
-      return Response.json({ ok: true, result: {} });
-    };
+    const { fetchImpl, sent } = recordingBot();
 
     const start = 1_700_000_000_000;
     for (let i = 1; i <= 5; i += 1) {

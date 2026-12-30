@@ -141,6 +141,9 @@ it("starts a new code from digits typed at any position of a rejected one", () =
   state.codeLogin = { botUsername: "hse_notes_bot", status: { kind: "invalid" } };
   view.rerender(<CodeLoginDialog />);
 
+  fireEvent.change(input, { target: { value: "123456 " } });
+  expect(state.clearCodeLoginStatus).not.toHaveBeenCalled();
+
   fireEvent.change(input, { target: { value: "7123456", selectionStart: 1, selectionEnd: 1 } });
   expect(input).toHaveValue("7");
 });
