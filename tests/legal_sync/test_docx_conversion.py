@@ -108,7 +108,7 @@ def test_footnote_that_cannot_be_shown_stops_the_conversion() -> None:
         paragraph("1. Пункт", extra='<w:r><w:footnoteReference w:id="1"/></w:r>'),
         footnotes_xml='<w:footnote w:id="1"><w:p><w:r><w:object/></w:r></w:p></w:footnote>',
     )
-    with pytest.raises(ValueError, match="Footnote 1 "):
+    with pytest.raises(ValueError, match=r"footnotes\.xml: object"):
         convert_docx_bytes(raw)
 
 
@@ -208,7 +208,7 @@ def test_text_cannot_mask_an_unsupported_footnote_object(extra, rels):
         footnote_rels_xml=rels,
         media={"image1.png": PNG} if "missing" in extra else None,
     )
-    with pytest.raises(ValueError, match="Footnote 1"):
+    with pytest.raises(ValueError, match=r"Footnote 1|footnotes\.xml"):
         convert_docx_bytes(raw)
 
 
@@ -828,3 +828,108 @@ def test_date_or_version_after_a_subclause_is_not_a_clause(text):
         + paragraph(text)
     )
     assert text in convert_docx_bytes(raw).markdown
+
+
+def run(content: str, properties: str = "") -> str:
+    return f"<w:r><w:rPr>{properties}</w:rPr>{content}</w:r>"
+
+
+def text_of(raw: bytes) -> str:
+    return " ".join(html_to_text(_render_pandoc_html(convert_docx_bytes(raw).markdown)).split())
+
+
+@pytest.mark.parametrize("in_table", [False, True])
+def test_field_that_a_user_called_contents_stays(in_table):
+    field = (
+        '<w:sdt><w:sdtPr><w:alias w:val="Содержание"/><w:richText/></w:sdtPr>'
+        f"<w:sdtContent>{paragraph('Проверить оригиналы заявлений.')}</w:sdtContent></w:sdt>"
+    )
+    raw = make_docx(paragraph("1. План работы.") + (table(field) if in_table else field))
+    assert "Проверить оригиналы заявлений." in text_of(raw)
+
+
+@pytest.mark.parametrize(
+    "content,name",
+    [
+        (run('<w:sym w:font="Symbol" w:char="F0B3"/>'), "sym"),
+        (run("<w:t>\uf0b3</w:t>"), "symbol font"),
+        (run('<w:endnoteReference w:id="1"/>'), "endnoteReference"),
+        (run("<w:ruby/>"), "ruby"),
+        (run('<w:fldChar w:fldCharType="begin"/><w:instrText>EQ</w:instrText>'), "field"),
+    ],
+)
+@pytest.mark.parametrize("place", ["paragraph", "cell", "stamp", "footnote"])
+def test_content_that_the_converter_cannot_read_stops_the_conversion(content, name, place):
+    text = paragraph("Нужен средний балл 8.", extra=content)
+    note = f'<w:footnote w:id="1">{text}</w:footnote>'
+    body = {
+        "paragraph": text,
+        "cell": table(text),
+        "stamp": paragraph("Москва 2025", extra=content),
+        "footnote": paragraph("Пункт.", extra=run('<w:footnoteReference w:id="1"/>')),
+    }[place]
+    raw = make_docx(body, footnotes_xml=note if place == "footnote" else None)
+    with pytest.raises(ValueError, match=name):
+        convert_docx_bytes(raw)
+
+
+def test_formula_outside_a_paragraph_stops_the_conversion():
+    with pytest.raises(ValueError, match="oMathPara"):
+        convert_docx_bytes(make_docx(paragraph("Пункт.") + f"<m:oMathPara>{FORMULA}</m:oMathPara>"))
+
+
+@pytest.mark.parametrize("wrapped", [False, True])
+def test_table_row_removed_by_a_tracked_change_goes(wrapped):
+    def row(text: str, properties: str = "") -> str:
+        return f"<w:tr><w:trPr>{properties}</w:trPr><w:tc>{paragraph(text)}</w:tc></w:tr>"
+
+    removed = row("1 мая", '<w:del w:id="1"/>')
+    if wrapped:
+        removed = f"<w:sdt><w:sdtContent>{removed}</w:sdtContent></w:sdt>"
+    raw = make_docx(f"<w:tbl>{row('Срок')}{removed}{row('1 июня', '<w:ins w:id="2"/>')}</w:tbl>")
+    assert text_of(raw) == "Срок 1 июня"
+
+
+@pytest.mark.parametrize("change", ["cellDel", "cellMerge"])
+def test_tracked_change_of_cells_stops_the_conversion(change):
+    cell = f"<w:tc><w:tcPr><w:{change}/></w:tcPr>{paragraph('1 мая')}</w:tc>"
+    with pytest.raises(ValueError, match="tracked change"):
+        convert_docx_bytes(make_docx(f"<w:tbl><w:tr>{cell}</w:tr></w:tbl>"))
+
+
+@pytest.mark.parametrize("tag", ["del", "moveFrom"])
+def test_removed_numbered_paragraph_does_not_take_a_number(tag):
+    mark = f"{NUMBERED}<w:rPr><w:{tag}/></w:rPr>"
+    removed = f"<w:p><w:pPr>{mark}</w:pPr><w:{tag}>{run('<w:t>Второй.</w:t>')}</w:{tag}></w:p>"
+    raw = make_docx(
+        paragraph("Первый.", properties=NUMBERED) + removed + paragraph("Третий.", properties=NUMBERED),
+        numbering_xml=APPENDIX_NUMBERING,
+    )
+    assert text_of(raw) == "Приложение 1 Первый. Приложение 2 Третий."
+
+
+def test_tracked_change_that_joins_paragraphs_stops_the_conversion():
+    raw = make_docx(paragraph("Начало", properties="<w:rPr><w:del/></w:rPr>") + paragraph("и конец."))
+    with pytest.raises(ValueError, match="joins two paragraphs"):
+        convert_docx_bytes(raw)
+
+
+@pytest.mark.parametrize("in_table", [False, True])
+@pytest.mark.parametrize("tag", ["br", "cr"])
+def test_every_kind_of_line_break_separates_words(tag, in_table):
+    lines = f"<w:p>{run(f'<w:t>В состав входят:</w:t><w:{tag}/><w:t>председатель</w:t>')}</w:p>"
+    raw = make_docx(table(lines) if in_table else lines)
+    assert text_of(raw) == "В состав входят: председатель"
+    assert "<br />" in _render_pandoc_html(convert_docx_bytes(raw).markdown)
+
+
+@pytest.mark.parametrize("in_table", [False, True])
+def test_space_at_the_edge_of_a_mark_or_a_link_stays(in_table):
+    mark = run('<w:t xml:space="preserve">2 </w:t>', '<w:vertAlign w:val="superscript"/>')
+    link = f'<w:hyperlink r:id="rId1">{run('<w:t xml:space="preserve">порядок </w:t>')}</w:hyperlink>'
+    line = f"<w:p>{mark}{run('<w:t xml:space="preserve">Всероссийским считается </w:t>')}{link}{run('<w:t>НИУ ВШЭ.</w:t>')}</w:p>"
+    raw = make_docx(
+        table(line, paragraph("")) if in_table else line,
+        rels_xml='<Relationship Id="rId1" Target="https://www.hse.ru/" TargetMode="External"/>',
+    )
+    assert text_of(raw) == "2 Всероссийским считается порядок НИУ ВШЭ."

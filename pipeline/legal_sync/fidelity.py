@@ -15,8 +15,9 @@ import zipfile
 from collections import Counter
 from html.parser import HTMLParser
 
-from .docx_to_md import M, _is_toc_paragraph, _is_toc_sdt, _plain_text, visible_nodes
+from .docx_to_md import _is_toc_paragraph, _is_toc_sdt, _plain_text
 from .ooxml_numbering import W
+from .ooxml_source import M, read_part
 
 _TOKEN_RE = re.compile(r"[^\W_]+")
 
@@ -77,7 +78,7 @@ def _formula_key(text: str) -> str:
 
 
 def _source_paragraphs(node: ET.Element):
-    if node.tag in (f"{W}del", f"{W}moveFrom") or (node.tag == f"{W}sdt" and _is_toc_sdt(node)):
+    if node.tag == f"{W}sdt" and _is_toc_sdt(node):
         return
     if node.tag == f"{W}p":
         if not _is_toc_paragraph(node):
@@ -92,21 +93,20 @@ def _source_content(data: bytes) -> list[ET.Element]:
     paragraphs: list[ET.Element] = []
     with zipfile.ZipFile(io.BytesIO(data)) as z:
         names = set(z.namelist())
-        doc = ET.fromstring(z.read("word/document.xml"))
+        doc = read_part(z, "document")
         body = doc.find(f"{W}body")
         referenced_fn_ids: set[str] = set()
         if body is not None:
             for paragraph in _source_paragraphs(body):
                 paragraphs.append(paragraph)
-                for node in visible_nodes(paragraph):
-                    if node.tag == f"{W}footnoteReference" and (fid := node.get(f"{W}id")):
-                        referenced_fn_ids.add(fid)
+                for reference in paragraph.iter(f"{W}footnoteReference"):
+                    referenced_fn_ids.add(reference.get(f"{W}id", ""))
 
         if "word/footnotes.xml" in names and referenced_fn_ids:
-            fn_root = ET.fromstring(z.read("word/footnotes.xml"))
+            fn_root = read_part(z, "footnotes")
             for fn in fn_root.findall(f"{W}footnote"):
                 if fn.attrib.get(f"{W}id", "") in referenced_fn_ids:
-                    paragraphs.extend(node for node in visible_nodes(fn) if node.tag == f"{W}p")
+                    paragraphs.extend(fn.iter(f"{W}p"))
     return paragraphs
 
 
@@ -120,8 +120,7 @@ def extract_docx_formulas(data: bytes) -> list[str]:
     return [
         "".join(node.text or "" for node in expression.iter(f"{M}t"))
         for paragraph in _source_content(data)
-        for expression in visible_nodes(paragraph)
-        if expression.tag == f"{M}oMath"
+        for expression in paragraph.iter(f"{M}oMath")
     ]
 
 

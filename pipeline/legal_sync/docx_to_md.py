@@ -16,12 +16,13 @@ import re
 import subprocess
 import xml.etree.ElementTree as ET
 import zipfile
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable
 from typing import Any
 
 import pypandoc
 
 from .ooxml_numbering import ListMarker, NumberingTracker, W
+from .ooxml_source import M, read_part
 from .table_layout import TableCell, normalize_research_ordinals, scoring_table
 
 R_NS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
@@ -30,7 +31,6 @@ V_NS = "urn:schemas-microsoft-com:vml"
 R = f"{{{R_NS}}}"
 A = f"{{{A_NS}}}"
 V = f"{{{V_NS}}}"
-M = "{http://schemas.openxmlformats.org/officeDocument/2006/math}"
 
 _DOCX_ROOT_RELS = (
     '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
@@ -95,7 +95,7 @@ _COVER_RE = re.compile(rf"Москва,?\s*{_COVER_YEAR}|Оглавление|С
 # The longest group of lines that is looked through for a stamp or the title: characters, and blocks with blank ones.
 _STAMP_LENGTH = 2000
 _STAMP_BLOCKS = 100
-_OBJECT_TAGS = {f"{W}drawing", f"{W}pict", f"{W}object", f"{M}oMath"}
+_OBJECT_TAGS = {f"{W}drawing", f"{W}pict", f"{M}oMath"}
 
 
 _TRANSLIT = {
@@ -139,6 +139,14 @@ _TRANSLIT = {
 class ExtractedAsset:
     filename: str  # <sha1>.<ext>
     data: bytes
+
+
+@dataclasses.dataclass
+class _OpenClause:
+    id: str
+    attrs: str
+    number: str  # Empty for a term of the glossary.
+    lines: list[str]
 
 
 @dataclasses.dataclass
@@ -238,29 +246,13 @@ def _load_heading_styles(styles_xml: bytes | None) -> dict[str, int]:
 
 
 def _is_toc_sdt(sdt: ET.Element) -> bool:
-    gallery = sdt.find(f".//{W}docPartGallery")
-    if gallery is not None and "table of contents" in gallery.attrib.get(f"{W}val", "").lower():
-        return True
-    alias = sdt.find(f".//{W}alias")
-    return alias is not None and alias.attrib.get(f"{W}val", "").lower() in (
-        "оглавление",
-        "содержание",
-        "toc",
-    )
-
-
-def visible_nodes(root: ET.Element) -> Iterator[ET.Element]:
-    """`root` and its descendants in document order without text that a tracked change has removed."""
-    stack = [root]
-    while stack:
-        node = stack.pop()
-        if node.tag not in (f"{W}del", f"{W}moveFrom"):
-            yield node
-            stack.extend(reversed(node))
+    """Whether Word fills the control itself. Its name proves nothing: a user may call a field «Содержание»."""
+    gallery = sdt.find(f"{W}sdtPr/{W}docPartObj/{W}docPartGallery")
+    return gallery is not None and gallery.get(f"{W}val", "").lower() == "table of contents"
 
 
 def _iter_children(parent: ET.Element, *tags: str) -> list[ET.Element]:
-    """Children of the body, a table, a row or a cell, also those inside content controls and insertions.
+    """Children of the body, a table, a row or a cell, also those inside content controls.
 
     Word auto-TOC SDT blocks are skipped.
     """
@@ -268,15 +260,13 @@ def _iter_children(parent: ET.Element, *tags: str) -> list[ET.Element]:
     for child in parent:
         if child.tag in tags:
             blocks.append(child)
-        elif child.tag == "{http://schemas.openxmlformats.org/markup-compatibility/2006}AlternateContent":
-            raise ValueError("Unsupported block-level mc:AlternateContent in DOCX")
         elif child.tag == f"{W}sdt":
             if _is_toc_sdt(child):
                 continue
             content = child.find(f"{W}sdtContent")
             if content is not None:
                 blocks.extend(_iter_children(content, *tags))
-        elif child.tag in (f"{W}customXml", f"{W}ins", f"{W}moveTo"):
+        elif child.tag == f"{W}customXml":
             blocks.extend(_iter_children(child, *tags))
     return blocks
 
@@ -293,7 +283,7 @@ def _is_toc_paragraph(p: ET.Element) -> bool:
 def _plain_text(el: ET.Element) -> str:
     parts: list[str] = []
     skip_custom_mark = False
-    for node in visible_nodes(el):
+    for node in el.iter():
         if node.tag == f"{W}footnoteReference" and node.attrib.get(f"{W}customMarkFollows") == "1":
             skip_custom_mark = True
             continue
@@ -312,11 +302,6 @@ def _plain_text(el: ET.Element) -> str:
 
 def _words(text: str) -> list[str]:
     return re.findall(r"[^\W_]+", text.casefold().replace("ё", "е"))
-
-
-def _clause_number(attrs: str) -> str:
-    match = re.match(r'number="([\d.]+)"', attrs)
-    return match[1] if match else ""
 
 
 def _names_document(text: str, titles: Iterable[list[str]]) -> bool:
@@ -341,7 +326,7 @@ def _continues_numbering(last: str, number: str) -> bool:
 
 
 def _has_content(footnote: ET.Element) -> bool:
-    return bool(_plain_text(footnote)) or any(node.tag in _OBJECT_TAGS for node in visible_nodes(footnote))
+    return bool(_plain_text(footnote)) or any(node.tag in _OBJECT_TAGS for node in footnote.iter())
 
 
 def _is_all_bold(p: ET.Element) -> bool:
@@ -434,7 +419,7 @@ class _DocxConverter:
         self._in_glossary = False
         self._in_template = False
         self._current_heading = ""
-        self._open_clause: tuple[str, str, list[str]] | None = None  # (id, attr_str, lines)
+        self._open_clause: _OpenClause | None = None
         self._last_clause_number = ""  # Survives the end of the clause, up to the next heading.
         # Index of the first line of the open clause that may belong to its parent clause instead.
         self._parent_text_start: int | None = None
@@ -457,8 +442,8 @@ class _DocxConverter:
             self._numbering = NumberingTracker(numbering_xml, styles_xml)
             self._rels = _load_rels(z, "word/_rels/document.xml.rels")
             self._fn_rels = _load_rels(z, "word/_rels/footnotes.xml.rels")
-            doc_root = ET.fromstring(z.read("word/document.xml"))
-            fn_root = ET.fromstring(z.read("word/footnotes.xml")) if "word/footnotes.xml" in names else None
+            doc_root = read_part(z, "document")
+            fn_root = read_part(z, "footnotes") if "word/footnotes.xml" in names else None
             expressions = list(doc_root.iter(f"{M}oMath"))
             if fn_root is not None:
                 expressions.extend(fn_root.iter(f"{M}oMath"))
@@ -479,14 +464,14 @@ class _DocxConverter:
             if ftype not in ("separator", "continuationSeparator") and fid and _has_content(fn):
                 self._footnotes_raw[fid] = fn
         # Word counts the lists of footnotes apart from the body, in the order of the references.
-        references = (node for node in visible_nodes(doc_root) if node.tag == f"{W}footnoteReference")
+        references = doc_root.iter(f"{W}footnoteReference")
         for fid in dict.fromkeys(ref.get(f"{W}id", "") for ref in references):
             if fid in self._footnotes_raw:
                 for p in self._footnote_paragraphs(fid):
                     self._footnote_markers[p] = numbering.next_marker(p)
 
     def _footnote_paragraphs(self, fid: str) -> list[ET.Element]:
-        return [node for node in visible_nodes(self._footnotes_raw[fid]) if node.tag == f"{W}p"]
+        return list(self._footnotes_raw[fid].iter(f"{W}p"))
 
     def result(self) -> ConvertedDocx:
         md = "\n\n".join(part for part in self._out if part.strip()).strip()
@@ -573,7 +558,8 @@ class _DocxConverter:
                     continue
                 # A typed mark of a note opens its paragraph. Elsewhere the digit is a part of a word: «м2».
                 if child.text and is_superscript and not out and child.text.strip().isdecimal():
-                    out.append(("raw", f"<sup>{child.text.strip()}</sup>", False, False))
+                    mark = re.sub(r"(\d+)", r"<sup>\1</sup>", child.text.replace("\xa0", " "))
+                    out.append(("raw", mark, False, False))
                 elif child.text:
                     out.append(("text", child.text, is_bold, is_italic))
             elif child.tag == f"{W}tab":
@@ -610,8 +596,6 @@ class _DocxConverter:
         out: list[tuple[str, str, bool, bool]],
     ) -> None:
         for child in parent:
-            if child.tag in (f"{W}pPr", f"{W}rPr", f"{W}del", f"{W}moveFrom", f"{W}sdtPr", f"{W}sdtEndPr"):
-                continue
             if child.tag == f"{W}r":
                 self._collect_run_tokens(
                     child, rels=rels, as_html=as_html, allow_footnotes=allow_footnotes, out=out
@@ -636,11 +620,11 @@ class _DocxConverter:
                     and target.startswith(("http://", "https://", "mailto:"))
                     and inner.strip()
                 ):
-                    link = (
-                        f'<a href="{html_lib.escape(target)}">{inner}</a>'
-                        if as_html
-                        else f"[{inner.strip()}]({target})"
-                    )
+                    if as_html:
+                        link = f'<a href="{html_lib.escape(target)}">{inner}</a>'
+                    else:
+                        lead, trail = inner.split(inner.strip(), 1)
+                        link = f"{lead}[{inner.strip()}]({target}){trail}"
                     out.append(("raw", link, False, False))
                 else:
                     out.extend(inner_tokens)
@@ -650,7 +634,7 @@ class _DocxConverter:
                     self._collect_inline_tokens(
                         content, rels=rels, as_html=as_html, allow_footnotes=allow_footnotes, out=out
                     )
-            elif child.tag in (f"{W}ins", f"{W}moveTo", f"{W}smartTag", f"{W}fldSimple", f"{W}customXml"):
+            elif child.tag in (f"{W}smartTag", f"{W}fldSimple", f"{W}customXml"):
                 self._collect_inline_tokens(
                     child, rels=rels, as_html=as_html, allow_footnotes=allow_footnotes, out=out
                 )
@@ -748,7 +732,7 @@ class _DocxConverter:
         return re.sub(r"[ \t]{2,}(?![ \t\n])", " ", rendered).strip()
 
     def _check_objects(self, block: ET.Element, where: str) -> None:
-        if block.tag in (f"{W}del", f"{W}moveFrom") or (block.tag == f"{W}p" and _is_toc_paragraph(block)):
+        if block.tag == f"{W}p" and _is_toc_paragraph(block):
             return
         if block.tag in _OBJECT_TAGS:
             if block not in self._rendered_objects:
@@ -782,10 +766,12 @@ class _DocxConverter:
     def _flush_clause(self) -> None:
         if self._open_clause is None:
             return
-        cid, attrs, lines = self._open_clause
+        lines = self._open_clause.lines
         body = "\n\n".join(line for line in lines[: self._parent_text_start] if line.strip()).strip()
         if body:
-            self._out.append(f"::: {{.clause #{cid} {attrs}}}\n{body}\n:::")
+            self._out.append(
+                f"::: {{.clause #{self._open_clause.id} {self._open_clause.attrs}}}\n{body}\n:::"
+            )
         if self._parent_text_start is not None:
             start = len(self._out)
             self._out.extend(lines[self._parent_text_start :])
@@ -793,8 +779,7 @@ class _DocxConverter:
         self._parent_text_start = None
         self._open_clause = None
 
-    def _open_new_clause(self, cid: str, attrs: str, first_para: str) -> None:
-        number = _clause_number(attrs)
+    def _open_new_clause(self, cid: str, attrs: str, first_para: str, *, number: str = "") -> None:
         last = self._last_clause_number
         if number and last and number.count(".") >= last.count(".") and _continues_numbering(last, number):
             # The enumeration was not over, so the text before this number belongs to the last item.
@@ -805,13 +790,13 @@ class _DocxConverter:
         self._flush_clause()
         self._detached_text = None
         self._last_clause_number = number
-        self._open_clause = (cid, attrs, [first_para] if first_para else [])
+        self._open_clause = _OpenClause(cid, attrs, number, [first_para] if first_para else [])
 
     def _append_to_clause_or_body(self, text: str) -> None:
         if not text:
             return
         if self._open_clause is not None:
-            self._open_clause[2].append(text)
+            self._open_clause.lines.append(text)
         else:
             self._out.append(text)
 
@@ -990,10 +975,10 @@ class _DocxConverter:
             if count:
                 # The checker must credit only markers that were part of the source paragraph.
                 attrs += f' source-number="{clause_num}"'
-            self._open_new_clause(cid, attrs, escape_line_start(body_md))
+            self._open_new_clause(cid, attrs, escape_line_start(body_md), number=clause_num)
         else:
             if self._open_clause is not None and self._returns_to_parent_clause(plain):
-                self._parent_text_start = len(self._open_clause[2])
+                self._parent_text_start = len(self._open_clause.lines)
             self._append_to_clause_or_body(escape_line_start(rendered))
 
     def _returns_to_parent_clause(self, plain: str) -> bool:
@@ -1003,11 +988,11 @@ class _DocxConverter:
         A new sentence after it belongs to the clause above, not to the last item. The next number may still
         show that the item was not the last one, see `_open_new_clause`.
         """
-        if self._open_clause is None or not self._open_clause[2] or self._parent_text_start is not None:
+        if self._open_clause is None or not self._open_clause.lines or self._parent_text_start is not None:
             return False
-        _, attrs, lines = self._open_clause
+        lines = self._open_clause.lines
         return (
-            _clause_number(attrs).count(".") >= 2
+            self._open_clause.number.count(".") >= 2
             and lines[0].lstrip("*")[:1].islower()
             and lines[-1].rstrip("*").endswith(".")
             and plain[:1].isupper()
@@ -1030,7 +1015,7 @@ class _DocxConverter:
             return
         plain = _plain_text(p)
         rendered = self._render_inlines(p)
-        has_objects = any(node.tag in _OBJECT_TAGS for node in visible_nodes(p))
+        has_objects = any(node.tag in _OBJECT_TAGS for node in p.iter())
         # Word counts a blank paragraph of a list too and prints its number.
         marker = self._numbering.next_marker(p)
         if not rendered.strip():
@@ -1054,14 +1039,14 @@ class _DocxConverter:
         if (
             marker is None
             and self._open_clause is not None
-            and self._open_clause[2]
+            and self._open_clause.lines
             and re.fullmatch(r"[а-яё]+:", plain)
             and previous is not None
             and _pstyle(p) == _pstyle(previous)
             and _plain_text(previous).endswith(",")
         ):
             # A source paragraph break before the final verb is a wrap within the same sentence.
-            self._open_clause[2][-1] += f" {rendered}"
+            self._open_clause.lines[-1] += f" {rendered}"
             return
         if not plain:
             self._started_body = True
@@ -1205,8 +1190,7 @@ class _DocxConverter:
     @staticmethod
     def _stamp_table_paragraphs(tbl: ET.Element) -> list[ET.Element]:
         """Paragraphs of the table with blank ones, or nothing if there are too many of them for a stamp."""
-        nodes = (node for node in visible_nodes(tbl) if node.tag == f"{W}p")
-        paragraphs = list(itertools.islice(nodes, _STAMP_BLOCKS + 1))
+        paragraphs = list(itertools.islice(tbl.iter(f"{W}p"), _STAMP_BLOCKS + 1))
         return paragraphs if len(paragraphs) <= _STAMP_BLOCKS else []
 
     def _is_approval_table(self, tbl: ET.Element) -> bool:
@@ -1281,7 +1265,7 @@ class _DocxConverter:
     def _is_text_line(self, p: ET.Element) -> bool:
         """Whether the plain text of `p` is all that Word prints for it, so nothing else is lost with it."""
         return not self._numbering.is_numbered(p) and not any(
-            node.tag in _OBJECT_TAGS or node.tag == f"{W}footnoteReference" for node in visible_nodes(p)
+            node.tag in _OBJECT_TAGS or node.tag == f"{W}footnoteReference" for node in p.iter()
         )
 
     def _front_end(self, blocks: list[ET.Element], start: int) -> int:
