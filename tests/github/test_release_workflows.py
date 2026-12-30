@@ -1,6 +1,7 @@
 import hashlib
 import os
 import re
+import shutil
 import subprocess
 from fnmatch import fnmatchcase
 from pathlib import Path
@@ -512,6 +513,30 @@ def test_partial_legal_sync_keeps_the_pending_update_of_a_failed_document(
     assert run.returncode == 0, run.stdout + run.stderr
     assert (git(repo, "rev-parse", "bot/sync_legal") == previous) == kept
     assert ("::warning::" in run.stdout) == kept
+
+
+def test_legal_sync_does_not_publish_when_git_cannot_compare(repo):
+    git(repo, "remote", "add", "origin", str(repo))
+    (repo / "content/legal").mkdir(parents=True)
+    (repo / "content/legal/rules.md").write_text("new")
+    real = shutil.which("git")
+    for name, script in {
+        "git": f'if [[ "$1" == diff ]]; then exit 128; fi\nexec {real} "$@"',
+        "gh": 'if [[ "$1 $2" != "pr list" ]]; then exit 2; fi',
+    }.items():
+        (repo / name).write_text(f"#!/bin/bash\n{script}\n")
+        (repo / name).chmod(0o755)
+    (repo / "failed.txt").write_text("")
+    run = subprocess.run(
+        ["bash", str(WORKFLOWS.parent / "scripts/publish-legal-sync.sh"), "report.md", "failed.txt"],
+        cwd=repo,
+        env={**os.environ, "PATH": f"{repo}:{os.environ['PATH']}", "GITHUB_REPOSITORY": "test/repo"},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert run.returncode == 1, run.stdout + run.stderr
+    assert not git(repo, "branch", "--list", "bot/sync_legal")
 
 
 def test_legal_sync_publishes_the_rest_and_stays_red_after_a_failed_document():

@@ -309,6 +309,9 @@ def sync_one(
             )
         )
 
+    if not all(conv.markdown for conv in (main_conv, *(conv for _, conv in app_convs))):
+        raise RuntimeError("a source has no text besides its title and requisites")
+
     md_text = build_legal_markdown(entry, page, main_conv, app_convs)
     rendered_html = _render_pandoc_html(md_text)
     missing = verify_word_fidelity(

@@ -25,11 +25,12 @@ class Site:
     def __init__(self) -> None:
         self.status_line = ""
         self.text = "1. Первый пункт."
+        self.drawing = DRAWING
 
     def fetch(self, url: str) -> bytes:
         if url.endswith(".docx"):
             return make_docx(
-                paragraph(self.text, extra=DRAWING), rels_xml=IMAGE_REL, media={"image1.png": PNG}
+                paragraph(self.text, extra=self.drawing), rels_xml=IMAGE_REL, media={"image1.png": PNG}
             )
         link = '<a href="/data/xf/1/doc.docx">Скачать</a>'
         return f"<html><body><h1>Правила</h1><p>{self.status_line}</p>{link}</body></html>".encode()
@@ -159,6 +160,13 @@ def test_a_document_that_loses_text_keeps_its_files_and_lock(site, tmp_path, mon
     assert "word-fidelity check failed" in capsys.readouterr().err
     assert {path: path.read_bytes() for path in tmp_path.rglob("*") if path.is_file()} == before
     assert records["documents"]["rules"] == lock
+
+
+def test_a_document_of_requisites_alone_is_an_error(site):
+    site.text = "УТВЕРЖДЕНО приказом НИУ ВШЭ от 12.02.2025 № 1"
+    site.drawing = ""
+    with pytest.raises(RuntimeError, match="no text besides"):
+        sync(None)
 
 
 def test_failed_write_stops_the_sync_without_a_report(site, tmp_path, monkeypatch):

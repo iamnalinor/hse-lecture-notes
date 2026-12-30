@@ -23,15 +23,20 @@ if [[ -n "$previous" ]]; then
   fi
 fi
 
+# Whether `git diff` with these arguments finds a difference. Any code but 1 is a failure of git, not a difference.
+has_diff() {
+  local status=0
+  git diff --quiet "$@" || status=$?
+  if ((status > 1)); then exit 1; fi
+  ((status == 1))
+}
+
 # Whether the branch has another version of a document, its images or its lock entry than the revision.
 # The hash of the converter alone does not make another version: `sync_legal.py` ignores it too.
 differs_from() {
-  local revision="$1" slug="$2" status=0 ours theirs
+  local revision="$1" slug="$2" ours theirs
   local entry='.documents[$slug] | del(.generator_sha256)'
-  git diff --quiet "$revision" "$previous" -- "content/legal/$slug.md" "content/legal/assets/$slug" || status=$?
-  # Any code but 1 is a failure of git, not a difference.
-  if ((status > 1)); then exit 1; fi
-  if ((status == 1)); then return 0; fi
+  if has_diff "$revision" "$previous" -- "content/legal/$slug.md" "content/legal/assets/$slug"; then return 0; fi
   ours=$(git show "$revision:content/legal/lock.json" | jq -S --arg slug "$slug" "$entry") || exit 1
   theirs=$(git show "$previous:content/legal/lock.json" | jq -S --arg slug "$slug" "$entry") || exit 1
   [[ "$ours" != "$theirs" ]]
@@ -61,7 +66,7 @@ require_current_main() {
 }
 
 git add -- content/legal
-if git diff --cached --quiet; then
+if ! has_diff --cached; then
   if [[ -n "$pr" && ! -s "$failed" ]]; then
     require_current_main
     gh pr close "$pr" --comment "Последняя синхронизация не нашла отличий от main."

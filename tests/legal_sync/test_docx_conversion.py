@@ -308,6 +308,62 @@ def test_requisites_outside_a_whole_stamp_stay(lines, columns):
     assert losses(raw, conv.markdown, []) == []
 
 
+APPROVED = "УТВЕРЖДЕНО приказом НИУ ВШЭ от 12.02.2025 № 6.18-01/120225-3"
+
+
+@pytest.mark.parametrize(
+    "item",
+    ["к приказу НИУ ВШЭ от 12.02.2025 № 6.18-01/120225-3", APPROVED],
+)
+@pytest.mark.parametrize("in_table", [False, True])
+def test_a_list_of_orders_after_the_title_stays(item, in_table):
+    title = "Перечень приложений, утративших силу"
+    items = [f"Приложение {n} {item}" for n in (1, 2)]
+    body = table(*map(paragraph, items)) if in_table else "".join(map(paragraph, items))
+    raw = make_docx(paragraph(title, properties=CENTER) + body)
+    conv = convert_docx_bytes(raw, document_title=title)
+    assert conv.approval_lines == [title]
+    html = " ".join(_render_pandoc_html(conv.markdown).split())
+    assert all(text in html for text in items)
+
+
+def test_an_order_without_an_approval_and_a_second_stamp_stay():
+    order = "Приложение 1 к приказу НИУ ВШЭ от 12.02.2025 № 6.18-01/120225-3"
+    conv = convert_docx_bytes(make_docx(paragraph(order)))
+    assert "к приказу" in conv.markdown and not conv.approval_lines
+    conv = convert_docx_bytes(make_docx(paragraph(APPROVED) + paragraph(APPROVED)))
+    assert conv.approval_lines == [APPROVED] and "УТВЕРЖДЕНО" in conv.markdown
+
+
+@pytest.mark.parametrize("before", ["", "Место подачи заявлений:"])
+def test_a_centered_word_of_the_title_stays(before):
+    raw = make_docx(
+        paragraph(before, properties=CENTER)
+        + paragraph("Москва", properties=CENTER)
+        + paragraph("1. Студент подает заявление.")
+    )
+    conv = convert_docx_bytes(raw, document_title="Регламент перехода студентов НИУ ВШЭ (Москва)")
+    assert "Москва" in conv.markdown and not conv.approval_lines
+
+
+def test_appendix_label_printed_as_a_heading_does_not_make_an_empty_section():
+    heading = '<w:pStyle w:val="1"/>'
+    raw = make_docx(
+        paragraph("Приложение", properties=heading)
+        + paragraph("к Положению об аттестации студентов НИУ ВШЭ")
+        + paragraph("Порядок пересдач", properties=CENTER)
+        + paragraph("Раздел 1. Сроки")
+        + paragraph("1. Первый пункт."),
+        styles_xml='<w:style w:type="paragraph" w:styleId="1"><w:name w:val="heading 1"/></w:style>',
+    )
+    conv = convert_docx_bytes(
+        raw, id_prefix="app_1_", skip_title="Приложение 1. Порядок пересдач", parent_titles=(PARENT,)
+    )
+    assert conv.markdown.startswith("## Раздел 1. Сроки {#app_1_sec_3}")
+    assert conv.merged_title_suffix == "[]{#app_1_sec_1}[]{#app_1_sec_2}"
+    assert losses(raw, conv.markdown, conv.approval_lines) == []
+
+
 def test_text_right_after_a_stamp_stays():
     stamp = ["Приложение", "к приказу НИУ ВШЭ", "от 15.12.2025", "№ 6.18-01/151225-4", "УТВЕРЖДЕНЫ"]
     stamp += ["ученым советом НИУ ВШЭ", "(протокол от 26.11.2025 № 12)"]

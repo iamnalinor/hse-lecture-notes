@@ -82,9 +82,13 @@ _STAMP_APPROVAL = (
     rf"(?:,\s+(?:введенными\s+в\s+действие\s+)?{_STAMP_DECISION})*)?"
 )
 _STAMP_RE = re.compile(
-    rf"(?:{_APPENDIX}\s+)?(?:{_STAMP_ORDER}(?:\s+{_STAMP_APPROVAL})?|{_STAMP_APPROVAL})", re.IGNORECASE
+    # A reference to an order without the approval may be an item of a list.
+    rf"(?:{_APPENDIX}\s+)?(?:{_STAMP_ORDER}\s+)?{_STAMP_APPROVAL}",
+    re.IGNORECASE,
 )
-_COVER_LINE_RE = re.compile(rf"Москва,?\s*{_COVER_YEAR}|Оглавление|Содержание", re.IGNORECASE)
+_COVER_RE = re.compile(rf"Москва,?\s*{_COVER_YEAR}|Оглавление|Содержание", re.IGNORECASE)
+# The longest group of front lines that is looked through for a stamp or the title.
+_FRONT_GROUP_LENGTH = 2000
 _OBJECT_TAGS = {f"{W}drawing", f"{W}pict", f"{W}object", f"{M}oMath"}
 
 
@@ -398,6 +402,8 @@ class _DocxConverter:
         self._out: list[str] = []
         self._approval_lines: list[str] = []
         self._started_body = False
+        # One stamp may stand before the title. A later one may be content.
+        self._stamp_allowed = True
         self._sec_counter = 0
         self._in_syllabus = False
 
@@ -784,28 +790,6 @@ class _DocxConverter:
             and len(plain) <= 180
         )
 
-    def _is_preamble_line(self, p: ET.Element, plain: str, marker: ListMarker | None) -> bool:
-        if self._started_body or marker is not None:
-            return False
-        if _GLOSSARY_HEADING_RE.match(plain):
-            return False
-        if _SECTION_PREFIX_RE.match(plain):
-            return False
-        if _EXPLICIT_CLAUSE_RE.match(plain):
-            return False
-        return (
-            # After text that stays on the page these lines may continue it.
-            (
-                not self._out
-                and (
-                    _COVER_LINE_RE.fullmatch(plain) is not None
-                    or (self._previous_plain == "Москва" and re.fullmatch(_COVER_YEAR, plain) is not None)
-                )
-            )
-            or self._repeats_title(p, plain)
-            or self._names_parent_document(plain)
-        )
-
     def _is_unknown_preamble(self, p: ET.Element, plain: str, marker: ListMarker | None) -> bool:
         return (
             not self._started_body
@@ -830,14 +814,11 @@ class _DocxConverter:
             for title in (self._title_words, *self._parent_title_words)
         )
 
-    def _repeats_title(self, p: ET.Element, plain: str) -> bool:
-        """The page prints the title as its own heading, so a line of it before the body is a repeat."""
-        words = _words(plain)
-        if _alignment(p) != "center":
-            return bool(words) and words == self._title_words
-        size = len(words)
-        return size > 0 and any(
-            self._title_words[i : i + size] == words for i in range(len(self._title_words) - size + 1)
+    def _repeats_title(self, lines: list[str], *, centered: bool) -> bool:
+        """The page prints the title as its own heading. A centered title may leave out its end."""
+        words = _words(" ".join(lines))
+        return bool(words) and (
+            words == self._title_words or (centered and words == self._title_words[: len(words)])
         )
 
     def _emit_heading(
@@ -867,7 +848,7 @@ class _DocxConverter:
                 if not self._out and title_markdown is None:
                     self._sec_counter += 1
                     sid = self._unique_id(f"sec_{self._sec_counter}")
-                    self._merged_title_suffix = f"{fn_refs}[]{{#{sid}}}"
+                    self._merged_title_suffix += f"{fn_refs}[]{{#{sid}}}"
                     self._current_heading = full
                     return
                 self._appendix_title_in_body = True
@@ -1025,7 +1006,7 @@ class _DocxConverter:
             and self._names_parent_document(plain)
         )
         if (
-            (repeats_parent or self._is_preamble_line(p, plain, marker))
+            repeats_parent
             and not has_objects
             and _pstyle(p) not in self._heading_styles
             and dotless_clause is None
@@ -1179,9 +1160,16 @@ class _DocxConverter:
         if any(node.tag in _OBJECT_TAGS or node.tag == f"{W}footnoteReference" for node in tbl.iter()):
             return False
         lines = [text for p in tbl.iter(f"{W}p") if (text := _plain_text(p))]
-        return self._is_appendix_stamp(lines) or (
-            not self._started_body and _STAMP_RE.fullmatch("\n".join(lines)) is not None
-        )
+        if self._is_appendix_stamp(lines):
+            return True
+        if not self._in_front() or not self._stamp_allowed or not _STAMP_RE.fullmatch("\n".join(lines)):
+            return False
+        self._stamp_allowed = False
+        return True
+
+    def _in_front(self) -> bool:
+        """Whether no text of the document has been kept yet. After it any line may be content."""
+        return not self._started_body and not self._out and self._open_clause is None
 
     def _is_appendix_stamp(self, lines: list[str]) -> bool:
         return (
@@ -1190,17 +1178,19 @@ class _DocxConverter:
             and self._names_parent_document(" ".join(lines[1:]))
         )
 
-    def _stamp_end(self, blocks: list[ET.Element], start: int) -> int:
-        """Index after the longest stamp whose paragraphs begin at `start`, or `start` without one."""
+    def _front_end(self, blocks: list[ET.Element], start: int) -> int:
+        """Index after the longest stamp, title or cover line that begins at `start`, or `start` without one."""
         end = start
-        if self._started_body:
+        if not self._in_front():
             return end
         lines: list[str] = []
+        centered = True
+        omits_heading = False
+        found = ""
         for i in range(start, len(blocks)):
             block = blocks[i]
             if (
                 block.tag != f"{W}p"
-                or _pstyle(block) in self._heading_styles
                 or block.find(f"{W}pPr/{W}numPr") is not None
                 or any(
                     node.tag in _OBJECT_TAGS or node.tag == f"{W}footnoteReference" for node in block.iter()
@@ -1209,9 +1199,32 @@ class _DocxConverter:
                 break
             if not (plain := _plain_text(block)):
                 continue
+            if _pstyle(block) in self._heading_styles:
+                # The file of an appendix may print its label as a heading above «к Положению о …».
+                if lines or not self._id_prefix or not re.fullmatch(_APPENDIX, plain, re.IGNORECASE):
+                    break
+                omits_heading = True
             lines.append(plain)
-            if _STAMP_RE.fullmatch("\n".join(lines)) or self._is_appendix_stamp(lines):
-                end = i + 1
+            centered = centered and _alignment(block) == "center"
+            text = "\n".join(lines)
+            if len(text) > _FRONT_GROUP_LENGTH:
+                break
+            if self._is_appendix_stamp(lines):
+                end, found = i + 1, "label"
+            elif omits_heading:
+                continue
+            elif self._stamp_allowed and _STAMP_RE.fullmatch(text):
+                end, found = i + 1, "stamp"
+            elif self._repeats_title(lines, centered=centered):
+                end, found = i + 1, "title"
+            elif _COVER_RE.fullmatch(text):
+                end, found = i + 1, "cover"
+        if found in ("stamp", "title", "cover"):
+            self._stamp_allowed = False
+        if (found == "label" and omits_heading) or (found == "title" and self._merged_title_suffix):
+            # Published links to these headings lead to the heading that the page prints instead of them.
+            self._sec_counter += 1
+            self._merged_title_suffix += f"[]{{#{self._unique_id(f'sec_{self._sec_counter}')}}}"
         return end
 
     def _table_caption_end(self, blocks: list[ET.Element], start: int) -> int:
@@ -1261,9 +1274,9 @@ class _DocxConverter:
         while i < len(blocks):
             block = blocks[i]
             i += 1
-            if (stamp_end := self._stamp_end(blocks, i - 1)) >= i:
-                self._approval_lines += filter(None, map(_plain_text, blocks[i - 1 : stamp_end]))
-                i = stamp_end
+            if (front_end := self._front_end(blocks, i - 1)) >= i:
+                self._approval_lines += filter(None, map(_plain_text, blocks[i - 1 : front_end]))
+                i = front_end
                 continue
             if block.tag == f"{W}p":
                 caption_end = self._table_caption_end(blocks, i - 1)
