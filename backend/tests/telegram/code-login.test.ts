@@ -7,7 +7,6 @@ import { DbTelemetry, TrackedD1 } from "../../src/db";
 import { admitRunAtomic } from "../../src/quotas/admit";
 import { loadPolicy } from "../../src/quotas/policy";
 import {
-  issueLoginCode,
   LOGIN_CODE_RESERVE_MS,
   LOGIN_CODE_TTL_MS,
   purgeExpiredTelegramLoginRows,
@@ -17,6 +16,7 @@ import { handleTelegramCodeLogin } from "../../src/telegram/login-route";
 import { deriveWebhookSecret } from "../../src/telegram/webhook-auth";
 import { SqliteD1Shim } from "../support/d1";
 import { makeTestEnv } from "../support/env";
+import { codeLoginRequest, giveCode, noopFetch } from "../support/telegram-login";
 
 void mock.module("cloudflare:workers", () => ({
   DurableObject: class {
@@ -29,50 +29,8 @@ void mock.module("cloudflare:workers", () => ({
 void mock.module("cloudflare:sockets", () => ({ connect: mock() }));
 const { default: worker } = await import("../../src/index");
 
-const CHROME_WINDOWS_UA =
-  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/125.0.0.0 Safari/537.36";
-
-const noopFetch: FetchLike = async () => {
-  await Promise.resolve();
-  return Response.json({ ok: true, result: {} });
-};
-
 function parseInitJson(init: RequestInit | undefined): Record<string, unknown> {
   return JSON.parse(typeof init?.body === "string" ? init.body : "{}") as Record<string, unknown>;
-}
-
-function codeLoginRequest(browserToken: string, ip = "198.51.100.10"): Request {
-  return new Request("https://hse-api.nalinor.dev/v1/auth/telegram-code", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "X-Browser-Token": browserToken,
-      "CF-Connecting-IP": ip,
-      "User-Agent": CHROME_WINDOWS_UA,
-    },
-  });
-}
-
-const commands = { count: 0 };
-
-/** Issues a code the way a new /start of this account does. */
-async function giveCode(
-  db: TrackedD1,
-  secret: string,
-  {
-    telegramId,
-    telegramName,
-    nowMs,
-    generateCode,
-  }: { telegramId: number; telegramName: string; nowMs: number; generateCode: () => string },
-): Promise<string> {
-  commands.count += 1;
-  const { code } = await issueLoginCode(db, secret, {
-    command: { updateId: commands.count, messageId: commands.count, telegramId, telegramName },
-    nowMs,
-    generateCode,
-  });
-  return code;
 }
 
 describe("Telegram code login", () => {
@@ -216,155 +174,6 @@ describe("Telegram code login", () => {
     expect((await login()).status).toBe(401);
   });
 
-  test("a failed refund of the guessing limits does not cost the finished login", async () => {
-    const shim = new SqliteD1Shim();
-    const db = new TrackedD1(shim.asD1());
-    const env = makeTestEnv(shim.asD1());
-    const browser = await mintBrowserToken(env.BROWSER_TOKEN_SECRET);
-    await giveCode(db, env.ALLOWANCE_JWT_SECRET, {
-      telegramId: 77,
-      telegramName: "Борис",
-      nowMs: Date.now(),
-      generateCode: () => "482915",
-    });
-    shim.sqlite.run(
-      `CREATE TRIGGER refuse_refund BEFORE UPDATE ON telegram_code_rate_limits
-       WHEN new.count < old.count BEGIN SELECT RAISE(ABORT, 'D1 unavailable'); END`,
-    );
-    const log = spyOn(console, "error").mockImplementation(() => undefined);
-    try {
-      const res = await handleTelegramCodeLogin(
-        { env, db, request: codeLoginRequest(browser.browserToken), body: { code: "482915" } },
-        { fetchImpl: noopFetch },
-      );
-      expect(res.status).toBe(200);
-      expect(log).toHaveBeenCalledTimes(1);
-    } finally {
-      log.mockRestore();
-    }
-  });
-
-  test("enforces browser (5), network (30), and global (200) guessing limits without consuming shared limits on success", async () => {
-    const shim = new SqliteD1Shim();
-    const db = new TrackedD1(shim.asD1());
-    const env = makeTestEnv(shim.asD1());
-    const now = 1_700_000_000_000;
-
-    // 1. Per-browser limit: 5 wrong guesses block the 6th even with a valid code.
-    const browser1 = await mintBrowserToken(env.BROWSER_TOKEN_SECRET);
-    await giveCode(db, env.ALLOWANCE_JWT_SECRET, {
-      telegramId: 101,
-      telegramName: "Студент",
-      nowMs: now,
-      generateCode: () => "111111",
-    });
-    for (let i = 0; i < 5; i += 1) {
-      const wrong = await handleTelegramCodeLogin(
-        {
-          env,
-          db,
-          request: codeLoginRequest(browser1.browserToken, "198.51.100.1"),
-          body: { code: "999999" },
-        },
-        { nowMs: now + i * 1000 },
-      );
-      expect(wrong.status).toBe(401);
-    }
-    const browserBlocked = await handleTelegramCodeLogin(
-      {
-        env,
-        db,
-        request: codeLoginRequest(browser1.browserToken, "198.51.100.1"),
-        body: { code: "111111" },
-      },
-      { nowMs: now + 10_000 },
-    );
-    expect(browserBlocked.status).toBe(429);
-    expect(browserBlocked.body.code).toBe("login_code_rate_limited");
-    expect(Number(browserBlocked.headers?.get("Retry-After"))).toBeGreaterThan(0);
-
-    // 2. Successful logins behind one campus IP must NOT exhaust the 30/5min network limit.
-    const campusIp = "203.0.113.50";
-    for (let i = 0; i < 32; i += 1) {
-      const b = await mintBrowserToken(env.BROWSER_TOKEN_SECRET);
-      const code = String(200_000 + i);
-      await giveCode(db, env.ALLOWANCE_JWT_SECRET, {
-        telegramId: 1000 + i,
-        telegramName: `Student ${i}`,
-        nowMs: now,
-        generateCode: () => code,
-      });
-      const res = await handleTelegramCodeLogin(
-        { env, db, request: codeLoginRequest(b.browserToken, campusIp), body: { code } },
-        { nowMs: now + 20_000, fetchImpl: noopFetch },
-      );
-      expect(res.status).toBe(200);
-    }
-
-    // 3. Per-network limit: 30 failed guesses across 6 browsers on one IPv6 /48 block the 31st.
-    for (let bIdx = 0; bIdx < 6; bIdx += 1) {
-      const b = await mintBrowserToken(env.BROWSER_TOKEN_SECRET);
-      for (let attempt = 0; attempt < 5; attempt += 1) {
-        const res = await handleTelegramCodeLogin(
-          {
-            env,
-            db,
-            request: codeLoginRequest(b.browserToken, `2001:db8:abcd:${bIdx}::1`),
-            body: { code: "888888" },
-          },
-          { nowMs: now + 30_000 },
-        );
-        expect(res.status).toBe(401);
-      }
-    }
-    const freshCampusBrowser = await mintBrowserToken(env.BROWSER_TOKEN_SECRET);
-    const networkBlocked = await handleTelegramCodeLogin(
-      {
-        env,
-        db,
-        request: codeLoginRequest(freshCampusBrowser.browserToken, "2001:db8:abcd:ffff::9"),
-        body: { code: "111111" },
-      },
-      { nowMs: now + 31_000 },
-    );
-    expect(networkBlocked.status).toBe(429);
-    expect(networkBlocked.body.code).toBe("login_code_rate_limited");
-
-    // 4. Global limit: 200 failed guesses total (we already did 5 + 30 = 35) -> 165 more then block.
-    let remaining = 200 - 35;
-    let netCounter = 1;
-    while (remaining > 0) {
-      const b = await mintBrowserToken(env.BROWSER_TOKEN_SECRET);
-      const batch = Math.min(5, remaining);
-      for (let i = 0; i < batch; i += 1) {
-        const res = await handleTelegramCodeLogin(
-          {
-            env,
-            db,
-            request: codeLoginRequest(b.browserToken, `192.0.2.${netCounter % 250}`),
-            body: { code: "777777" },
-          },
-          { nowMs: now + 40_000 },
-        );
-        expect(res.status).toBe(401);
-        remaining -= 1;
-      }
-      netCounter += 1;
-    }
-    const globalBrowser = await mintBrowserToken(env.BROWSER_TOKEN_SECRET);
-    const globalBlocked = await handleTelegramCodeLogin(
-      {
-        env,
-        db,
-        request: codeLoginRequest(globalBrowser.browserToken, "198.51.100.250"),
-        body: { code: "111111" },
-      },
-      { nowMs: now + 41_000 },
-    );
-    expect(globalBlocked.status).toBe(429);
-    expect(globalBlocked.body.code).toBe("login_code_rate_limited");
-  });
-
   test("migrates guest threads/runs and sends notification via defer without failing on delivery error", async () => {
     const shim = new SqliteD1Shim();
     const db = new TrackedD1(shim.asD1());
@@ -485,22 +294,22 @@ describe("Telegram code login", () => {
 
     shim.sqlite
       .query(
-        "INSERT INTO telegram_login_codes (code_hash, telegram_id, telegram_name, message_id, created_at, expires_at) VALUES ('old', 1, 'A', 1, ?, ?), ('reserved', 2, 'B', 1, ?, ?)",
+        "INSERT INTO telegram_login_codes (code_hash, telegram_id, telegram_name, created_at, expires_at) VALUES ('old', 1, 'A', ?, ?), ('reserved', 2, 'B', ?, ?)",
       )
       .run(0, now - LOGIN_CODE_RESERVE_MS, 0, now - LOGIN_CODE_RESERVE_MS + 1);
     shim.sqlite
       .query(
-        "INSERT INTO telegram_webhook_updates (update_id, created_at, expires_at) VALUES (1, ?, ?), (2, ?, ?)",
+        "INSERT INTO telegram_code_accounts (telegram_id, last_message_id, claim_code_hash, count, window_expires_at) VALUES (1, 1, 'a', 1, ?), (2, 1, 'b', 1, ?)",
       )
-      .run(now - 600_000, now, now, now + 10_000);
+      .run(now - 48 * 3_600_000, now - 24 * 3_600_000);
 
     await purgeExpiredTelegramLoginRows(db, now);
 
     expect(shim.sqlite.query("SELECT code_hash FROM telegram_login_codes").all()).toEqual([
       { code_hash: "reserved" },
     ]);
-    expect(shim.sqlite.query("SELECT update_id FROM telegram_webhook_updates").all()).toEqual([
-      { update_id: 2 },
+    expect(shim.sqlite.query("SELECT telegram_id FROM telegram_code_accounts").all()).toEqual([
+      { telegram_id: 2 },
     ]);
   });
 

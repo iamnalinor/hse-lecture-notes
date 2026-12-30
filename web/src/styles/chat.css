@@ -377,6 +377,9 @@
 .ai-code-otp.is-bad .ai-otp-cell {
   border-color: var(--red);
 }
+.ai-code-otp.is-bad .ai-otp:focus-within .ai-otp-cell {
+  box-shadow: 0 0 0 1px var(--red);
+}
 .ai-code-otp.is-ok .ai-otp-cell {
   border-color: var(--ex);
   color: var(--ex);

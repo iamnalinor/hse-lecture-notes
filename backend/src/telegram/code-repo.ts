@@ -8,7 +8,10 @@ export const LOGIN_CODE_RESERVE_MS = 24 * 3_600_000;
 export const CODE_ISSUE_WINDOW_MS = 5 * 60_000;
 export const CODE_ISSUE_LIMIT = 5;
 
-const WEBHOOK_UPDATE_TTL_MS = 48 * 3_600_000;
+/** Longer than one delivery can take. Afterwards a redelivery may handle a command left unfinished. */
+export const START_CLAIM_MS = 60_000;
+/** Telegram redelivers updates for up to a day. */
+const ACCOUNT_RETENTION_MS = 48 * 3_600_000;
 const MAX_CODE_VALUE = 1_000_000;
 const UNBIASED_UINT32_LIMIT = Math.floor(2 ** 32 / MAX_CODE_VALUE) * MAX_CODE_VALUE;
 const MAX_COLLISION_RETRIES = 10;
@@ -86,80 +89,60 @@ export async function writeTelegramLoginBot(
 }
 
 export type StartCommand = {
-  updateId: number;
   messageId: number;
   telegramId: number;
   telegramName: string;
 };
 
 /**
-Tells whether the command needs no answer any more (a repeated delivery, or an older command than the
-one behind the current code), and how many codes the account got in the current window.
+`issued`: the code is stored and has to be sent. `refused`: the command is over the limit, and only the
+first such command gets a warning. `handled`: a repeated or outdated command. `busy`: another delivery
+of this command is still running.
 */
-export async function readStartState(
-  db: TrackedD1,
-  command: StartCommand,
-  nowMs: number,
-): Promise<{ isHandled: boolean; issuedCount: number }> {
-  const row = await db.first<{ is_handled: number; issued_count: number }>(
-    db
-      .prepare(
-        `SELECT
-           EXISTS (SELECT 1 FROM telegram_webhook_updates WHERE update_id = ?1)
-           OR EXISTS (
-             SELECT 1 FROM telegram_login_codes
-             WHERE telegram_id = ?2 AND message_id > ?3 AND expires_at > ?4
-           ) AS is_handled,
-           COALESCE((
-             SELECT count FROM telegram_code_issue_limits WHERE telegram_id = ?2 AND expires_at > ?4
-           ), 0) AS issued_count`,
-      )
-      .bind(command.updateId, command.telegramId, command.messageId, nowMs),
-  );
-  return { isHandled: row?.is_handled === 1, issuedCount: row?.issued_count ?? 0 };
-}
+export type StartResult =
+  | { kind: "busy" }
+  | { kind: "handled" }
+  | { kind: "issued"; code: string; codeHash: string }
+  | { kind: "refused"; codeHash: string; shouldWarn: boolean };
 
-/** Marks the command as handled and counts it. The plain INSERT aborts a concurrent repeated delivery. */
-function claimStartStatements(
+/**
+Takes the command over unless a newer one came or it is already handled. Message ids grow within a
+private chat, so they give the order. A second attempt at the same command is not counted again.
+*/
+function claimStartStatement(
   db: TrackedD1,
   command: StartCommand,
-  nowMs: number,
-): D1PreparedStatement[] {
-  return [
-    db
-      .prepare(
-        "INSERT INTO telegram_webhook_updates (update_id, created_at, expires_at) VALUES (?, ?, ?)",
-      )
-      .bind(command.updateId, nowMs, nowMs + WEBHOOK_UPDATE_TTL_MS),
-    db
-      .prepare(
-        `INSERT INTO telegram_code_issue_limits (telegram_id, window_start, count, expires_at)
-         VALUES (?1, ?2, 1, ?3)
-         ON CONFLICT(telegram_id) DO UPDATE SET
-           window_start = CASE
-             WHEN telegram_code_issue_limits.expires_at <= excluded.window_start THEN excluded.window_start
-             ELSE telegram_code_issue_limits.window_start
-           END,
-           count = CASE
-             WHEN telegram_code_issue_limits.expires_at <= excluded.window_start THEN 1
-             ELSE telegram_code_issue_limits.count + 1
-           END,
-           expires_at = CASE
-             WHEN telegram_code_issue_limits.expires_at <= excluded.window_start THEN excluded.expires_at
-             ELSE telegram_code_issue_limits.expires_at
-           END`,
-      )
-      .bind(command.telegramId, nowMs, nowMs + CODE_ISSUE_WINDOW_MS),
-  ];
-}
-
-/** Handles a command over the limit without issuing a code. */
-export async function claimRefusedStart(
-  db: TrackedD1,
-  command: StartCommand,
-  nowMs: number,
-): Promise<void> {
-  await db.batch(claimStartStatements(db, command, nowMs));
+  { codeHash, nowMs }: { codeHash: string; nowMs: number },
+): D1PreparedStatement {
+  return db
+    .prepare(
+      `INSERT INTO telegram_code_accounts AS account
+         (telegram_id, last_message_id, claim_code_hash, retry_at, count, window_expires_at)
+       VALUES (?1, ?2, ?3, ?4, 1, ?5)
+       ON CONFLICT(telegram_id) DO UPDATE SET
+         last_message_id = excluded.last_message_id,
+         claim_code_hash = excluded.claim_code_hash,
+         retry_at = excluded.retry_at,
+         count = CASE
+           WHEN account.window_expires_at <= ?6 THEN 1
+           WHEN account.last_message_id = excluded.last_message_id THEN account.count
+           ELSE account.count + 1
+         END,
+         window_expires_at = CASE
+           WHEN account.window_expires_at <= ?6 THEN excluded.window_expires_at
+           ELSE account.window_expires_at
+         END
+       WHERE account.last_message_id < excluded.last_message_id
+         OR (account.last_message_id = excluded.last_message_id AND account.retry_at <= ?6)`,
+    )
+    .bind(
+      command.telegramId,
+      command.messageId,
+      codeHash,
+      nowMs + START_CLAIM_MS,
+      nowMs + CODE_ISSUE_WINDOW_MS,
+      nowMs,
+    );
 }
 
 async function findFreeCode(
@@ -183,8 +166,9 @@ async function findFreeCode(
 }
 
 /**
-Handles the command and replaces the account's code in one transaction. When it fails, or loses a race
-for the number, the update or the account, nothing is stored and Telegram's redelivery starts over.
+Decides on the command and stores its code in one transaction, so concurrent commands cannot exceed the
+limit. When it fails, nothing is stored and Telegram's redelivery starts over. A refused command leaves
+the last issued code working: the account gets no other one until the window ends.
 */
 export async function issueLoginCode(
   db: TrackedD1,
@@ -194,59 +178,86 @@ export async function issueLoginCode(
     nowMs,
     generateCode = generateLoginCode,
   }: { command: StartCommand; nowMs: number; generateCode?: () => string },
-): Promise<{ code: string; codeHash: string }> {
-  const issued = await findFreeCode(db, secret, { nowMs, generateCode });
-  await db.batch([
-    ...claimStartStatements(db, command, nowMs),
-    // A newer command keeps its active code, and the unique index then aborts this transaction.
+): Promise<StartResult> {
+  const { code, codeHash } = await findFreeCode(db, secret, { nowMs, generateCode });
+  const issuingCondition = `EXISTS (
+    SELECT 1 FROM telegram_code_accounts
+    WHERE telegram_id = ?1 AND claim_code_hash = ?2 AND count <= ${CODE_ISSUE_LIMIT}
+  )`;
+  const results = await db.batch<{
+    is_claimed: number;
+    is_busy: null | number;
+    count: number;
+  }>([
+    claimStartStatement(db, command, { codeHash, nowMs }),
     db
       .prepare(
         `UPDATE telegram_login_codes SET is_active = 0
-         WHERE telegram_id = ? AND is_active = 1 AND (message_id < ? OR expires_at <= ?)`,
+         WHERE telegram_id = ?1 AND is_active = 1 AND ${issuingCondition}`,
       )
-      .bind(command.telegramId, command.messageId, nowMs),
+      .bind(command.telegramId, codeHash),
     db
       .prepare("DELETE FROM telegram_login_codes WHERE code_hash = ? AND expires_at <= ?")
-      .bind(issued.codeHash, nowMs - LOGIN_CODE_RESERVE_MS),
+      .bind(codeHash, nowMs - LOGIN_CODE_RESERVE_MS),
     db
       .prepare(
         `INSERT INTO telegram_login_codes
-           (code_hash, telegram_id, telegram_name, message_id, created_at, expires_at)
-         VALUES (?, ?, ?, ?, ?, ?)`,
+           (code_hash, telegram_id, telegram_name, created_at, expires_at)
+         SELECT ?2, ?1, ?3, ?4, ?5 WHERE ${issuingCondition}`,
       )
-      .bind(
-        issued.codeHash,
-        command.telegramId,
-        command.telegramName,
-        command.messageId,
-        nowMs,
-        nowMs + LOGIN_CODE_TTL_MS,
-      ),
+      .bind(command.telegramId, codeHash, command.telegramName, nowMs, nowMs + LOGIN_CODE_TTL_MS),
+    db
+      .prepare(
+        `SELECT claim_code_hash = ?2 AS is_claimed, count,
+           last_message_id = ?3 AND retry_at > ?4 AS is_busy
+         FROM telegram_code_accounts WHERE telegram_id = ?1`,
+      )
+      .bind(command.telegramId, codeHash, command.messageId, nowMs),
   ]);
-  return issued;
+  const state = results.at(-1)?.results[0];
+  if (state === undefined) {
+    throw new Error("Telegram login command was not stored");
+  }
+  if (state.is_claimed !== 1) {
+    return { kind: state.is_busy === 1 ? "busy" : "handled" };
+  }
+  return state.count <= CODE_ISSUE_LIMIT
+    ? { kind: "issued", code, codeHash }
+    : { kind: "refused", codeHash, shouldWarn: state.count === CODE_ISSUE_LIMIT + 1 };
+}
+
+function finishStartStatement(db: TrackedD1, codeHash: string): D1PreparedStatement {
+  return db
+    .prepare("UPDATE telegram_code_accounts SET retry_at = NULL WHERE claim_code_hash = ?")
+    .bind(codeHash);
+}
+
+/** Marks the command as answered: its redelivery gets no second message. */
+export async function finishStart(db: TrackedD1, codeHash: string): Promise<void> {
+  await db.run(finishStartStatement(db, codeHash));
+}
+
+/** Cancels a code that cannot be delivered and finishes its command. */
+export async function cancelUndeliverableStart(db: TrackedD1, codeHash: string): Promise<void> {
+  await db.batch([deactivateCodeStatement(db, codeHash), finishStartStatement(db, codeHash)]);
 }
 
 /**
-Cancels a code whose message failed and leaves the command to redelivery. The message may have arrived
-anyway: once its code is used or replaced, the command counts as handled.
+Cancels a code whose message failed and lets redelivery handle the command at once. The message may
+have arrived anyway: once its code is used, the command is finished.
 */
-export async function releaseUnsentStart(
-  db: TrackedD1,
-  { updateId, telegramId }: StartCommand,
-  codeHash: string,
-): Promise<void> {
-  const whileActive =
-    "EXISTS (SELECT 1 FROM telegram_login_codes WHERE code_hash = ? AND is_active = 1)";
+export async function releaseUnsentStart(db: TrackedD1, codeHash: string): Promise<void> {
   await db.batch([
     db
-      .prepare(`DELETE FROM telegram_webhook_updates WHERE update_id = ? AND ${whileActive}`)
-      .bind(updateId, codeHash),
-    db
       .prepare(
-        `UPDATE telegram_code_issue_limits SET count = MAX(0, count - 1)
-         WHERE telegram_id = ? AND ${whileActive}`,
+        `UPDATE telegram_code_accounts SET retry_at = CASE
+           WHEN EXISTS (
+             SELECT 1 FROM telegram_login_codes WHERE code_hash = ?1 AND is_active = 1
+           ) THEN 0
+         END
+         WHERE claim_code_hash = ?1`,
       )
-      .bind(telegramId, codeHash),
+      .bind(codeHash),
     deactivateCodeStatement(db, codeHash),
   ]);
 }
@@ -255,10 +266,6 @@ function deactivateCodeStatement(db: TrackedD1, codeHash: string): D1PreparedSta
   return db
     .prepare("UPDATE telegram_login_codes SET is_active = 0 WHERE code_hash = ? AND is_active = 1")
     .bind(codeHash);
-}
-
-export async function cancelLoginCode(db: TrackedD1, codeHash: string): Promise<void> {
-  await db.run(deactivateCodeStatement(db, codeHash));
 }
 
 export async function findLoginCodeAccount(
@@ -292,14 +299,15 @@ export async function didConsumeLoginCode(
   return res.meta.changes > 0;
 }
 
-/** Daily cleanup of expired login codes, webhook dedup records, and rate-limit windows. */
+/** Daily cleanup of expired login codes, finished commands, and rate-limit windows. */
 export async function purgeExpiredTelegramLoginRows(db: TrackedD1, nowMs: number): Promise<void> {
   await db.batch([
     db
       .prepare("DELETE FROM telegram_login_codes WHERE expires_at <= ?")
       .bind(nowMs - LOGIN_CODE_RESERVE_MS),
-    db.prepare("DELETE FROM telegram_webhook_updates WHERE expires_at <= ?").bind(nowMs),
-    db.prepare("DELETE FROM telegram_code_issue_limits WHERE expires_at <= ?").bind(nowMs),
+    db
+      .prepare("DELETE FROM telegram_code_accounts WHERE window_expires_at <= ?")
+      .bind(nowMs - ACCOUNT_RETENTION_MS),
     db.prepare("DELETE FROM telegram_code_rate_limits WHERE expires_at <= ?").bind(nowMs),
   ]);
 }

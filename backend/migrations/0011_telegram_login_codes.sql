@@ -1,4 +1,4 @@
--- Migration 0011: Telegram bot code login (one-time codes, webhook dedup, and rate limits)
+-- Migration 0011: Telegram bot code login (one-time codes, /start handling, and rate limits)
 
 -- A row outlives its code by a day (LOGIN_CODE_RESERVE_MS): the number is still in the first owner's
 -- chat, so handing it to another account would let that owner into the other account.
@@ -6,8 +6,6 @@ CREATE TABLE IF NOT EXISTS telegram_login_codes (
   code_hash TEXT PRIMARY KEY,
   telegram_id INTEGER NOT NULL,
   telegram_name TEXT NOT NULL,
-  -- The /start command behind the code: a late redelivery of an older command must not replace it.
-  message_id INTEGER NOT NULL,
   is_active INTEGER NOT NULL DEFAULT 1,
   created_at INTEGER NOT NULL,
   expires_at INTEGER NOT NULL
@@ -22,24 +20,22 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_telegram_login_codes_active
 CREATE INDEX IF NOT EXISTS idx_telegram_login_codes_expires
   ON telegram_login_codes(expires_at);
 
-CREATE TABLE IF NOT EXISTS telegram_webhook_updates (
-  update_id INTEGER PRIMARY KEY,
-  created_at INTEGER NOT NULL,
-  expires_at INTEGER NOT NULL
-);
-
-CREATE INDEX IF NOT EXISTS idx_telegram_webhook_updates_expires
-  ON telegram_webhook_updates(expires_at);
-
-CREATE TABLE IF NOT EXISTS telegram_code_issue_limits (
+-- The last /start of each account. It outlives the code, so a late redelivery of an older command is
+-- recognized even after the newer code was used or expired.
+CREATE TABLE IF NOT EXISTS telegram_code_accounts (
   telegram_id INTEGER PRIMARY KEY,
-  window_start INTEGER NOT NULL,
+  last_message_id INTEGER NOT NULL,
+  -- Which delivery of that command is handling it, and when another one may take over.
+  -- NULL: the command is finished.
+  claim_code_hash TEXT NOT NULL,
+  retry_at INTEGER,
+  -- Commands in the current limit window.
   count INTEGER NOT NULL,
-  expires_at INTEGER NOT NULL
+  window_expires_at INTEGER NOT NULL
 );
 
-CREATE INDEX IF NOT EXISTS idx_telegram_code_issue_limits_expires
-  ON telegram_code_issue_limits(expires_at);
+CREATE INDEX IF NOT EXISTS idx_telegram_code_accounts_expires
+  ON telegram_code_accounts(window_expires_at);
 
 CREATE TABLE IF NOT EXISTS telegram_code_rate_limits (
   scope_key TEXT PRIMARY KEY,

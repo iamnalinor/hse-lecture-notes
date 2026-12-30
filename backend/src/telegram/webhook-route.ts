@@ -3,14 +3,13 @@ import type { Env, FetchLike } from "../types";
 
 import { formatTelegramDisplayName } from "../auth/complete-login";
 import { readBoundedJson } from "../http/request-json";
+import { logEvent } from "../logger";
 import { isNonEmpty } from "../text";
 import { escapeTelegramHtml, sendTelegramMessage } from "./bot-api";
 import {
-  cancelLoginCode,
-  claimRefusedStart,
-  CODE_ISSUE_LIMIT,
+  cancelUndeliverableStart,
+  finishStart,
   issueLoginCode,
-  readStartState,
   releaseUnsentStart,
   type StartCommand,
 } from "./code-repo";
@@ -66,8 +65,6 @@ function extractPrivateSender(
 
 function parseStartCommand(body: Record<string, unknown>): null | StartCommand {
   if (
-    typeof body.update_id !== "number" ||
-    !Number.isSafeInteger(body.update_id) ||
     !isRecord(body.message) ||
     !isPositiveSafeInt(body.message.message_id) ||
     !isStartCommandText(body.message.text)
@@ -79,7 +76,6 @@ function parseStartCommand(body: Record<string, unknown>): null | StartCommand {
     return null;
   }
   return {
-    updateId: body.update_id,
     messageId: body.message.message_id,
     telegramId: sender.telegramId,
     telegramName: extractSenderName(sender.from, sender.telegramId),
@@ -112,64 +108,80 @@ export type WebhookOptions = {
 type DeliveryContext = { env: Env; db: TrackedD1; botToken: string };
 type DeliveryOptions = { nowMs: number; fetchImpl: FetchLike; generateCode?: () => string };
 
-async function issueAndSendCode(
-  { env, db, botToken }: DeliveryContext,
-  command: StartCommand,
-  { nowMs, fetchImpl, generateCode }: DeliveryOptions,
-): Promise<{ status: number; body: Record<string, unknown> }> {
-  const issued = await issueLoginCode(db, env.ALLOWANCE_JWT_SECRET, {
-    command,
-    nowMs,
-    ...(generateCode !== undefined && { generateCode }),
-  });
-  const sent = await sendTelegramMessage(
-    botToken,
-    buildCodeMessagePayload(command.telegramId, issued.code),
-    fetchImpl,
-  );
+type WebhookResponse = { status: number; body: Record<string, unknown> };
+
+const HANDLED: WebhookResponse = { status: 200, body: { ok: true } };
+
+/** The answer is already sent. Failing now would make Telegram redeliver the command. */
+async function finishAnsweredStart(db: TrackedD1, codeHash: string): Promise<void> {
+  try {
+    await finishStart(db, codeHash);
+  } catch {
+    logEvent("error", "telegram_start_finish_failed");
+  }
+}
+
+async function sendIssuedCode(
+  { db, botToken }: DeliveryContext,
+  { telegramId, code, codeHash }: { telegramId: number; code: string; codeHash: string },
+  fetchImpl: FetchLike,
+): Promise<WebhookResponse> {
+  const payload = buildCodeMessagePayload(telegramId, code);
+  const sent = await sendTelegramMessage(botToken, payload, fetchImpl);
   if (sent.ok) {
-    return { status: 200, body: { ok: true } };
+    await finishAnsweredStart(db, codeHash);
+    return HANDLED;
   }
   // The bot is blocked or the chat is gone, so another delivery cannot succeed either.
   if (sent.status === 400 || sent.status === 403) {
-    await cancelLoginCode(db, issued.codeHash);
-    return { status: 200, body: { ok: true } };
+    await cancelUndeliverableStart(db, codeHash);
+    return HANDLED;
   }
-  await releaseUnsentStart(db, command, issued.codeHash);
+  await releaseUnsentStart(db, codeHash);
   return { status: 502, body: { code: "telegram_delivery_failed", message: "Delivery failed" } };
 }
 
 async function deliverCodeForStart(
-  { env, db, botToken }: DeliveryContext,
+  context: DeliveryContext,
   command: StartCommand,
   { nowMs, fetchImpl, generateCode }: DeliveryOptions,
-): Promise<{ status: number; body: Record<string, unknown> }> {
-  const { isHandled, issuedCount } = await readStartState(db, command, nowMs);
-  if (isHandled || issuedCount > CODE_ISSUE_LIMIT) {
-    return { status: 200, body: { ok: true } };
-  }
-  if (issuedCount === CODE_ISSUE_LIMIT) {
-    await claimRefusedStart(db, command, nowMs);
-    await sendTelegramMessage(
-      botToken,
-      { chat_id: command.telegramId, text: TOO_MANY_CODES_TEXT, disable_web_page_preview: true },
-      fetchImpl,
-    );
-    return { status: 200, body: { ok: true } };
-  }
-
-  return await issueAndSendCode({ env, db, botToken }, command, {
+): Promise<WebhookResponse> {
+  const { env, db, botToken } = context;
+  const { telegramId } = command;
+  const result = await issueLoginCode(db, env.ALLOWANCE_JWT_SECRET, {
+    command,
     nowMs,
-    fetchImpl,
     ...(generateCode !== undefined && { generateCode }),
   });
+  switch (result.kind) {
+    case "issued": {
+      return await sendIssuedCode(context, { telegramId, ...result }, fetchImpl);
+    }
+    case "refused": {
+      if (result.shouldWarn) {
+        await sendTelegramMessage(
+          botToken,
+          { chat_id: telegramId, text: TOO_MANY_CODES_TEXT, disable_web_page_preview: true },
+          fetchImpl,
+        );
+      }
+      await finishAnsweredStart(db, result.codeHash);
+      return HANDLED;
+    }
+    case "busy": {
+      return { status: 503, body: { code: "start_in_progress", message: "Already in progress" } };
+    }
+    case "handled": {
+      return HANDLED;
+    }
+  }
 }
 
 async function readAuthorizedWebhookBody(
   env: Env,
   request: Request,
 ): Promise<
-  | { ok: false; response: { status: number; body: Record<string, unknown> } }
+  | { ok: false; response: WebhookResponse }
   | { ok: true; body: Record<string, unknown>; botToken: string }
 > {
   const isAuthorized = await isAuthorizedTelegramWebhook(env.TELEGRAM_BOT_TOKEN, request);
@@ -191,10 +203,9 @@ async function readAuthorizedWebhookBody(
   }
   const body = await readBoundedJson(request, MAX_WEBHOOK_BODY_BYTES);
   if (body === null) {
-    return {
-      ok: false,
-      response: { status: 400, body: { code: "invalid_json", message: "Invalid JSON body" } },
-    };
+    // Too large to be a /start or malformed. An error would only make Telegram redeliver it.
+    logEvent("warn", "telegram_update_skipped");
+    return { ok: false, response: HANDLED };
   }
   return { ok: true, body, botToken };
 }
@@ -202,7 +213,7 @@ async function readAuthorizedWebhookBody(
 export async function handleTelegramWebhook(
   context: { env: Env; db: TrackedD1; request: Request },
   options: WebhookOptions = {},
-): Promise<{ status: number; body: Record<string, unknown> }> {
+): Promise<WebhookResponse> {
   const parsed = await readAuthorizedWebhookBody(context.env, context.request);
   if (!parsed.ok) {
     return parsed.response;
