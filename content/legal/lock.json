@@ -159,14 +159,14 @@
           "url": "https://www.hse.ru/data/2025/03/20/1956788452/Приложение 9..docx"
         }
       ],
-      "generator_sha256": "97aa29c797328fae11a3f6f2857907ac66a7df4aea2949919a26a587b3ec7e2f",
+      "generator_sha256": "3623c35a62c9a83b0469138c7795d06e93668e0caa40c307bd5d80c1fb5c12d6",
       "included_appendices_sha256": {
         "1": "7d04d36995a206ae443a35660d467796059f4659cc50bb8b12c74143bb3edf58",
         "2": "d765544e43996e43c08f418b985d02f2c4ca560fdb85713f34f163fd0a569b09",
         "5": "4f67846956a5e67b0e75e8052b0ebfc891faf4253a21b3df9b50df992cb3cffe"
       },
       "last_amendment_date": "2026-04-28",
-      "markdown_sha256": "954b9c93799c56641c81231d39bdb2f36cec40496af83dd9366ae18e17dcd4fb",
+      "markdown_sha256": "de93e5c529112b2ebd9c15f6d2bfa02b22f4f1a85dbe0112e2afe051da46c95f",
       "official_title": "Положение об организации промежуточной аттестации и текущего контроля успеваемости студентов Национального исследовательского университета «Высшая школа экономики»",
       "scope_note": "",
       "status": "active",
@@ -249,10 +249,10 @@
       "download_url": "https://www.hse.ru/data/xf/899/230/1905/6.18-01_280624-4 Приложение 1.docx",
       "effective_date": "2024-06-28",
       "external_appendices": [],
-      "generator_sha256": "46d3e99b0a1d1aef797598271a867d806c8888a81e130c8e7a796e1d51af3846",
+      "generator_sha256": "c5dbe7419f48b0ead037b1d2ed89b38e95e45f81697ad605406e9387fc79a00c",
       "included_appendices_sha256": {},
       "last_amendment_date": null,
-      "markdown_sha256": "ce5b7f223451d33e58c735cec6de3f449f790559077e1cacc0eb47237411711f",
+      "markdown_sha256": "4e0dc151d2e793e8d960de665e03a3e60d7ccd5e758064b511d5c610e3ab01d8",
       "official_title": "Порядок расчета стоимости обучения по договорам об образовании за счет средств физического и (или) юридического лица при реализации программ высшего образования в Национальном исследовательском университете «Высшая школа экономики»",
       "scope_note": "",
       "status": "active",

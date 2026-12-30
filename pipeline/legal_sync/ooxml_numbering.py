@@ -271,7 +271,7 @@ class NumberingTracker:
                 val = ref_spec.start if ref_spec else 1
                 state[ref_lvl] = val
             fmt = ref_spec.num_fmt if ref_spec else "decimal"
-            return "" if fmt == "none" else format_counter(val, fmt)
+            return format_counter(val, fmt)
 
         rendered = _PLACEHOLDER_RE.sub(_replace, spec.lvl_text).strip()
         if spec.num_fmt == "none" and not rendered:

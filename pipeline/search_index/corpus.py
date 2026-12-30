@@ -671,7 +671,7 @@ def parse_legal_document(
             hid = next(heading_ids)
             flush_section()
             sec_id = hid
-            sec_title = re.sub(r"(?:\[\^[^\]]+\])*\[\]\{#[\w:-]+\}$", "", heading_m.group(2)).strip()
+            sec_title = re.sub(r"(?:\[\^[^\]]+\])*(?:\[\]\{#[\w:-]+\})+$", "", heading_m.group(2)).strip()
             if appendix := _APPENDIX_HEADING_RE.match(sec_title):
                 appendix_number = appendix[1]
             outline.append({"id": hid, "title": sec_title, "level": len(heading_m.group(1))})

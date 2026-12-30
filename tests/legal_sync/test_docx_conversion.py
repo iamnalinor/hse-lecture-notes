@@ -8,6 +8,7 @@ import pytest
 
 from legal_sync.docx_to_md import convert_docx_bytes
 from legal_sync.fidelity import verify_word_fidelity
+from search_index.corpus import parse_legal_document
 from sync_legal import _render_pandoc_html
 from tests.legal_sync.docx import make_docx, paragraph
 
@@ -444,6 +445,56 @@ def test_stamp_of_an_appendix_inside_the_document_goes_only_with_the_exact_title
     conv = convert_docx_bytes(raw, document_title=PARENT)
     assert conv.markdown.count("к Положению") == (2 if tail else 0)
     assert "## Приложение 1 {#sec_1}" in conv.markdown
+    assert ("## Приложение 2 {#sec_2}" in conv.markdown) == (not tail)
+    assert "Приложение 2" in conv.markdown
+    assert losses(raw, conv.markdown, conv.approval_lines) == []
+
+
+@pytest.mark.parametrize("in_table", [False, True])
+def test_appendix_label_and_its_title_make_one_section(tmp_path, in_table):
+    def stamp(number: int) -> str:
+        lines = [f"Приложение {number}", "к Положению об аттестации", "студентов НИУ ВШЭ"]
+        paragraphs = [paragraph(line) for line in lines]
+        return table(*paragraphs) if in_table else "".join(paragraphs)
+
+    raw = make_docx(
+        paragraph("1. Первый пункт.")
+        + stamp(1)
+        + paragraph("")
+        + paragraph("Порядок пересдач", properties=CENTER)
+        + paragraph("Пересдачи идут в январе.")
+        + stamp(2)
+        + paragraph("Форма заявления.")
+        + stamp(3)
+        + paragraph("1. Общие положения", properties=CENTER)
+    )
+    conv = convert_docx_bytes(raw, document_title=PARENT)
+    assert "к Положению" not in conv.markdown
+    assert losses(raw, conv.markdown, conv.approval_lines) == []
+    html = _render_pandoc_html(conv.markdown)
+    assert [html.count(f'id="sec_{n}"') for n in range(1, 6)] == [1] * 5
+    path = tmp_path / "doc.md"
+    path.write_text(f"---\ntitle: Документ\n---\n\n{conv.markdown}\n", encoding="utf-8")
+    outline = parse_legal_document(path, {"slug": "doc", "short_title": "Документ"}, 1)[0].outline
+    assert [(item["id"], item["title"]) for item in outline] == [
+        ("sec_1", "Приложение 1. Порядок пересдач"),
+        ("sec_3", "Приложение 2"),
+        ("sec_4", "Приложение 3"),
+        ("sec_5", "1. Общие положения"),
+    ]
+
+
+@pytest.mark.parametrize("in_table", [False, True])
+def test_appendix_file_leaves_out_only_its_own_label(in_table):
+    def stamp(number: int) -> str:
+        lines = paragraph(f"Приложение {number}"), paragraph("к Положению об аттестации студентов НИУ ВШЭ")
+        return table(*lines) if in_table else "".join(lines)
+
+    raw = make_docx(stamp(5) + stamp(6) + paragraph("Форма заявления."))
+    conv = convert_docx_bytes(
+        raw, id_prefix="app_5_", skip_title="Приложение 5. Порядок пересдач", parent_titles=(PARENT,)
+    )
+    assert "Приложение 6" in conv.markdown and "Приложение 5" not in conv.markdown
     assert losses(raw, conv.markdown, conv.approval_lines) == []
 
 

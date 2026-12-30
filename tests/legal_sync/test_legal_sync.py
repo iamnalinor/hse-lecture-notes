@@ -397,7 +397,7 @@ def test_appendix_stamp_tables_duplicate_title_and_template_form() -> None:
     assert "### Порядок действий" not in conv.markdown
     assert conv.merged_title_suffix == "[^app1_fn_1][]{#app_1_sec_1}"
     assert "[^app1_fn_1]: Уточнение." in conv.markdown
-    assert "### Образец заявления {#app_1_sec_2}" in conv.markdown
+    assert "### Приложение. Образец заявления[]{#app_1_sec_3} {#app_1_sec_2}" in conv.markdown
     assert "### Заявление" not in conv.markdown
     assert "**Заявление**" in conv.markdown
     assert any("к Положению" in line for line in conv.approval_lines)

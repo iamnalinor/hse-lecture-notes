@@ -74,6 +74,8 @@ _STAMP_PROTOCOL = rf"\(?протокол\s+(?:{_STAMP_DATE}|{_NUMBER})\)?"
 _STAMP_DECISION = rf"{_STAMP_ISSUER}(?:\s+{_STAMP_DATE}(?:,?\s+{_STAMP_PROTOCOL})?|,?\s+{_STAMP_PROTOCOL})"
 _COVER_YEAR = r"(?:19|20)\d{2}(?:\s*г\.?)?"
 _APPENDIX = r"Приложение(?:\s+\d+)?"
+_APPENDIX_RE = re.compile(_APPENDIX, re.IGNORECASE)
+_BARE_APPENDIX_HEADING_RE = re.compile(rf"(#+ {_APPENDIX}) \{{#([\w:-]+)\}}", re.IGNORECASE)
 _STAMP_ORDER = rf"к\s+приказу(?:\s+НИУ\s+ВШЭ)?\s+{_STAMP_DATE}"
 _STAMP_APPROVAL = (
     rf"УТВЕРЖДЕН[ОЫА]?\s+{_STAMP_DECISION}(?:\s+введен[оыа]?\s+в\s+действие\s+{_STAMP_DECISION})?"
@@ -374,6 +376,9 @@ class _DocxConverter:
         self._fn_prefix = fn_prefix
         self._heading_base_level = heading_base_level
         title = re.sub(r"^Приложение\s+\d+\.\s+", "", skip_title, flags=re.IGNORECASE)
+        # The page prints «Приложение N» of an appendix file itself, so one such label may go.
+        self._own_label = skip_title.split(". ", maxsplit=1)[0].casefold() if title != skip_title else ""
+        self._own_label_allowed = bool(id_prefix)
         self._skip_title = re.sub(r"\s+", " ", title).strip().casefold()
         self._title_words = _words(document_title or title)
         self._parent_title_words = [_words(parent) for parent in parent_titles]
@@ -398,7 +403,6 @@ class _DocxConverter:
         self._parent_text_start: int | None = None
         # The same text in `_out` after a captioned table closed the clause. The clause is right before it.
         self._detached_text: slice | None = None
-        self._previous_plain = ""
         self._out: list[str] = []
         self._approval_lines: list[str] = []
         self._started_body = False
@@ -841,7 +845,7 @@ class _DocxConverter:
         )
         fn_refs = "".join(re.findall(r"\[\^[^\]]+\]", title_rendered))
         normalized = re.sub(r"\s+", " ", full).strip().casefold()
-        if self._skip_title and normalized != "приложение":
+        if self._skip_title and not _APPENDIX_RE.fullmatch(full):
             matches = normalized == self._skip_title
             self._skip_title = ""
             if matches:
@@ -885,6 +889,18 @@ class _DocxConverter:
         if title_markdown is not None:
             prefix = full.removesuffix(title_plain)
             text = f"{escape_pandoc_text(prefix)}{title_markdown}"
+        label = _BARE_APPENDIX_HEADING_RE.fullmatch(self._out[-1]) if self._out else None
+        if (
+            label
+            and label[1].count("#") == level
+            and marker is None
+            and not self._in_glossary
+            and not _SECTION_PREFIX_RE.match(full)
+            and not re.match(r"(?:\d+|[IVXLCDM]+)\.", full)
+        ):
+            # «Приложение N» and its title are one heading. Links to both keep working.
+            self._out[-1] = f"{label[1]}. {text}{fn_refs}[]{{#{sid}}} {{#{label[2]}}}"
+            return
         self._out.append(f"{hashes} {text}{fn_refs} {{#{sid}}}")
 
     def _emit_body_paragraph(
@@ -999,21 +1015,6 @@ class _DocxConverter:
         if not plain:
             self._started_body = True
             self._append_to_clause_or_body(rendered)
-            return
-        repeats_parent = (
-            marker is None
-            and re.fullmatch(_APPENDIX, self._previous_plain, re.IGNORECASE) is not None
-            and self._names_parent_document(plain)
-        )
-        if (
-            repeats_parent
-            and not has_objects
-            and _pstyle(p) not in self._heading_styles
-            and dotless_clause is None
-            and p.find(f".//{W}footnoteReference") is None
-            and not re.match(r"^(?:\d+\.|[IVXLCDM]+\.)\s+\S", plain)
-        ):
-            self._approval_lines.append(plain)
             return
         if dotless_clause is None and self._is_unknown_preamble(p, plain, marker):
             # Not a requisite, so the reader must see it. The numbering of sections starts with the body.
@@ -1160,9 +1161,12 @@ class _DocxConverter:
         if any(node.tag in _OBJECT_TAGS or node.tag == f"{W}footnoteReference" for node in tbl.iter()):
             return False
         lines = [text for p in tbl.iter(f"{W}p") if (text := _plain_text(p))]
-        if self._is_appendix_stamp(lines):
+        if not self._in_front():
+            return False
+        if self._is_own_stamp(lines):
+            self._own_label_allowed = False
             return True
-        if not self._in_front() or not self._stamp_allowed or not _STAMP_RE.fullmatch("\n".join(lines)):
+        if not self._stamp_allowed or not _STAMP_RE.fullmatch("\n".join(lines)):
             return False
         self._stamp_allowed = False
         return True
@@ -1174,8 +1178,55 @@ class _DocxConverter:
     def _is_appendix_stamp(self, lines: list[str]) -> bool:
         return (
             len(lines) > 1
-            and re.fullmatch(_APPENDIX, lines[0], re.IGNORECASE) is not None
+            and _APPENDIX_RE.fullmatch(lines[0]) is not None
             and self._names_parent_document(" ".join(lines[1:]))
+        )
+
+    def _is_own_stamp(self, lines: list[str]) -> bool:
+        """Whether the stamp is the label of this appendix file, not of another appendix inside it."""
+        return (
+            self._own_label_allowed
+            and self._is_appendix_stamp(lines)
+            and " ".join(lines[0].split()).casefold()
+            in ("приложение", self._own_label or lines[0].casefold())
+        )
+
+    def _appendix_stamp(self, blocks: list[ET.Element], start: int) -> tuple[list[ET.Element], int]:
+        """Lines of the stamp «Приложение N», «к Положению о …» at `start` and the index after it.
+
+        The stamp may be a table or paragraphs. There are no lines if it is something else.
+        """
+        if blocks[start].tag == f"{W}tbl":
+            candidates, ends = [p for p in blocks[start].iter(f"{W}p") if _has_content(p)], None
+        else:
+            candidates, ends = blocks[start:], start
+        lines: list[ET.Element] = []
+        for offset, p in enumerate(candidates):
+            if p.tag != f"{W}p" or _is_toc_paragraph(p) or not self._is_text_line(p):
+                break
+            if not (plain := _plain_text(p)):
+                if not lines:
+                    break
+                continue
+            if not lines and not _APPENDIX_RE.fullmatch(plain):
+                break
+            if lines and _pstyle(p) in self._heading_styles:
+                break
+            lines.append(p)
+            texts = [_plain_text(line) for line in lines]
+            if sum(map(len, texts)) > _FRONT_GROUP_LENGTH:
+                break
+            if self._is_appendix_stamp(texts):
+                if ends is not None:
+                    return lines, ends + offset + 1
+                if offset == len(candidates) - 1:
+                    return lines, start + 1
+        return [], start
+
+    @staticmethod
+    def _is_text_line(p: ET.Element) -> bool:
+        return p.find(f"{W}pPr/{W}numPr") is None and not any(
+            node.tag in _OBJECT_TAGS or node.tag == f"{W}footnoteReference" for node in p.iter()
         )
 
     def _front_end(self, blocks: list[ET.Element], start: int) -> int:
@@ -1189,19 +1240,15 @@ class _DocxConverter:
         found = ""
         for i in range(start, len(blocks)):
             block = blocks[i]
-            if (
-                block.tag != f"{W}p"
-                or block.find(f"{W}pPr/{W}numPr") is not None
-                or any(
-                    node.tag in _OBJECT_TAGS or node.tag == f"{W}footnoteReference" for node in block.iter()
-                )
-            ):
+            if block.tag != f"{W}p" or not self._is_text_line(block):
                 break
             if not (plain := _plain_text(block)):
+                if not lines:
+                    break
                 continue
             if _pstyle(block) in self._heading_styles:
                 # The file of an appendix may print its label as a heading above «к Положению о …».
-                if lines or not self._id_prefix or not re.fullmatch(_APPENDIX, plain, re.IGNORECASE):
+                if lines or not self._id_prefix or not _APPENDIX_RE.fullmatch(plain):
                     break
                 omits_heading = True
             lines.append(plain)
@@ -1209,7 +1256,7 @@ class _DocxConverter:
             text = "\n".join(lines)
             if len(text) > _FRONT_GROUP_LENGTH:
                 break
-            if self._is_appendix_stamp(lines):
+            if self._is_own_stamp(lines):
                 end, found = i + 1, "label"
             elif omits_heading:
                 continue
@@ -1219,6 +1266,8 @@ class _DocxConverter:
                 end, found = i + 1, "title"
             elif _COVER_RE.fullmatch(text):
                 end, found = i + 1, "cover"
+        if found == "label":
+            self._own_label_allowed = False
         if found in ("stamp", "title", "cover"):
             self._stamp_allowed = False
         if (found == "label" and omits_heading) or (found == "title" and self._merged_title_suffix):
@@ -1278,6 +1327,21 @@ class _DocxConverter:
                 self._approval_lines += filter(None, map(_plain_text, blocks[i - 1 : front_end]))
                 i = front_end
                 continue
+            if block.tag == f"{W}tbl" and self._is_approval_table(block):
+                self._approval_lines += filter(None, map(_plain_text, block.iter(f"{W}p")))
+                continue
+            stamp, stamp_end = self._appendix_stamp(blocks, i - 1)
+            if stamp:
+                # The page keeps the label as a heading. Only the title of the whole document goes.
+                self._emit_heading(
+                    _plain_text(stamp[0]),
+                    "",
+                    self._numbering.next_marker(stamp[0]),
+                    level=self._heading_base_level,
+                )
+                self._approval_lines += map(_plain_text, stamp[1:])
+                i = stamp_end
+                continue
             if block.tag == f"{W}p":
                 caption_end = self._table_caption_end(blocks, i - 1)
                 if caption_end >= i:
@@ -1287,15 +1351,7 @@ class _DocxConverter:
                 previous = blocks[i - 2] if i >= 2 and blocks[i - 2].tag == f"{W}p" else None
                 following = blocks[i] if i < len(blocks) and blocks[i].tag == f"{W}p" else None
                 self._handle_paragraph(block, previous, following)
-                self._previous_plain = _plain_text(block) or self._previous_plain
             elif block.tag == f"{W}tbl":
-                self._previous_plain = ""
-                if self._is_approval_table(block):
-                    for p in block.iter(f"{W}p"):
-                        t = _plain_text(p)
-                        if t:
-                            self._approval_lines.append(t)
-                    continue
                 self._started_body = True
                 tbl_md = self._render_table(block)
                 if tbl_md:
