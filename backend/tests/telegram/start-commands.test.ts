@@ -134,7 +134,7 @@ describe("Telegram /start redelivery", () => {
   test("finishing a command leaves another account with the same number alone", async () => {
     const { shim, deliver } = setUpWebhook();
     for (let i = 1; i <= 5; i += 1) {
-      await deliver(startUpdate(i));
+      await deliver(startUpdate(i), NOW, () => `00000${i}`);
     }
     // The refused sixth command draws the number an unfinished command of another account holds.
     const secret = makeTestEnv(shim.asD1()).ALLOWANCE_JWT_SECRET;
@@ -205,6 +205,29 @@ describe("Telegram /start limit", () => {
     expect(bot.sent.filter((text) => text.includes("<code>"))).toHaveLength(5);
     // The refused command leaves the last issued code working.
     expect(activeCodes()).toHaveLength(1);
+  });
+
+  test("replacing a code that may have arrived counts against it", async () => {
+    const { bot, deliver, activeCodes, breakUpdates, repair } = setUpWebhook();
+    for (let i = 1; i <= 4; i += 1) {
+      await deliver(startUpdate(i));
+    }
+    const fifth = startUpdate(5);
+    const log = spyOn(console, "error").mockImplementation(() => undefined);
+    // The account row exists already, so only the write after the message fails.
+    bot.onSend = () => breakUpdates("telegram_code_accounts");
+    try {
+      expect(await deliver(fifth)).toBe(200);
+    } finally {
+      log.mockRestore();
+    }
+    repair();
+    bot.onSend = () => undefined;
+    const current = activeCodes();
+    expect(current).toHaveLength(1);
+    expect(await deliver(fifth, NOW + START_CLAIM_MS)).toBe(200);
+    expect(bot.sent.filter((text) => text.includes("<code>"))).toHaveLength(5);
+    expect(activeCodes()).toEqual(current);
   });
 
   test("a warning that failed to send is repeated without a code", async () => {

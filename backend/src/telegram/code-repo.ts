@@ -113,9 +113,9 @@ export type StartClaim = { codeHash: string; telegramId: number };
 
 /**
 Takes the command over unless a newer one came or it is already handled. Message ids grow within a
-private chat, so they give the order. A second attempt at the same command is not counted again.
-A delivery that stopped halfway may have sent its code: once that code is used, the command is done.
-A failed send (`retry_at = 0`) cancels its code itself.
+private chat, so they give the order.
+A failed send (`retry_at = 0`) has cancelled its code, so another attempt is not counted again. A delivery
+that stopped halfway may have sent its code: a new code counts, and once the first is used, none is issued.
 */
 function claimStartStatement(
   db: TrackedD1,
@@ -133,7 +133,8 @@ function claimStartStatement(
          retry_at = excluded.retry_at,
          count = CASE
            WHEN account.window_expires_at <= ?6 THEN 1
-           WHEN account.last_message_id = excluded.last_message_id THEN account.count
+           WHEN account.last_message_id = excluded.last_message_id
+             AND (account.retry_at = 0 OR account.count > ${CODE_ISSUE_LIMIT}) THEN account.count
            ELSE account.count + 1
          END,
          window_expires_at = CASE
