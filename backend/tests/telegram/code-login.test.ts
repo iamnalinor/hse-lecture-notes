@@ -2,7 +2,8 @@ import { describe, expect, mock, spyOn, test } from "bun:test";
 
 import type { FetchLike } from "../../src/types";
 
-import { mintBrowserToken } from "../../src/crypto";
+import { verifyActiveSession } from "../../src/auth/session";
+import { mintBrowserToken, verifyBrowserToken } from "../../src/crypto";
 import { DbTelemetry, TrackedD1 } from "../../src/db";
 import { admitRunAtomic } from "../../src/quotas/admit";
 import { loadPolicy } from "../../src/quotas/policy";
@@ -101,6 +102,39 @@ describe("Telegram code login", () => {
     expect(ok.status).toBe(200);
     expect(ok.body.user).toEqual({ id: 42, name: "Алиса" });
   });
+
+  test.each([undefined, "forged.signature_of_another_secret"])(
+    "gives a browser without a valid token its own one after a right code (%p)",
+    async (sent) => {
+      const shim = new SqliteD1Shim();
+      const db = new TrackedD1(shim.asD1());
+      const env = makeTestEnv(shim.asD1());
+      await giveCode(db, env.ALLOWANCE_JWT_SECRET, {
+        telegramId: 77,
+        telegramName: "Борис",
+        nowMs: Date.now(),
+        generateCode: () => "482915",
+      });
+      const submit = async (code: string) =>
+        await handleTelegramCodeLogin(
+          { env, db, request: codeLoginRequest(sent), body: { code } },
+          { fetchImpl: noopFetch },
+        );
+
+      const wrong = await submit("111111");
+      expect(wrong.status).toBe(401);
+      expect(wrong.body.browserToken).toBeUndefined();
+
+      const right = await submit("482915");
+      expect(right.status).toBe(200);
+      const token = String(right.body.browserToken);
+      const browser = await verifyBrowserToken(env.BROWSER_TOKEN_SECRET, token);
+      expect(browser).not.toBeNull();
+      expect(
+        await verifyActiveSession(env, String(right.body.sessionToken), browser?.browserId ?? ""),
+      ).toMatchObject({ telegramId: 77 });
+    },
+  );
 
   test("consumes a code atomically across parallel requests and rejects reuse with 401", async () => {
     const shim = new SqliteD1Shim();
@@ -256,7 +290,7 @@ describe("Telegram code login", () => {
     expect(notifications[0]).toMatchObject({
       chat_id: 888_123,
       parse_mode: "HTML",
-      text: "Выполнен вход на hse.nalinor.dev\n29 декабря, 18:12 МСК. Chrome, Windows",
+      text: "Выполнен вход на hse.nalinor.dev\n29 декабря, 18:12 МСК. Chrome, Windows\nIP: <code>198.51.100.10</code>",
     });
     expect(notifications[0]?.reply_markup).toBeUndefined();
 
@@ -273,17 +307,18 @@ describe("Telegram code login", () => {
 
   test("formats notification without unknown device parts and escapes HTML", () => {
     const ts = Date.UTC(2026, 11, 29, 15, 12);
-    expect(formatLoginNotificationHtml(ts, null)).toBe(
-      "Выполнен вход на hse.nalinor.dev\n29 декабря, 18:12 МСК",
-    );
-    expect(formatLoginNotificationHtml(ts, "CustomAgent/1.0")).toBe(
+    expect(formatLoginNotificationHtml(ts, { ip: null, userAgent: null })).toBe(
       "Выполнен вход на hse.nalinor.dev\n29 декабря, 18:12 МСК",
     );
     expect(
-      formatLoginNotificationHtml(
-        ts,
-        "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 Version/17.5 Mobile/15E148 Safari/604.1",
-      ),
+      formatLoginNotificationHtml(ts, { ip: "2001:db8::1", userAgent: "CustomAgent/1.0" }),
+    ).toBe("Выполнен вход на hse.nalinor.dev\n29 декабря, 18:12 МСК\nIP: <code>2001:db8::1</code>");
+    expect(
+      formatLoginNotificationHtml(ts, {
+        ip: null,
+        userAgent:
+          "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 Version/17.5 Mobile/15E148 Safari/604.1",
+      }),
     ).toBe("Выполнен вход на hse.nalinor.dev\n29 декабря, 18:12 МСК. Safari, iOS");
   });
 

@@ -14,7 +14,6 @@ import { isMaterialLink } from "../messages/markdown-parse.ts";
 import { ChatRefPreview } from "../messages/ref-preview.tsx";
 import { entranceStyle } from "../open-state.ts";
 import { useChat } from "../session/context.tsx";
-import { CodeLoginDialog } from "./code-login-dialog.tsx";
 import { ChatPanelHeader } from "./parts.tsx";
 import { ChatResizeHandle } from "./resize-handle.tsx";
 import { useChatAutoScroll } from "./use-auto-scroll.ts";
@@ -282,7 +281,6 @@ export const ChatPanel = ({
           panelElement={panelEl}
         />
       )}
-      <CodeLoginDialog />
     </>
   );
 };

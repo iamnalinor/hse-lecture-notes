@@ -11,12 +11,12 @@ export const noopFetch: FetchLike = async () => {
   return Response.json({ ok: true, result: {} });
 };
 
-export function codeLoginRequest(browserToken: string, ip = "198.51.100.10"): Request {
+export function codeLoginRequest(browserToken?: string, ip = "198.51.100.10"): Request {
   return new Request("https://hse-api.nalinor.dev/v1/auth/telegram-code", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      "X-Browser-Token": browserToken,
+      ...(browserToken !== undefined && { "X-Browser-Token": browserToken }),
       "CF-Connecting-IP": ip,
       "User-Agent": CHROME_WINDOWS_UA,
     },

@@ -185,6 +185,11 @@ const useLoginCheck = (deps: LoginDeps) => {
   };
 };
 
+const acceptLogin = (account: ChatUser, onLogin: (account: ChatUser) => void): void => {
+  onLogin(account);
+  announceLogin();
+};
+
 type PopupOutcomeHandlerDeps = {
   readonly code: Pick<
     ReturnType<typeof useCodeLogin>,
@@ -229,16 +234,15 @@ export const useTelegramAuthActions = (deps: LoginDeps & { readonly isOpen: bool
   const { checkingLogin } = verification;
   const finishLogin = useCallback(
     async (account: ChatUser, onLogin: (account: ChatUser) => void): Promise<void> => {
-      onLogin(account);
-      announceLogin();
+      acceptLogin(account, onLogin);
       await checkLogin();
     },
     [checkLogin],
   );
   const code = useCodeLogin({
     isOpen: deps.isOpen,
-    onAuthenticated: finishLogin,
-    turnstileHooks: deps.turnstileHooks,
+    // No browser check here: it could cover the dialog. The next question asks for one itself.
+    onAuthenticated: acceptLogin,
   });
   const clearLoginErrors = useCallback(() => {
     clearVerificationError();

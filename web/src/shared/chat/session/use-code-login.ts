@@ -1,15 +1,16 @@
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 
-import type { TurnstileHooks } from "#web/api/chat/widgets.ts";
 import type { ChatUser } from "#web/domain/chat/model.ts";
 
 import { TelegramCodeSubmitError } from "#web/api/chat/abort.ts";
-import { BrowserVerificationError } from "#web/api/chat/access.ts";
 import { loginViaTelegramCode } from "#web/api/chat/client.ts";
-import { readLoginKey, readStoredAuth, subscribeAuthStorage } from "#web/api/chat/storage.ts";
+import { readLoginKey, subscribeAuthStorage } from "#web/api/chat/storage.ts";
 import { failureDetail } from "#web/domain/failure.ts";
 
-import { useBackgroundBrowserCheck, useCodeAvailability } from "./use-code-availability.ts";
+import { useCodeAvailability } from "./use-code-availability.ts";
+
+/** The accepted code stays on screen until its animation (`ai-otp-accept`) has played and the text is read. */
+const ACCEPTED_MS = 1100;
 
 export type CodeLoginStatus =
   | { readonly kind: "checking" }
@@ -28,11 +29,7 @@ export type CodeLoginDialogState = {
 
 type UseCodeLoginDeps = {
   readonly isOpen: boolean;
-  readonly onAuthenticated: (
-    account: ChatUser,
-    onLogin: (account: ChatUser) => void,
-  ) => Promise<void>;
-  readonly turnstileHooks: TurnstileHooks;
+  readonly onAuthenticated: (account: ChatUser, onLogin: (account: ChatUser) => void) => void;
 };
 
 const isSessionChangedError = (error: unknown): boolean =>
@@ -51,14 +48,10 @@ const toFailureStatus = (error: unknown): CodeLoginStatus => {
     }
     return { kind: "network", detail: error.message };
   }
-  return {
-    kind: "network",
-    detail: error instanceof BrowserVerificationError ? error.message : failureDetail(error),
-  };
+  return { kind: "network", detail: failureDetail(error) };
 };
 
 type DialogHandle = {
-  readonly browserCheck: ReturnType<typeof useBackgroundBrowserCheck>;
   readonly dialogAbortRef: { readonly current: AbortController | null };
   readonly expectedLogin: null | string;
   readonly hasDialog: boolean;
@@ -74,14 +67,19 @@ const useCodeSubmit = (handle: DialogHandle) => {
   const submittingRef = useRef(false);
 
   const handleSuccess = useCallback(
-    async (account: ChatUser): Promise<void> => {
+    async (account: ChatUser, controller: AbortController): Promise<void> => {
       handle.markSelfSucceeded();
       handle.resetPreference();
       handle.setStatus({ kind: "ok" });
       if (handle.onLoginRef.current !== null) {
-        await handle.onAuthenticated(account, handle.onLoginRef.current);
+        handle.onAuthenticated(account, handle.onLoginRef.current);
       }
-      handle.teardown();
+      await new Promise((resolve) => {
+        globalThis.setTimeout(resolve, ACCEPTED_MS);
+      });
+      if (handle.dialogAbortRef.current === controller) {
+        handle.teardown();
+      }
     },
     [handle],
   );
@@ -107,10 +105,9 @@ const useCodeSubmit = (handle: DialogHandle) => {
       submittingRef.current = true;
       handle.setStatus({ kind: "checking" });
       try {
-        await handle.browserCheck.ensure(controller.signal);
         const session = await loginViaTelegramCode(code, handle.expectedLogin, controller.signal);
         if (handle.dialogAbortRef.current === controller && !controller.signal.aborted) {
-          await handleSuccess(session.user);
+          await handleSuccess(session.user, controller);
         }
       } catch (error) {
         if (handle.dialogAbortRef.current === controller && !controller.signal.aborted) {
@@ -139,7 +136,6 @@ const resetFailedStatus = (prev: InternalDialog | null): InternalDialog | null =
     : { ...prev, status: { kind: "idle" } };
 
 type DialogControllerDeps = {
-  readonly browserCheck: ReturnType<typeof useBackgroundBrowserCheck>;
   readonly onAuthenticated: UseCodeLoginDeps["onAuthenticated"];
   readonly onLoginRef: { readonly current: ((account: ChatUser) => void) | null };
   readonly openerRef: { readonly current: HTMLElement | null };
@@ -147,7 +143,6 @@ type DialogControllerDeps = {
 };
 
 const useCodeDialogController = ({
-  browserCheck,
   onAuthenticated,
   onLoginRef,
   openerRef,
@@ -164,9 +159,8 @@ const useCodeDialogController = ({
   const teardown = useCallback(() => {
     dialogAbortRef.current?.abort();
     dialogAbortRef.current = null;
-    browserCheck.clear();
     setDialog(null);
-  }, [browserCheck]);
+  }, []);
 
   useLayoutEffect(() => {
     if (dialog === null) {
@@ -184,11 +178,7 @@ const useCodeDialogController = ({
   const start = useCallback(
     (botUsername: string, expectedLogin: null | string): void => {
       selfSucceededRef.current = false;
-      const controller = new AbortController();
-      dialogAbortRef.current = controller;
-      if (readStoredAuth().browserToken === null) {
-        browserCheck.start(controller.signal);
-      }
+      dialogAbortRef.current = new AbortController();
       setDialog({
         botUsername,
         expectedLogin,
@@ -196,11 +186,10 @@ const useCodeDialogController = ({
         status: { kind: "idle" },
       });
     },
-    [browserCheck, openerRef],
+    [openerRef],
   );
 
   const { resetSubmitting, submitCode } = useCodeSubmit({
-    browserCheck,
     dialogAbortRef,
     expectedLogin: dialog?.expectedLogin ?? null,
     hasDialog: dialog !== null,
@@ -227,16 +216,14 @@ const useCodeDialogController = ({
   return { clearStatus, close, dialog, start, submitCode };
 };
 
-export const useCodeLogin = ({ isOpen, onAuthenticated, turnstileHooks }: UseCodeLoginDeps) => {
+export const useCodeLogin = ({ isOpen, onAuthenticated }: UseCodeLoginDeps) => {
   const preferCodeRef = useRef(false);
   const openerRef = useRef<HTMLElement | null>(null);
   const onLoginRef = useRef<((account: ChatUser) => void) | null>(null);
   const resetPreference = useCallback(() => {
     preferCodeRef.current = false;
   }, []);
-  const browserCheck = useBackgroundBrowserCheck(turnstileHooks);
   const controller = useCodeDialogController({
-    browserCheck,
     onAuthenticated,
     onLoginRef,
     openerRef,

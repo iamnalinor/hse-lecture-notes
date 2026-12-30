@@ -4,7 +4,7 @@ import { useLocation } from "react-router";
 
 import { canQuotePage, parseDocContext } from "#web/domain/chat/model.ts";
 
-import { setChatOpen } from "../open-state.ts";
+import { entranceStyle, setChatOpen } from "../open-state.ts";
 import { focusHeaderChatButton, useMobileFocus } from "../panel/use-mobile-focus.ts";
 import { type ChatRuntimeLoad, loadChatRuntime } from "../runtime-loader.ts";
 import { hasShownThread } from "../session/shown-threads.ts";
@@ -44,6 +44,8 @@ export const ChatShell = ({
   readonly load: Exclude<ChatRuntimeLoad, { readonly status: "ready" }>;
 }): JSX.Element => {
   const [panel, setPanel] = useState<HTMLElement | null>(null);
+  // A panel already in place (opened before React, or left open before a reload) does not slide in again.
+  const [style] = useState(() => entranceStyle() ?? { animation: "none" });
   useRootOpenClassSync(true);
   useMobileFocus(true, panel);
   useEffect(() => {
@@ -59,7 +61,12 @@ export const ChatShell = ({
     };
   }, []);
   return createPortal(
-    <ChatShellFrame isBusy={load.status !== "failed"} onClose={close} panelRef={setPanel}>
+    <ChatShellFrame
+      isBusy={load.status !== "failed"}
+      onClose={close}
+      panelRef={setPanel}
+      style={style}
+    >
       {load.status === "failed" ? (
         <ChatLoadError
           detail={load.detail}

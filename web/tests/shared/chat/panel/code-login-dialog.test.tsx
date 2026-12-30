@@ -1,15 +1,15 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, expect, it, type Mock, vi } from "vitest";
 
 import type { CodeLoginDialogState } from "#web/shared/chat/session/use-code-login.ts";
 
 import { CodeLoginDialog } from "#web/shared/chat/panel/code-login-dialog.tsx";
 
 const state: {
-  clearCodeLoginStatus: ReturnType<typeof vi.fn>;
-  closeCodeLogin: ReturnType<typeof vi.fn>;
+  clearCodeLoginStatus: Mock<() => void>;
+  closeCodeLogin: Mock<() => void>;
   codeLogin: CodeLoginDialogState | null;
-  submitLoginCode: ReturnType<typeof vi.fn>;
+  submitLoginCode: Mock<(code: string) => Promise<void>>;
   turnstileOpen: boolean;
 } = {
   clearCodeLoginStatus: vi.fn(),
@@ -19,9 +19,7 @@ const state: {
   turnstileOpen: false,
 };
 
-vi.mock("#web/shared/chat/session/context.tsx", () => ({
-  useChat: () => state,
-}));
+const dialogOf = () => <CodeLoginDialog login={{ ...state }} turnstileOpen={state.turnstileOpen} />;
 
 afterEach(() => {
   vi.clearAllMocks();
@@ -34,7 +32,7 @@ const IDLE_STATUS: CodeLoginDialogState["status"] = { kind: "idle" };
 
 const renderOpen = (status: CodeLoginDialogState["status"] = IDLE_STATUS) => {
   state.codeLogin = { botUsername: "hse_notes_bot", status };
-  return render(<CodeLoginDialog />);
+  return render(dialogOf());
 };
 
 it("renders the three steps without Telegram links, copies the bot handle, and focuses the OTP input", async () => {
@@ -84,7 +82,7 @@ it("locks input while checking, shows wrong-code error, and clears it on next in
   expect(screen.getByText("Проверяем код…")).toBeInTheDocument();
 
   state.codeLogin = { botUsername: "hse_notes_bot", status: { kind: "invalid" } };
-  view.rerender(<CodeLoginDialog />);
+  view.rerender(dialogOf());
   expect(input).not.toBeDisabled();
   expect(input).toHaveAccessibleDescription(
     "Код не подошел или устарел. Отправь боту /start, придет новый",
@@ -100,7 +98,7 @@ it("shows rate-limit wait in Russian minutes and offers retry on network failure
   expect(input).toHaveAccessibleDescription("Слишком много попыток. Попробуй через 5 минут");
 
   state.codeLogin = { botUsername: "hse_notes_bot", status: { kind: "idle" } };
-  view.rerender(<CodeLoginDialog />);
+  view.rerender(dialogOf());
   fireEvent.change(input, { target: { value: "482915" } });
   expect(state.submitLoginCode).toHaveBeenCalledTimes(1);
 
@@ -108,7 +106,7 @@ it("shows rate-limit wait in Russian minutes and offers retry on network failure
     botUsername: "hse_notes_bot",
     status: { kind: "network", detail: "Сервер недоступен." },
   };
-  view.rerender(<CodeLoginDialog />);
+  view.rerender(dialogOf());
   expect(input).toHaveValue("482915");
   expect(input).toHaveAccessibleDescription(
     "Не удалось проверить код: Сервер недоступен. Повторить",
@@ -139,7 +137,7 @@ it("starts a new code from digits typed at any position of a rejected one", () =
   const input = screen.getByLabelText<HTMLInputElement>("Код из Telegram");
   fireEvent.change(input, { target: { value: "123456" } });
   state.codeLogin = { botUsername: "hse_notes_bot", status: { kind: "invalid" } };
-  view.rerender(<CodeLoginDialog />);
+  view.rerender(dialogOf());
 
   fireEvent.change(input, { target: { value: "123456 " } });
   expect(state.clearCodeLoginStatus).not.toHaveBeenCalled();
@@ -154,12 +152,12 @@ it("waits for a browser check already on screen, then stays open during the next
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 
   state.turnstileOpen = false;
-  view.rerender(<CodeLoginDialog />);
+  view.rerender(dialogOf());
   const input = screen.getByLabelText("Код из Telegram");
   fireEvent.change(input, { target: { value: "123" } });
 
   state.turnstileOpen = true;
-  view.rerender(<CodeLoginDialog />);
+  view.rerender(dialogOf());
   expect(screen.getByRole("dialog", { name: "Вход через Telegram" })).toBeInTheDocument();
   expect(input).toHaveValue("123");
 });
@@ -172,17 +170,17 @@ it("keeps the content while the card fades out and starts empty when reopened", 
     fireEvent.change(input, { target: { value: "123" } });
 
     state.codeLogin = null;
-    view.rerender(<CodeLoginDialog />);
+    view.rerender(dialogOf());
     expect(input).toBeInTheDocument();
     expect(input).toHaveValue("123");
 
     // Reopened before the fade has ended.
     state.codeLogin = { botUsername: "hse_notes_bot", status: IDLE_STATUS };
-    view.rerender(<CodeLoginDialog />);
+    view.rerender(dialogOf());
     expect(screen.getByLabelText("Код из Telegram")).toHaveValue("");
 
     state.codeLogin = null;
-    view.rerender(<CodeLoginDialog />);
+    view.rerender(dialogOf());
     act(() => {
       vi.runAllTimers();
     });

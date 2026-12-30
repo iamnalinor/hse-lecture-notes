@@ -11,7 +11,6 @@ import {
   fetchTelegramCodeBot,
   loginViaTelegram,
   loginViaTelegramCode,
-  verifyBrowserTokenForCodeLogin,
 } from "#web/api/chat/client.ts";
 import { readStoredAuth } from "#web/api/chat/storage.ts";
 
@@ -141,12 +140,7 @@ it("shows a retryable error and never opens an empty dialog when availability fa
   expect(chat.current.codeLogin?.botUsername).toBe("hse_notes_bot");
 });
 
-it("starts background browser verification when browserToken is missing and awaits it on submit", async () => {
-  const verifyPending = Promise.withResolvers<undefined>();
-  vi.mocked(verifyBrowserTokenForCodeLogin).mockImplementationOnce(async () => {
-    await verifyPending.promise;
-    seedChatAuth({ browserToken: "minted-browser" });
-  });
+it("signs a new browser in without a browser check and shows the accepted code before closing", async () => {
   const signedIn = {
     browserToken: "minted-browser",
     tier: "student" as const,
@@ -156,29 +150,30 @@ it("starts background browser verification when browserToken is missing and awai
     seedChatAuth({ ...signedIn, sessionToken: "code-session" });
     return Promise.resolve(signedIn);
   });
-  vi.mocked(ensureChatAllowance).mockResolvedValue({ ...allowance, ...signedIn });
-
   const chat = await openChat();
   vi.mocked(loginViaTelegram).mockRejectedValueOnce(new TelegramLoginError("blocked"));
   vi.mocked(fetchTelegramCodeBot).mockResolvedValueOnce("hse_notes_bot");
-
   await act(() => chat.current.login());
-  expect(verifyBrowserTokenForCodeLogin).toHaveBeenCalledOnce();
+  const dialog = document.querySelector("dialog:has(#ai-code-input)");
+  expect(dialog).not.toBeNull();
 
+  vi.useFakeTimers();
   let submitting: Promise<void> | undefined;
-  act(() => {
+  await act(async () => {
     submitting = chat.current.submitLoginCode?.("482915");
+    await vi.advanceTimersByTimeAsync(0);
   });
-  expect(chat.current.codeLogin?.status).toEqual({ kind: "checking" });
-  expect(loginViaTelegramCode).not.toHaveBeenCalled();
+  // The account is in place behind the dialog, and the dialog is the same element, not a new one.
+  expect(chat.current.user).toEqual(signedIn.user);
+  expect(chat.current.codeLogin?.status).toEqual({ kind: "ok" });
+  expect(document.querySelector("dialog:has(#ai-code-input)")).toBe(dialog);
 
   await act(async () => {
-    verifyPending.resolve(undefined);
+    await vi.runAllTimersAsync();
     await submitting;
   });
-  expect(loginViaTelegramCode).toHaveBeenCalledWith("482915", null, expect.any(AbortSignal));
   expect(chat.current.codeLogin).toBeNull();
-  expect(chat.current.user).toEqual(signedIn.user);
+  expect(ensureChatAllowance).not.toHaveBeenCalled();
 });
 
 it("maps wrong code and 429 Retry-After responses to dialog statuses", async () => {

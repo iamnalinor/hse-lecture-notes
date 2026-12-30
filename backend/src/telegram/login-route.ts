@@ -3,8 +3,8 @@ import type { Env, FetchLike } from "../types";
 
 import { completeTelegramLogin } from "../auth/complete-login";
 import { resolveBrowserToken } from "../auth/session";
+import { mintBrowserToken } from "../crypto";
 import { clientIp } from "../http/ip-address";
-import { BROWSER_TOKEN_MESSAGE } from "../http/public-error";
 import { logEvent } from "../logger";
 import { rateLimitHeaders } from "../rate-limit/limiter";
 import { networkKey } from "../rate-limit/network-key";
@@ -140,6 +140,7 @@ async function finishCodeLogin(
     {
       telegramId: resolved.account.telegramId,
       nowMs: resolved.nowMs,
+      ip: clientIp(context.request),
       userAgent: context.request.headers.get("User-Agent"),
     },
     options.fetchImpl ?? fetch,
@@ -157,17 +158,6 @@ export async function handleTelegramCodeLogin(
   options: CodeLoginOptions = {},
 ): Promise<{ status: number; body: Record<string, unknown>; headers?: Headers }> {
   const { env, db, request, body } = context;
-  const btCheck = await resolveBrowserToken(
-    env.BROWSER_TOKEN_SECRET,
-    request.headers.get("X-Browser-Token"),
-  );
-  if (btCheck.status === "missing") {
-    return {
-      status: 401,
-      body: { code: "browser_token_required", message: BROWSER_TOKEN_MESSAGE },
-    };
-  }
-
   // Reject malformed codes before touching D1 so garbage cannot spend D1 writes or rate limits.
   const code = typeof body.code === "string" ? body.code : "";
   if (!LOGIN_CODE_RE.test(code)) {
@@ -175,8 +165,15 @@ export async function handleTelegramCodeLogin(
   }
 
   const nowMs = options.nowMs ?? Date.now();
+  // The code is the credential here, so a new browser gets its token without Turnstile: the limits by
+  // network and in total hold back guessing. Questions still need the allowance of a checked browser.
+  const known = await resolveBrowserToken(
+    env.BROWSER_TOKEN_SECRET,
+    request.headers.get("X-Browser-Token"),
+  );
+  const browser = known.status === "ok" ? known : await mintBrowserToken(env.BROWSER_TOKEN_SECRET);
   const limits = await reserveGuessLimits(db, {
-    browserId: btCheck.browserId,
+    browserId: browser.browserId,
     netKey: networkKey(clientIp(request)),
     nowMs,
   });
@@ -199,7 +196,7 @@ export async function handleTelegramCodeLogin(
     : await finishCodeLogin(
         context,
         {
-          browser: btCheck,
+          browser,
           account,
           codeHash,
           slots: [limits.browserSlot, ...limits.sharedSlots],

@@ -194,12 +194,37 @@ test("blocked Telegram: guest gets an answer, logs in by code, and makes no Tele
   await expect(dialog.getByText("@hse_notes_bot")).toBeVisible();
   await expect(dialog.locator("a")).toHaveCount(0);
 
+  let allowanceRequests = 0;
+  page.on("request", (request) => {
+    allowanceRequests += Number(request.url().endsWith("/v1/allowance"));
+  });
+  await page.evaluate(() => {
+    const opened = globalThis.document.querySelector("dialog[open]");
+    const states: string[] = [];
+    const sample = (): void => {
+      const now = globalThis.document.querySelector("dialog[open]");
+      if (now !== null && now !== opened) {
+        states.push("another dialog");
+      }
+      if ((now?.querySelector(".ai-code-otp.is-ok") ?? null) !== null) {
+        states.push("accepted");
+      }
+      globalThis.document.documentElement.dataset["testDialogs"] = [...new Set(states)].join(",");
+      globalThis.requestAnimationFrame(sample);
+    };
+    sample();
+  });
+
   // Enter 6 digits with a space (as copied from the bot) -> auto-submits and signs in.
   const codeInput = dialog.getByLabel("Код из Telegram");
   await expect(codeInput).toBeFocused();
   await codeInput.fill("482 915");
 
+  await expect(dialog.getByText("Готово, входим")).toBeVisible();
+  expect(allowanceRequests).toBe(0);
   await expect(dialog).toBeHidden();
+  // The accepted code stays in the same dialog, and no browser check starts under it.
+  await expect(page.locator("html")).toHaveAttribute("data-test-dialogs", "accepted");
   await expect(page.getByRole("button", { name: "Войти", exact: true })).toHaveCount(0);
   await expect(page.getByText("Предел последовательности — это число.")).toBeVisible();
   expect(telegramRequestsAfterFailure).toEqual([]);

@@ -1,55 +1,8 @@
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 
-import type { TurnstileHooks } from "#web/api/chat/widgets.ts";
-
-import { fetchTelegramCodeBot, verifyBrowserTokenForCodeLogin } from "#web/api/chat/client.ts";
-import { readLoginKey, readStoredAuth, subscribeAuthStorage } from "#web/api/chat/storage.ts";
+import { fetchTelegramCodeBot } from "#web/api/chat/client.ts";
+import { readLoginKey, subscribeAuthStorage } from "#web/api/chat/storage.ts";
 import { failureDetail } from "#web/domain/failure.ts";
-
-const runQuietly = async (work: Promise<void>): Promise<void> => {
-  try {
-    await work;
-  } catch {
-    // Background verification errors surface only if explicit submission still needs a token.
-  }
-};
-
-export const useBackgroundBrowserCheck = (turnstileHooks: TurnstileHooks) => {
-  const pendingRef = useRef<null | Promise<void>>(null);
-
-  const start = useCallback(
-    (signal: AbortSignal): void => {
-      const work = verifyBrowserTokenForCodeLogin(turnstileHooks, signal);
-      pendingRef.current = work;
-      void runQuietly(work);
-    },
-    [turnstileHooks],
-  );
-
-  const ensure = useCallback(
-    async (signal: AbortSignal): Promise<void> => {
-      if (readStoredAuth().browserToken !== null) {
-        return;
-      }
-      if (pendingRef.current !== null) {
-        await runQuietly(pendingRef.current);
-        if (readStoredAuth().browserToken !== null) {
-          return;
-        }
-      }
-      const fresh = verifyBrowserTokenForCodeLogin(turnstileHooks, signal);
-      pendingRef.current = fresh;
-      await fresh;
-    },
-    [turnstileHooks],
-  );
-
-  const clear = useCallback((): void => {
-    pendingRef.current = null;
-  }, []);
-
-  return { clear, ensure, start };
-};
 
 export const useCodeAvailability = (
   isOpen: boolean,

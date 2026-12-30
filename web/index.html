@@ -139,6 +139,7 @@
           openedAt = performance.now();
           mode = "chat";
           panel = document.getElementById("entry-chat").content.firstElementChild.cloneNode(true);
+          panel.dataset.openedAt = openedAt;
           panel.querySelector("button").onclick = () => { close(); toggle.focus(); };
           document.body.append(panel);
           document.documentElement.classList.add("ai-open");
@@ -163,7 +164,8 @@
         function finish(event) {
           const intent = mode;
           stop.abort();
-          close();
+          // React's panel takes the place of this one (`lazy-chat.tsx`), so the open chat never leaves the screen.
+          if (intent !== "chat" || event.type !== "reader-ready" || !toggle?.isConnected) close();
           if (event.type === "reader-ready") {
             // The replacement panel continues the same wait across hydration.
             if (intent) {
@@ -179,8 +181,10 @@
           }
         }
         addEventListener("reader-mount", () => {
-          panel?.remove();
-          if (mode === "search") foldBox.dataset.phoneSearch = "closed";
+          // The chat is outside #root: hydration does not touch it.
+          if (mode !== "search") return;
+          panel.remove();
+          foldBox.dataset.phoneSearch = "closed";
         }, { ...opts, once: true });
         addEventListener("reader-ready", finish, opts);
         addEventListener("reader-failed", finish, opts);

@@ -3,7 +3,7 @@ import { useLocation } from "react-router";
 
 import { isChatConfigured } from "#web/api/chat/http.ts";
 import { isContestsPath, isDocumentPath } from "#web/domain/paths.ts";
-import { setChatOpen, useIsChatOpen } from "#web/shared/chat/open-state.ts";
+import { removeEntryPanel, setChatOpen, useIsChatOpen } from "#web/shared/chat/open-state.ts";
 import { loadChatRuntime, useChatRuntimeLoad } from "#web/shared/chat/runtime-loader.ts";
 import { ChatShell } from "#web/shared/chat/shell/chat-shell.tsx";
 import { FailureBoundary } from "#web/shared/ui/failure-boundary.tsx";
@@ -49,6 +49,11 @@ export const LazyChat = ({ general = false }: { readonly general?: boolean }) =>
       setChatOpen(false);
     }
   }, [isContests, isOpen]);
+  useLayoutEffect(() => {
+    if (isOpen) {
+      removeEntryPanel();
+    }
+  }, [isOpen]);
   const isMounted = useIsChatMounted(isOpen, general);
   const load = useChatRuntimeLoad();
   useRuntimeDownload(isMounted, load.status === "failed");

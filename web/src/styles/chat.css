@@ -32,6 +32,11 @@
     transform: translateX(-3px);
   }
 }
+@keyframes ai-otp-accept {
+  40% {
+    transform: translateY(-5px) scale(1.06);
+  }
+}
 @keyframes ai-step-in {
   from {
     opacity: 0;
@@ -360,6 +365,7 @@
   font-variant-numeric: tabular-nums;
   color: var(--ink);
   transition:
+    background-color 150ms ease-out,
     border-color 150ms ease-out,
     color 150ms ease-out,
     opacity 150ms ease-out;
@@ -380,9 +386,13 @@
 .ai-code-otp.is-bad .ai-otp:focus-within .ai-otp-cell {
   box-shadow: 0 0 0 1px var(--red);
 }
+/* An accepted code turns green in a wave from the first digit to the last. */
 .ai-code-otp.is-ok .ai-otp-cell {
   border-color: var(--ex);
+  background: color-mix(in srgb, var(--ex) 10%, var(--paper));
   color: var(--ex);
+  transition-delay: calc(var(--ai-otp-index) * 55ms);
+  animation: ai-otp-accept 380ms ease-out calc(var(--ai-otp-index) * 55ms);
 }
 .ai-code-otp.is-busy .ai-otp-cell {
   opacity: 0.7;
@@ -400,6 +410,12 @@
 .ai-code-otp.is-ok .ai-code-msg {
   color: var(--ex);
 }
+.ai-code-ok svg {
+  width: 16px;
+  height: 16px;
+  animation: ai-pop 260ms var(--ai-ease) 280ms both;
+}
+.ai-code-ok,
 .ai-code-checking {
   display: inline-flex;
   align-items: center;
@@ -1365,6 +1381,8 @@
   .ai-fade,
   .ai-otp-digit,
   .ai-code-otp.is-rejected .ai-otp-cells,
+  .ai-code-otp.is-ok .ai-otp-cell,
+  .ai-code-ok svg,
   .ai-step-enter,
   .ai-step-ic > *,
   .ai-step-res,

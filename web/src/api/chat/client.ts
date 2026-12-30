@@ -129,8 +129,6 @@ const verifyBrowserForLogin = async (hooks: TurnstileHooks, signal: AbortSignal)
   }
 };
 
-export const verifyBrowserTokenForCodeLogin = verifyBrowserForLogin;
-
 const getLoginToken = async (
   hooks: TurnstileHooks,
   requiresBrowser: boolean,

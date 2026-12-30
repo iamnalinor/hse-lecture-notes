@@ -36,6 +36,23 @@ describe("Telegram code guessing limits", () => {
     }
   });
 
+  test("limits browsers without a token by network", async () => {
+    const shim = new SqliteD1Shim();
+    const db = new TrackedD1(shim.asD1());
+    const env = makeTestEnv(shim.asD1());
+    const statuses: number[] = [];
+    for (let attempt = 0; attempt < 31; attempt += 1) {
+      const res = await handleTelegramCodeLogin({
+        env,
+        db,
+        request: codeLoginRequest(),
+        body: { code: "999999" },
+      });
+      statuses.push(res.status);
+    }
+    expect(statuses).toEqual([...Array.from({ length: 30 }, () => 401), 429]);
+  });
+
   test("enforces browser (5), network (30), and global (200) guessing limits without consuming shared limits on success", async () => {
     const shim = new SqliteD1Shim();
     const db = new TrackedD1(shim.asD1());

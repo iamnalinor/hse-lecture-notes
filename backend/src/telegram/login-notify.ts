@@ -72,18 +72,23 @@ export function formatMoscowLoginTime(nowMs: number): string {
 
 export function formatLoginNotificationHtml(
   nowMs: number,
-  userAgent: null | string | undefined,
+  { ip, userAgent }: { ip: null | string; userAgent: null | string },
 ): string {
   const time = formatMoscowLoginTime(nowMs);
   const device = describeClientDevice(userAgent);
-  const meta = isNonEmpty(device) ? `${time}. ${device}` : time;
-  return `Выполнен вход на hse.nalinor.dev\n${escapeTelegramHtml(meta)}`;
+  const lines = [
+    "Выполнен вход на hse.nalinor.dev",
+    escapeTelegramHtml(isNonEmpty(device) ? `${time}. ${device}` : time),
+    // In `code` Telegram makes no link of the address and copies it on a tap.
+    ...(ip === null ? [] : [`IP: <code>${escapeTelegramHtml(ip)}</code>`]),
+  ];
+  return lines.join("\n");
 }
 
 /** Sends a best-effort login notification to the signed-in Telegram account; never throws. */
 export async function notifyTelegramLogin(
   env: Pick<Env, "TELEGRAM_BOT_TOKEN">,
-  details: { telegramId: number; nowMs: number; userAgent: null | string },
+  details: { telegramId: number; nowMs: number; ip: null | string; userAgent: null | string },
   fetchImpl: FetchLike = fetch,
 ): Promise<void> {
   const botToken = env.TELEGRAM_BOT_TOKEN?.trim();
@@ -94,7 +99,7 @@ export async function notifyTelegramLogin(
     botToken,
     {
       chat_id: details.telegramId,
-      text: formatLoginNotificationHtml(details.nowMs, details.userAgent),
+      text: formatLoginNotificationHtml(details.nowMs, details),
       parse_mode: "HTML",
       disable_web_page_preview: true,
     },

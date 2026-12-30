@@ -1,6 +1,7 @@
 import {
   type ChangeEvent,
   type ClipboardEvent,
+  type CSSProperties,
   Fragment,
   type JSX,
   useEffect,
@@ -12,24 +13,10 @@ import { ModalDialog } from "#web/shared/ui/modal-dialog.tsx";
 
 import type { CodeLoginDialogState, CodeLoginStatus } from "../session/use-code-login.ts";
 
-import { useChat } from "../session/context.tsx";
+import { StatusMessage } from "./code-login-status.tsx";
 import { BotSteps } from "./code-login-steps.tsx";
 
 const CELL_INDEXES = [0, 1, 2, 3, 4, 5] as const;
-const noop = (): void => undefined;
-const noopSubmit = (): Promise<void> => Promise.resolve();
-
-const pluralMinutes = (minutes: number): string => {
-  const mod100 = minutes % 100;
-  const mod10 = minutes % 10;
-  if (mod10 === 1 && mod100 !== 11) {
-    return "минуту";
-  }
-  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) {
-    return "минуты";
-  }
-  return "минут";
-};
 
 const isErrorStatus = (status: CodeLoginStatus): boolean =>
   status.kind === "invalid" || status.kind === "network" || status.kind === "rate_limited";
@@ -45,47 +32,6 @@ const statusClassName = (status: CodeLoginStatus): string => {
     return "ai-code-otp is-bad";
   }
   return status.kind === "checking" ? "ai-code-otp is-busy" : "ai-code-otp";
-};
-
-const StatusMessage = ({
-  onRetry,
-  status,
-}: {
-  readonly onRetry: () => void;
-  readonly status: CodeLoginStatus;
-}): JSX.Element => {
-  if (status.kind === "checking") {
-    return (
-      <span className="ai-code-checking">
-        <span aria-hidden="true" className="ai-spin" />
-        Проверяем код…
-      </span>
-    );
-  }
-  if (status.kind === "ok") {
-    return <>Готово, входим</>;
-  }
-  if (status.kind === "invalid") {
-    return <>Код не подошел или устарел. Отправь боту /start, придет новый</>;
-  }
-  if (status.kind === "rate_limited") {
-    return (
-      <>
-        {`Слишком много попыток. Попробуй через ${String(status.minutes)} ${pluralMinutes(status.minutes)}`}
-      </>
-    );
-  }
-  if (status.kind === "network") {
-    return (
-      <>
-        {`Не удалось проверить код: ${status.detail.replace(/\.$/u, "")}. `}
-        <button className="ai-code-retry" onClick={onRetry} type="button">
-          Повторить
-        </button>
-      </>
-    );
-  }
-  return <>Код действует 5 минут</>;
 };
 
 const useOtpInput = ({
@@ -206,7 +152,10 @@ const OtpSection = ({
           {CELL_INDEXES.map((index) => (
             <span className="contents" key={index}>
               {index === 3 && <span className="ai-otp-gap" />}
-              <span className={index === activeCell ? "ai-otp-cell is-on" : "ai-otp-cell"}>
+              <span
+                className={index === activeCell ? "ai-otp-cell is-on" : "ai-otp-cell"}
+                style={{ "--ai-otp-index": index } as CSSProperties}
+              >
                 {digits[index] !== undefined && (
                   <span className="ai-otp-digit" key={digits[index]}>
                     {digits[index]}
@@ -274,14 +223,20 @@ const useShownLogin = (login: CodeLoginDialogState | null, isCheckOpen: boolean)
   };
 };
 
-export const CodeLoginDialog = (): JSX.Element | null => {
-  const {
-    clearCodeLoginStatus = noop,
-    closeCodeLogin = noop,
-    codeLogin: login = null,
-    submitLoginCode = noopSubmit,
-    turnstileOpen,
-  } = useChat();
+type CodeLoginDialogProps = {
+  readonly login: {
+    readonly clearCodeLoginStatus: () => void;
+    readonly closeCodeLogin: () => void;
+    readonly codeLogin: CodeLoginDialogState | null;
+    readonly submitLoginCode: (code: string) => Promise<void>;
+  };
+  readonly turnstileOpen: boolean;
+};
+
+export const CodeLoginDialog = ({
+  login: { clearCodeLoginStatus, closeCodeLogin, codeLogin: login, submitLoginCode },
+  turnstileOpen,
+}: CodeLoginDialogProps): JSX.Element | null => {
   const { clearContent, content, isOpen, opening } = useShownLogin(login, turnstileOpen);
   const returnFocusRef = useRef<HTMLElement | null>(null);
 
@@ -296,7 +251,9 @@ export const CodeLoginDialog = (): JSX.Element | null => {
       }}
       onClosed={() => {
         clearContent();
-        returnFocusRef.current?.focus({ preventScroll: true });
+        // A finished login has replaced the button that opened the dialog.
+        const target = returnFocusRef.current ?? document.querySelector<HTMLElement>("#ai-panel");
+        target?.focus({ preventScroll: true });
         returnFocusRef.current = null;
       }}
       title="Вход через Telegram"

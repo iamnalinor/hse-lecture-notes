@@ -17,11 +17,19 @@ const subscribe = (listener: () => void) => {
   };
 };
 
+/** The panel `index.html` opens on a click that comes before React; it carries the time of that click. */
+const entryPanel = (): HTMLElement | null =>
+  document.querySelector<HTMLElement>("#ai-panel[data-opened-at]");
+
+export const removeEntryPanel = (): void => {
+  entryPanel()?.remove();
+};
+
 export const setChatOpen = (isNextOpen: ((wasOpen: boolean) => boolean) | boolean): void => {
   const wasOpen = state.isOpen;
   state.isOpen = typeof isNextOpen === "function" ? isNextOpen(state.isOpen) : isNextOpen;
   if (!wasOpen && state.isOpen) {
-    state.openedAt = performance.now();
+    state.openedAt = Number(entryPanel()?.dataset["openedAt"] ?? performance.now());
   }
   writeScreen(OPEN_KEY, state.isOpen);
   for (const listener of listeners) {
