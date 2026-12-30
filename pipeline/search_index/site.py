@@ -3,6 +3,8 @@ from html.parser import HTMLParser
 
 from notes_build import pud_text
 
+from .scripts import script_to_text
+
 BLOCK_TAGS = {"p", "div", "li", "section", "br", "td", "th", "tr", "figcaption", "summary", "blockquote"}
 SEARCH_SKIP = {"nb-answers", "nb-solution"}
 VOID_TAGS = {"br", "img", "hr", "input"}
@@ -21,6 +23,12 @@ class SearchChunks(HTMLParser):
         self.anchors: list[str] = []
         self.heading = 0
         self.skip = 0
+        self.scripts: list[tuple[list[str], int]] = []  # Where the text of each open <sup> or <sub> begins.
+
+    def _target(self) -> list[str] | None:
+        if self.skip or not self.anchors:
+            return None
+        return self.chunks[self.anchors[-1]]["heading" if self.heading else "text"]
 
     def handle_starttag(self, tag, attrs):
         if tag in BLOCK_TAGS or re.fullmatch(r"h[1-6]", tag):
@@ -67,6 +75,13 @@ class SearchChunks(HTMLParser):
         elif "math" in classes:
             self.handle_data("$")
             role = "math"
+        elif "footnote-ref" in classes:
+            # The number of a footnote would read as a part of the word or the formula before it.
+            self.skip += 1
+            role = "skip"
+        elif tag in ("sup", "sub") and (target := self._target()) is not None:
+            self.scripts.append((target, len(target)))
+            role = "script"
         if tag not in VOID_TAGS:
             self.stack.append((tag, role))
 
@@ -88,14 +103,15 @@ class SearchChunks(HTMLParser):
                 self.skip += 1
             elif role == "math":
                 self.handle_data("$")
+            elif role == "script":
+                target, start = self.scripts.pop()
+                target[start:] = [script_to_text(open_tag, "".join(target[start:]))]
             if open_tag == tag:
                 break
 
     def handle_data(self, data):
-        if self.skip or not self.anchors:
-            return
-        chunk = self.chunks[self.anchors[-1]]
-        chunk["heading" if self.heading else "text"].append(data)
+        if (target := self._target()) is not None:
+            target.append(data)
 
 
 def squash(parts: list[str]) -> str:

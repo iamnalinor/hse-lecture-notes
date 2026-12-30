@@ -22,7 +22,7 @@ from typing import Any
 import pypandoc
 
 from .ooxml_numbering import ListMarker, NumberingTracker, W
-from .ooxml_source import M, is_on, read_part, run_script
+from .ooxml_source import M, is_minor_punctuation, is_on, read_part, run_script
 from .table_layout import TableCell, normalize_research_ordinals, scoring_table
 
 R_NS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
@@ -340,8 +340,32 @@ def _is_all_bold(p: ET.Element) -> bool:
 
 def _has_scripts(p: ET.Element) -> bool:
     """Whether some of the text is raised or lowered. A paragraph that is raised as a whole is just small print."""
-    scripts = {run_script(r) for r in p.iter(f"{W}r") if any(map(str.isalnum, _plain_text(r)))}
+    scripts = {run_script(r) for r in p.iter(f"{W}r") if not is_minor_punctuation(_plain_text(r))}
     return len(scripts) > 1
+
+
+def _settle_scripts(tokens: list[_Token]) -> Iterable[_Token]:
+    """Limit raised and lowered text to its core: spaces around it and lone punctuation stay on the line.
+
+    Word splits an index into runs at will, so its runs are judged together.
+    """
+    for (script, is_raw), run in itertools.groupby(tokens, key=lambda token: (token.script, token.is_raw)):
+        group = list(run)
+        text = "".join(token.text for token in group)
+        if is_raw or not script:
+            yield from group
+            continue
+        start, end = len(text) - len(text.lstrip()), len(text.rstrip())
+        if is_minor_punctuation(text):
+            start = end = len(text)
+        offset = 0
+        for token in group:
+            cuts = [min(max(edge - offset, 0), len(token.text)) for edge in (start, end)]
+            offset += len(token.text)
+            lead, core, trail = token.text[: cuts[0]], token.text[cuts[0] : cuts[1]], token.text[cuts[1] :]
+            for part, tag in ((lead, ""), (core, script), (trail, "")):
+                if part:
+                    yield dataclasses.replace(token, text=part, script=tag)
 
 
 def _alignment(p: ET.Element) -> str:
@@ -659,14 +683,20 @@ class _DocxConverter:
     def _format_tokens(self, tokens: list[_Token], *, as_html: bool) -> str:
         # Merge adjacent text runs with the same formatting so Word run splits never break words.
         merged: list[_Token] = []
-        for token in tokens:
+        for token in _settle_scripts(tokens):
             if merged and not token.is_raw and merged[-1].has_format_of(token):
                 merged[-1] = dataclasses.replace(token, text=merged[-1].text + token.text)
             else:
                 merged.append(token)
         parts: list[str] = []
+        script = ""
         for idx, token in enumerate(merged):
             text = token.text
+            if token.script != script:
+                parts.append(
+                    (f"</{script}>" if script else "") + (f"<{token.script}>" if token.script else "")
+                )
+                script = token.script
             if token.is_raw:
                 parts.append(text)
                 continue
@@ -677,17 +707,13 @@ class _DocxConverter:
             intraword = (token.bold or token.italic) and (
                 (prev_ch.isalnum() and text[:1].isalnum()) or (next_ch.isalnum() and text[-1:].isalnum())
             )
-            tag = token.script if any(map(str.isalnum, text)) else ""
-            core = text.strip() if tag else text
-            lead, trail = (part.replace("\xa0", " ") for part in text.split(core, 1)) if tag else ("", "")
-            rendered = self._format_text_chunks([core], token.bold, token.italic, as_html or intraword)
-            parts.append(f"{lead}<{tag}>{rendered}</{tag}>{trail}" if tag else rendered)
-        return "".join(parts)
+            parts.append(
+                self._format_text(text, token.bold, token.italic, as_html=as_html, intraword=intraword)
+            )
+        return "".join(parts) + (f"</{script}>" if script else "")
 
-    def _format_text_chunks(self, chunks: list[str], bold: bool, italic: bool, as_html: bool) -> str:
-        raw = "".join(chunks).replace("\xa0", " ")
-        if not raw:
-            return ""
+    def _format_text(self, text: str, bold: bool, italic: bool, *, as_html: bool, intraword: bool) -> str:
+        raw = text.replace("\xa0", " ")
         if as_html:
             escaped = html_lib.escape(raw).replace("\n", "<br />")
             if not raw.strip():
@@ -704,7 +730,11 @@ class _DocxConverter:
             return raw.replace("\n", "  \n")
         lead, trail = (part.replace("\n", "  \n") for part in raw.split(core, 1))
         escaped = escape_pandoc_text(core).replace("\n", "  \n")
-        if bold and italic:
+        if intraword:
+            # Asterisks inside a word are not emphasis. Pandoc still reads Markdown between the tags.
+            wrapped = f"<em>{escaped}</em>" if italic else escaped
+            wrapped = f"<strong>{wrapped}</strong>" if bold else wrapped
+        elif bold and italic:
             wrapped = f"***{escaped}***"
         elif bold:
             wrapped = f"**{escaped}**"
@@ -1246,8 +1276,8 @@ class _DocxConverter:
         for offset, p in enumerate(candidates):
             if p.tag != f"{W}p" or not self._is_text_line(p):
                 break
-            if text and _pstyle(p) in self._heading_styles:
-                break
+            # A heading below the label is a part of the stamp only when it completes the title.
+            is_heading = bool(text) and _pstyle(p) in self._heading_styles
             text = f"{text} {_plain_text(p)}".strip()
             match = _APPENDIX_STAMP_RE.fullmatch(text)
             if match is None or len(text) > _STAMP_LENGTH:
@@ -1257,6 +1287,8 @@ class _DocxConverter:
                     return match, start + offset + 1
                 if offset == len(candidates) - 1:
                     return match, start + 1
+            if is_heading:
+                break
         return None
 
     def _is_text_line(self, p: ET.Element) -> bool:

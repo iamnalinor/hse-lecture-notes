@@ -7,6 +7,7 @@ Hence every element that may print something must be listed here, and an unknown
 from __future__ import annotations
 
 import dataclasses
+import re
 import xml.etree.ElementTree as ET
 import zipfile
 
@@ -43,6 +44,7 @@ _SILENT = _w(
 _OBJECTS = _w("footnoteReference drawing pict")
 _PRINTED = _w("tab br noBreakHyphen") | _OBJECTS | {f"{M}oMath"}
 _SCRIPT = "script"
+_HIDDEN = "\0"  # Stands for a hidden run. XML cannot contain it.
 
 
 def read_part(archive: zipfile.ZipFile, name: str) -> ET.Element:
@@ -57,8 +59,18 @@ def read_part(archive: zipfile.ZipFile, name: str) -> ET.Element:
     return root
 
 
+def is_minor_punctuation(text: str) -> bool:
+    """Whether the text is only spaces and punctuation, which read the same raised or lowered."""
+    return not text.strip(" \t\n\xa0.,;:")
+
+
 def _prints(node: ET.Element) -> bool:
     return bool(node.text) if node.tag == f"{W}t" else node.tag in _PRINTED
+
+
+def _is_field_result(node: ET.Element) -> bool:
+    """Whether the node proves that the file stores the result of a field. A space may be left by an export."""
+    return _prints(node) and node.tag not in (f"{W}tab", f"{W}br") and (node.text or "x").strip() != ""
 
 
 @dataclasses.dataclass
@@ -85,7 +97,7 @@ def _check_fields(root: ET.Element) -> set[ET.Element]:
         kind = node.get(f"{W}fldCharType") if node.tag == f"{W}fldChar" else None
         if node.tag == f"{W}p":
             paragraph = node
-        elif node.tag == f"{W}fldSimple" and not any(map(_prints, node.iter())):
+        elif node.tag == f"{W}fldSimple" and not any(map(_is_field_result, node.iter())):
             raise ValueError("Unsupported field without a stored result in DOCX")
         elif kind == "begin":
             fields.append(_Field())
@@ -102,7 +114,7 @@ def _check_fields(root: ET.Element) -> set[ET.Element]:
             if not all(field.in_result for field in fields):
                 raise ValueError("Unsupported text inside the code of a field in DOCX")
             for field in fields:
-                field.has_result = True
+                field.has_result |= _is_field_result(node)
             (contents if any(field.is_contents for field in fields) else own_text).add(paragraph)
     if fields:
         raise ValueError("Unsupported field without an end in DOCX")
@@ -167,22 +179,29 @@ class _RunStyles:
 def _apply_run_styles(root: ET.Element, styles: _RunStyles) -> None:
     """Refuse text that Word hides or strikes out, and store the raised or lowered position in each run."""
     for paragraph in root.iter(f"{W}p"):
+        visible = ""
         for run in paragraph.iter(f"{W}r"):
             if not any(map(_prints, run)):
                 continue
-            # A forgotten mark on a lone full stop or a space changes nothing: popatkus has one.
             text = "".join(node.text or "" for node in run.iter(f"{W}t"))
-            has_meaning = bool(text.strip(" \xa0.,;:")) or any(n.tag in _OBJECTS for n in run)
             sources = styles.sources(paragraph, run)
-            for name in ("vanish", "strike", "dstrike"):
-                if has_meaning and is_on(
-                    next((s for s in sources if s.find(f"{W}{name}") is not None), None), name
-                ):
-                    raise ValueError(f"Unsupported hidden or struck out text in DOCX: {name}")
+            if any(
+                is_on(next((s for s in sources if s.find(f"{W}{name}") is not None), None), name)
+                for name in ("vanish", "strike", "dstrike")
+            ):
+                # A forgotten mark on a lone full stop or a space changes nothing: popatkus has one.
+                if not is_minor_punctuation(text) or any(n.tag in _OBJECTS for n in run):
+                    raise ValueError("Unsupported hidden or struck out text in DOCX")
+                visible += _HIDDEN
+            else:
+                visible += text or " "
             aligned = (
                 node.get(f"{W}val", "") for s in sources if (node := s.find(f"{W}vertAlign")) is not None
             )
             run.set(_SCRIPT, {"superscript": "sup", "subscript": "sub"}.get(next(aligned, ""), ""))
+        # Between digits the same mark changes the number: 2,5 and 25.
+        if re.search(rf"\d{_HIDDEN}+\d", visible):
+            raise ValueError("Unsupported hidden or struck out text inside a number in DOCX")
 
 
 def run_script(run: ET.Element) -> str:

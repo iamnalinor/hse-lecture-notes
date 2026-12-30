@@ -10,6 +10,7 @@ import pytest
 from legal_sync.docx_to_md import convert_docx_bytes
 from legal_sync.fidelity import html_to_text, verify_word_fidelity
 from search_index.corpus import parse_legal_document
+from search_index.site import legal_search_entries
 from sync_legal import _render_pandoc_html
 from tests.legal_sync.docx import make_docx, paragraph
 
@@ -970,6 +971,9 @@ def test_table_of_contents_filled_in_by_a_field_goes():
     [
         '<w:fldSimple w:instr="SYMBOL 8805"/>',
         BEGIN + code("SYMBOL 8805") + SEPARATE + END,
+        # A space is not a result.
+        f'<w:fldSimple w:instr="SYMBOL 8805">{run("<w:t> </w:t>")}</w:fldSimple>',
+        BEGIN + code("SYMBOL 8805") + SEPARATE + run("<w:t> </w:t><w:tab/><w:br/>") + END,
         # The result of another field does not count.
         BEGIN
         + code("SYMBOL 8805")
@@ -1034,6 +1038,34 @@ def test_raised_and_lowered_text_keeps_its_place(properties, tag, place):
     assert losses(raw, glued, conv.approval_lines) != []
 
 
+RAISED = '<w:vertAlign w:val="superscript"/>'
+
+
+@pytest.mark.parametrize("in_table", [False, True])
+@pytest.mark.parametrize("sign, digit", [("", "<w:i/>"), ("<w:b/>", "<w:i/>"), ("<w:i/>", "")])
+def test_exponent_with_mixed_formatting_stays_whole(sign, digit, in_table):
+    script = run("<w:t>−</w:t>", sign + RAISED) + run("<w:t>3</w:t>", digit + RAISED)
+    text = paragraph("Доля 10", extra=script + run("<w:t>, не более</w:t>"))
+    html = _render_pandoc_html(convert_docx_bytes(make_docx(table(text) if in_table else text)).markdown)
+    assert "10<sup>−3</sup>, не более" in re.sub(r"</?(strong|em)>", "", html)
+
+
+def test_lone_raised_sign_stays_raised_and_punctuation_does_not():
+    raw = make_docx(
+        paragraph(
+            "Ион Na",
+            extra=run("<w:t>+</w:t>", RAISED) + run("<w:t> и 5</w:t>") + run("<w:t>, </w:t>", RAISED),
+        )
+    )
+    html = _render_pandoc_html(convert_docx_bytes(raw).markdown)
+    assert "Na<sup>+</sup> и 5," in html
+
+
+def test_special_characters_in_a_partly_italic_word_stay():
+    raw = make_docx(paragraph("а", extra=run("<w:t>n*2*k_1</w:t>", "<w:i/>") + run("<w:t>б</w:t>")))
+    assert text_of(raw) == "аn*2*k_1б"
+
+
 def test_small_print_that_is_raised_as_a_whole_is_ordinary_text():
     raised = '<w:vertAlign w:val="superscript"/>'
     raw = make_docx(f"<w:p>{run('<w:t>(фамилия, </w:t>', raised)}{run('<w:t>имя)</w:t>', raised)}</w:p>")
@@ -1064,6 +1096,29 @@ def test_hidden_paragraph_mark_and_struck_out_full_stop_do_not_stop_the_conversi
     assert text_of(raw) == "Пункт."
 
 
+@pytest.mark.parametrize("hidden", [["."], [","], [",", " "]])
+def test_hidden_separator_inside_a_number_stops_the_conversion(hidden):
+    marks = "".join(run(f'<w:t xml:space="preserve">{mark}</w:t>', "<w:vanish/>") for mark in hidden)
+    with pytest.raises(ValueError, match="inside a number"):
+        convert_docx_bytes(make_docx(paragraph("Размер скидки 2", extra=marks + run("<w:t>5 %</w:t>"))))
+
+
+@pytest.mark.parametrize("in_table", [False, True])
+def test_stamp_with_both_lines_styled_as_headings_goes(in_table):
+    styles = '<w:style w:type="paragraph" w:styleId="H1"><w:name w:val="heading 1"/></w:style>'
+    heading = '<w:pStyle w:val="H1"/>'
+    stamp = paragraph("Приложение 1", properties=heading) + paragraph(
+        "к Положению об аттестации студентов НИУ ВШЭ", properties=heading
+    )
+    raw = make_docx(
+        paragraph("1. Первый пункт.") + (table(stamp) if in_table else stamp) + paragraph("2. Второй пункт."),
+        styles_xml=styles,
+    )
+    conv = convert_docx_bytes(raw, document_title=PARENT, parent_titles=(PARENT,))
+    assert "к Положению" not in conv.markdown and "Приложение 1" in conv.markdown
+    assert losses(raw, conv.markdown, conv.approval_lines) == []
+
+
 @pytest.mark.parametrize(
     "line", ["к Положениям об аттестации студентов НИУ ВШЭ", "к Положенному об аттестации студентов НИУ ВШЭ"]
 )
@@ -1074,14 +1129,31 @@ def test_reference_to_several_regulations_is_not_a_stamp(line):
 
 
 @pytest.mark.parametrize("in_table", [False, True])
-def test_search_keeps_an_exponent_apart_from_the_number(tmp_path, in_table):
-    text = paragraph("1. Размер 10", extra=run("<w:t>−3</w:t>", '<w:vertAlign w:val="superscript"/>'))
-    raw = make_docx(
-        paragraph("Раздел 1. Сроки", properties=CENTER)
-        + (table(text + paragraph("баллов")) if in_table else text)
+@pytest.mark.parametrize(
+    "exponent, expected",
+    [("2", "10^2 "), ("−3", "10^(−3) "), ("n*2", "10^(n*2) "), ("i<n", "10^(i<n) "), ("a>b", "10^(a>b) ")],
+)
+def test_both_searches_keep_an_exponent_apart_from_the_number(tmp_path, exponent, expected, in_table):
+    escaped = exponent.replace("<", "&lt;").replace(">", "&gt;")
+    note = "" if in_table else run('<w:footnoteReference w:id="1"/>')
+    text = paragraph(
+        "1. Размер 10",
+        extra=run(f"<w:t>{escaped}</w:t>", RAISED) + run('<w:t xml:space="preserve"> баллов</w:t>') + note,
     )
+    raw = make_docx(
+        paragraph("Раздел 1. Сроки", properties=CENTER) + (table(text) if in_table else text),
+        footnotes_xml=f'<w:footnote w:id="1">{paragraph("Сноска.")}</w:footnote>',
+    )
+    conv = convert_docx_bytes(raw)
+    html = _render_pandoc_html(conv.markdown)
+    assert losses(raw, conv.markdown, conv.approval_lines) == []
+
+    entries = legal_search_entries("doc", "Документ", "Документ", [], html)
+    found = [entry["text"] for entry in entries if expected in entry["text"]]
+    assert found and all("баллов1" not in text for text in found)
+
     path = tmp_path / "doc.md"
-    markdown = convert_docx_bytes(raw).markdown + "\n\nТекст раздела для поиска." * 20
+    markdown = conv.markdown + "\n\nТекст раздела для поиска." * 20
     path.write_text(f"---\ntitle: Документ\n---\n\n{markdown}\n", encoding="utf-8")
     _, blocks = parse_legal_document(path, {"slug": "doc", "short_title": "Документ"}, 1)
-    assert any("10^(−3)" in block.statement_tex for block in blocks)
+    assert any(expected in block.statement_tex for block in blocks)
