@@ -195,13 +195,15 @@ const completeTelegramAuth = async (
     }
     const session = TelegramSessionSchema.parse(res.data);
     // The verified browser owns the allowance. The session supplies the new account and tier.
-    await replaceChatAuth(expectedLogin, (current) =>
-      current.browserToken === session.browserToken &&
-      current.allowanceToken !== null &&
-      current.allowanceExpiresAt > Date.now()
+    await replaceChatAuth(expectedLogin, (current) => {
+      // The dialog may have been closed while this waited for another tab's lock.
+      request.signal?.throwIfAborted();
+      return current.browserToken === session.browserToken &&
+        current.allowanceToken !== null &&
+        current.allowanceExpiresAt > Date.now()
         ? { ...current, ...session }
-        : { ...session, allowanceToken: null, allowanceExpiresAt: 0 },
-    );
+        : { ...session, allowanceToken: null, allowanceExpiresAt: 0 };
+    });
     return session;
   });
 

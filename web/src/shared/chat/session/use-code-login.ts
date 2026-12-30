@@ -21,6 +21,8 @@ export type CodeLoginStatus =
 
 export type CodeLoginDialogState = {
   readonly botUsername: string;
+  /** Gets the focus back when the reader closes the dialog. */
+  readonly opener?: HTMLElement | null;
   readonly status: CodeLoginStatus;
 };
 
@@ -55,17 +57,6 @@ const toFailureStatus = (error: unknown): CodeLoginStatus => {
   };
 };
 
-const restoreFocus = (opener: HTMLElement | null): void => {
-  if (opener?.isConnected !== true) {
-    return;
-  }
-  globalThis.requestAnimationFrame(() => {
-    if (opener.isConnected) {
-      opener.focus({ preventScroll: true });
-    }
-  });
-};
-
 type DialogHandle = {
   readonly browserCheck: ReturnType<typeof useBackgroundBrowserCheck>;
   readonly dialogAbortRef: { readonly current: AbortController | null };
@@ -76,7 +67,7 @@ type DialogHandle = {
   readonly onLoginRef: { readonly current: ((account: ChatUser) => void) | null };
   readonly resetPreference: () => void;
   readonly setStatus: (status: CodeLoginStatus) => void;
-  readonly teardown: (shouldRestoreFocus: boolean) => void;
+  readonly teardown: () => void;
 };
 
 const useCodeSubmit = (handle: DialogHandle) => {
@@ -90,7 +81,7 @@ const useCodeSubmit = (handle: DialogHandle) => {
       if (handle.onLoginRef.current !== null) {
         await handle.onAuthenticated(account, handle.onLoginRef.current);
       }
-      handle.teardown(false);
+      handle.teardown();
     },
     [handle],
   );
@@ -99,7 +90,7 @@ const useCodeSubmit = (handle: DialogHandle) => {
     (error: unknown): void => {
       if (isSessionChangedError(error)) {
         handle.resetPreference();
-        handle.teardown(false);
+        handle.teardown();
         return;
       }
       handle.setStatus(toFailureStatus(error));
@@ -170,18 +161,12 @@ const useCodeDialogController = ({
     setDialog((prev) => (prev === null ? null : { ...prev, status }));
   }, []);
 
-  const teardown = useCallback(
-    (shouldRestoreFocus: boolean) => {
-      dialogAbortRef.current?.abort();
-      dialogAbortRef.current = null;
-      browserCheck.clear();
-      setDialog(null);
-      if (shouldRestoreFocus) {
-        restoreFocus(openerRef.current);
-      }
-    },
-    [browserCheck, openerRef],
-  );
+  const teardown = useCallback(() => {
+    dialogAbortRef.current?.abort();
+    dialogAbortRef.current = null;
+    browserCheck.clear();
+    setDialog(null);
+  }, [browserCheck]);
 
   useLayoutEffect(() => {
     if (dialog === null) {
@@ -192,7 +177,7 @@ const useCodeDialogController = ({
         return;
       }
       resetPreference();
-      teardown(false);
+      teardown();
     });
   }, [dialog, resetPreference, teardown]);
 
@@ -204,9 +189,14 @@ const useCodeDialogController = ({
       if (readStoredAuth().browserToken === null) {
         browserCheck.start(controller.signal);
       }
-      setDialog({ botUsername, expectedLogin, status: { kind: "idle" } });
+      setDialog({
+        botUsername,
+        expectedLogin,
+        opener: openerRef.current,
+        status: { kind: "idle" },
+      });
     },
-    [browserCheck],
+    [browserCheck, openerRef],
   );
 
   const { resetSubmitting, submitCode } = useCodeSubmit({
@@ -231,7 +221,7 @@ const useCodeDialogController = ({
   const close = useCallback(() => {
     resetPreference();
     resetSubmitting();
-    teardown(true);
+    teardown();
   }, [resetPreference, resetSubmitting, teardown]);
 
   return { clearStatus, close, dialog, start, submitCode };
@@ -278,7 +268,11 @@ export const useCodeLogin = ({ isOpen, onAuthenticated, turnstileHooks }: UseCod
     codeLogin:
       controller.dialog === null
         ? null
-        : { botUsername: controller.dialog.botUsername, status: controller.dialog.status },
+        : {
+            botUsername: controller.dialog.botUsername,
+            opener: controller.dialog.opener ?? null,
+            status: controller.dialog.status,
+          },
     codeLoginError: availability.error,
     isLoadingAvailability: availability.isLoading,
     markPreferCodeNext: () => {

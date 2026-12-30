@@ -84,7 +84,7 @@
   z-index: 2;
 }
 @media (max-width: 720px), (any-pointer: coarse) {
-  .ai-modal-x {
+  .ai-modal-card .ai-modal-x {
     top: 8px;
     right: 8px;
     width: 44px;

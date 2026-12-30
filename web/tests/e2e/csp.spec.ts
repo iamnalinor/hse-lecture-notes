@@ -100,7 +100,7 @@ test("home, Analytics and chat widgets load under CSP", async ({ page }) => {
   expect(violations).toEqual([]);
 });
 
-test("a blocked Telegram in-app request releases login and prevents a second SDK call", async ({
+test("a blocked Telegram in-app request offers a code and prevents a second SDK call", async ({
   page,
 }) => {
   const violations = await observe(page);
@@ -120,12 +120,21 @@ test("a blocked Telegram in-app request releases login and prevents a second SDK
       body: "window.turnstile={render:()=> 'pending',reset:()=>{}};",
     });
   });
+  await page.route("**/v1/auth/telegram-code", async (route) => {
+    await route.fulfill({
+      headers: { "access-control-allow-origin": "*" },
+      json: { botUsername: "hse_notes_bot" },
+    });
+  });
   await page.goto(site);
   await page.getByTitle("Чат с ИИ").click();
   const login = page.getByRole("button", { name: "Войти", exact: true });
+  const dialog = page.getByRole("dialog", { name: "Вход через Telegram" });
   for (let click = 0; click < 2; click += 1) {
     await login.click();
-    await expect(page.getByText(/CSP.*во внешнем браузере/u)).toBeVisible();
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
     await expect(login).toBeEnabled();
   }
   await expect(page.locator("body")).toHaveAttribute("data-login-calls", "1");

@@ -1000,6 +1000,7 @@ test("the guest limit offers a code login when the Telegram script fails", async
   await page.keyboard.press("Escape");
   await expect(codeDialog(page)).toBeHidden();
   await expect(login).toBeEnabled();
+  await expect(login).toBeFocused();
 });
 
 test("a failed Telegram account switch clears its error on send and keeps the account", async ({

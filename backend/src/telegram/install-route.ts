@@ -66,8 +66,8 @@ async function verifyAndRegisterWebhook(
 > {
   const me = await getTelegramMe(config.botToken, fetchImpl);
   const botUsername =
-    me.ok && typeof me.result.username === "string" ? me.result.username.trim() : "";
-  if (!me.ok || me.result.id !== config.expectedBotId || !BOT_USERNAME_RE.test(botUsername)) {
+    me.ok && typeof me.result?.username === "string" ? me.result.username.trim() : "";
+  if (!me.ok || me.result?.id !== config.expectedBotId || !BOT_USERNAME_RE.test(botUsername)) {
     return {
       ok: false,
       status: 502,
@@ -83,7 +83,7 @@ async function verifyAndRegisterWebhook(
     { url: config.webhookUrl, secretToken, allowedUpdates: ["message"] },
     fetchImpl,
   );
-  if (!installed.ok) {
+  if (!installed.ok || installed.result !== true) {
     return {
       ok: false,
       status: 502,

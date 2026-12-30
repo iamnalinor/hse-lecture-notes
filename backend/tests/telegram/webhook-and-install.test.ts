@@ -284,12 +284,15 @@ describe("Telegram webhook /start handling", () => {
     );
     expect(
       shim.sqlite
-        .query("SELECT count(*) AS n FROM telegram_login_codes WHERE telegram_id = 100")
+        .query(
+          "SELECT count(*) AS n FROM telegram_login_codes WHERE telegram_id = 100 AND is_active = 1",
+        )
         .get(),
     ).toEqual({ n: 1 });
 
-    // Second account collides with active "222222" on first try, regenerates "333333".
-    const queue = ["222222", "333333"];
+    // The second account gets neither the active "222222" nor the cancelled "111111": both are
+    // still in the first account's chat and would let its owner in.
+    const queue = ["222222", "111111", "333333"];
     await handleTelegramWebhook(
       { env, db, request: await webhookRequest(token, startUpdate(3, { fromId: 200 })) },
       {
@@ -299,9 +302,46 @@ describe("Telegram webhook /start handling", () => {
       },
     );
     expect(textField(sent.at(-1))).toContain("<code>333 333</code>");
-    expect(shim.sqlite.query("SELECT count(*) AS n FROM telegram_login_codes").get()).toEqual({
-      n: 2,
-    });
+    expect(
+      shim.sqlite.query("SELECT count(*) AS n FROM telegram_login_codes WHERE is_active = 1").get(),
+    ).toEqual({ n: 2 });
+
+    // Once the lifetime is over the number is free again.
+    await handleTelegramWebhook(
+      { env, db, request: await webhookRequest(token, startUpdate(4, { fromId: 300 })) },
+      { nowMs: now + 5 * 60_000, fetchImpl, generateCode: () => "111111" },
+    );
+    expect(textField(sent.at(-1))).toContain("<code>111 111</code>");
+  });
+
+  test("a storage failure leaves the update to redelivery, a blocked bot does not", async () => {
+    const shim = new SqliteD1Shim();
+    const db = new TrackedD1(shim.asD1());
+    const env = makeTestEnv(shim.asD1());
+    const token = env.TELEGRAM_BOT_TOKEN ?? "";
+    let status = 200;
+    let sent = 0;
+    const fetchImpl: FetchLike = async () => {
+      await Promise.resolve();
+      sent += 1;
+      return Response.json({ ok: status === 200, result: {} }, { status });
+    };
+    const deliver = async (updateId: number) =>
+      await handleTelegramWebhook(
+        { env, db, request: await webhookRequest(token, startUpdate(updateId)) },
+        { fetchImpl },
+      );
+
+    shim.sqlite.run("ALTER TABLE telegram_login_codes RENAME TO broken");
+    await expect(deliver(1)).rejects.toThrow();
+    shim.sqlite.run("ALTER TABLE broken RENAME TO telegram_login_codes");
+    expect((await deliver(1)).status).toBe(200);
+    expect(sent).toBe(1);
+
+    status = 403;
+    expect((await deliver(2)).status).toBe(200);
+    expect((await deliver(2)).status).toBe(200);
+    expect(sent).toBe(2);
   });
 
   test("limits issued codes to 5 in 5 minutes, warns once, then stays silent until the window resets", async () => {

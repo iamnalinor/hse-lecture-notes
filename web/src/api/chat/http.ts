@@ -92,10 +92,11 @@ export const apiJson = async (
   { apiOrigin, auth, credentials = "omit", shouldSendSession = true }: ApiOptions = {},
 ): Promise<ApiResult> => {
   const apiUrl = apiOrigin ?? getChatEnvConfig().apiUrl;
+  const timeout = AbortSignal.timeout(30_000);
   const response = await fetch(`${apiUrl}${path}`, {
     ...init,
     credentials,
-    signal: init.signal ?? AbortSignal.timeout(30_000),
+    signal: init.signal instanceof AbortSignal ? AbortSignal.any([init.signal, timeout]) : timeout,
     headers:
       apiOrigin === undefined
         ? buildHeaders(auth ?? readStoredAuth(), shouldSendSession, init.headers)

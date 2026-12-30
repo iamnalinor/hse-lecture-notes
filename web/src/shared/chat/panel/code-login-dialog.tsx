@@ -11,9 +11,8 @@ import { ModalDialog } from "#web/shared/ui/modal-dialog.tsx";
 
 import type { CodeLoginStatus } from "../session/use-code-login.ts";
 
-import { CopyButton } from "../copy-button.tsx";
-import { useCopyFeedback } from "../copy-feedback.tsx";
 import { useChat } from "../session/context.tsx";
+import { BotSteps } from "./code-login-steps.tsx";
 
 const CELL_INDEXES = [0, 1, 2, 3, 4, 5] as const;
 const noop = (): void => undefined;
@@ -85,47 +84,6 @@ const StatusMessage = ({
   return <>Код действует 5 минут</>;
 };
 
-const BotSteps = ({ botUsername }: { readonly botUsername: string }): JSX.Element => {
-  const handle = `@${botUsername}`;
-  const botRef = useRef<HTMLSpanElement>(null);
-  const feedback = useCopyFeedback(handle, "Имя бота");
-  return (
-    <ol className="ai-code-steps">
-      <li>
-        <span>1</span>
-        <div>
-          Найди бота в Telegram
-          <div className="ai-agent-field ai-code-bot-field">
-            <span
-              className={feedback.isCopied ? "ai-agent-url is-done" : "ai-agent-url"}
-              ref={botRef}
-            >
-              {feedback.isCopied ? "Скопировано" : handle}
-            </span>
-            <CopyButton
-              ariaLabel="Копировать имя бота"
-              className="ai-agent-copy"
-              copiedAnnouncement="Имя бота скопировано"
-              copiedAriaLabel="Имя бота скопировано"
-              feedback={feedback}
-              getSource={() => botRef.current}
-              title="Копировать имя бота"
-            />
-          </div>
-        </div>
-      </li>
-      <li>
-        <span>2</span>
-        <div>Нажми «Старт» или отправь /start, бот пришлет код</div>
-      </li>
-      <li>
-        <span>3</span>
-        <div>Введи код здесь</div>
-      </li>
-    </ol>
-  );
-};
-
 const useOtpInput = ({
   hasError,
   isLocked,
@@ -175,8 +133,15 @@ const useOtpInput = ({
     if (isLocked) {
       return;
     }
-    const raw = event.target.value.replaceAll(/\D/gu, "");
-    applyDigits(hasError && raw.length > 6 ? raw.slice(6, 12) : raw.slice(0, 6));
+    const { selectionStart, value } = event.target;
+    const raw = value.replaceAll(/\D/gu, "");
+    if (!hasError || raw.length <= 6) {
+      applyDigits(raw.slice(0, 6));
+      return;
+    }
+    // Digits typed over a rejected code start a new one. They end at the caret, wherever it stood.
+    const end = value.slice(0, selectionStart ?? value.length).replaceAll(/\D/gu, "").length;
+    applyDigits(raw.slice(Math.max(0, end - (raw.length - 6)), end).slice(0, 6));
   };
 
   const onPaste = (event: ClipboardEvent<HTMLInputElement>): void => {
@@ -275,14 +240,28 @@ export const CodeLoginDialog = (): JSX.Element | null => {
     submitLoginCode = noopSubmit,
     turnstileOpen,
   } = useChat();
-  const isOpen = codeLogin !== null && codeLogin !== undefined;
+  const hasLogin = codeLogin !== null && codeLogin !== undefined;
+  // A browser check already on screen comes first: this dialog would cover it.
+  const [isShown, setIsShown] = useState(false);
+  if (isShown ? !hasLogin : hasLogin && !turnstileOpen) {
+    setIsShown(hasLogin);
+  }
+  const isOpen = hasLogin && isShown;
+  const returnFocusRef = useRef<HTMLElement | null>(null);
 
   return (
     <ModalDialog
       cardClassName="ai-code-card"
       initialFocusSelector="#ai-code-input"
       isOpen={isOpen}
-      onClose={closeCodeLogin}
+      onClose={() => {
+        returnFocusRef.current = codeLogin?.opener ?? null;
+        closeCodeLogin();
+      }}
+      onClosed={() => {
+        returnFocusRef.current?.focus({ preventScroll: true });
+        returnFocusRef.current = null;
+      }}
       title="Вход через Telegram"
       titleId="ai-code-title"
     >

@@ -5,6 +5,7 @@ import { completeTelegramLogin } from "../auth/complete-login";
 import { resolveBrowserToken } from "../auth/session";
 import { clientIp } from "../http/ip-address";
 import { BROWSER_TOKEN_MESSAGE } from "../http/public-error";
+import { logEvent } from "../logger";
 import { rateLimitHeaders } from "../rate-limit/limiter";
 import { networkKey } from "../rate-limit/network-key";
 import { isNonEmpty } from "../text";
@@ -104,12 +105,16 @@ async function finishCodeLogin(
   },
   options: CodeLoginOptions,
 ): Promise<{ status: number; body: Record<string, unknown> }> {
-  // A successful login must not use up shared (network/global) guessing limits.
-  await refundGuessSlots(context.db, resolved.slots);
   const completed = await completeTelegramLogin(
     { env: context.env, db: context.db },
     { browser: resolved.browser, account: resolved.account, nowMs: resolved.nowMs },
   );
+  // The code is already used, so a failed refund must not cost the reader the finished login.
+  try {
+    await refundGuessSlots(context.db, resolved.slots);
+  } catch {
+    logEvent("error", "telegram_guess_refund_failed");
+  }
   const notification = notifyTelegramLogin(
     context.env,
     {

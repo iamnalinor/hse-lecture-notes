@@ -196,7 +196,7 @@ export const ChatEmptyView = (): JSX.Element => {
     <div className="ai-empty ai-enter">
       <h2>{title}</h2>
       {canQuotePage(docContext) && (
-        <p>Выдели текст в материале, чтобы спросить о нём: он попадет в чат цитатой.</p>
+        <p>Выдели текст в материале, чтобы спросить о нем: он попадет в чат цитатой.</p>
       )}
       {/* A suggestion is sent in place of what is in the composer, so it is offered only while that is empty. */}
       {quote === null && draft === "" && (

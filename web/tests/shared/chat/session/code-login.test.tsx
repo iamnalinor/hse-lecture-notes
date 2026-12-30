@@ -58,7 +58,7 @@ it.each([
 
   expect(chat.current.loginError).toBeNull();
   expect(chat.current.codeLoginError).toBeNull();
-  expect(chat.current.codeLogin).toEqual({
+  expect(chat.current.codeLogin).toMatchObject({
     botUsername: "hse_notes_bot",
     status: { kind: "idle" },
   });
@@ -227,4 +227,31 @@ it("closes the code dialog and preserves the newer session if another tab logs i
   expect(chat.current.codeLogin).toBeNull();
   expect(chat.current.user).toEqual({ id: 77, name: "Другая вкладка" });
   expect(readStoredAuth().sessionToken).toBe("other-tab-session");
+});
+
+it("frees the login button when the panel is closed while the bot name loads", async () => {
+  seedChatAuth({ browserToken: "browser-1" });
+  const chat = await openChat();
+  vi.mocked(loginViaTelegram).mockRejectedValueOnce(new TelegramLoginError("blocked"));
+  const pending = Promise.withResolvers<string>();
+  vi.mocked(fetchTelegramCodeBot).mockReturnValueOnce(pending.promise);
+
+  let login: Promise<void> | undefined;
+  await act(async () => {
+    login = chat.current.login();
+    await Promise.resolve();
+  });
+  await vi.waitFor(() => {
+    expect(fetchTelegramCodeBot).toHaveBeenCalledOnce();
+  });
+  act(() => {
+    chat.current.close();
+  });
+  await act(async () => {
+    pending.resolve("hse_notes_bot");
+    await login;
+  });
+
+  expect(chat.current.isLoginBusy).toBe(false);
+  expect(chat.current.codeLogin).toBeNull();
 });

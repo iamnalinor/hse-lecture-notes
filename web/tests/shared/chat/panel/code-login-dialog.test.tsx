@@ -133,3 +133,30 @@ it("closes only the dialog on Esc without propagating the event to the chat pane
     document.removeEventListener("keydown", panelEscape);
   }
 });
+
+it("starts a new code from digits typed at any position of a rejected one", () => {
+  const view = renderOpen();
+  const input = screen.getByLabelText<HTMLInputElement>("Код из Telegram");
+  fireEvent.change(input, { target: { value: "123456" } });
+  state.codeLogin = { botUsername: "hse_notes_bot", status: { kind: "invalid" } };
+  view.rerender(<CodeLoginDialog />);
+
+  fireEvent.change(input, { target: { value: "7123456", selectionStart: 1, selectionEnd: 1 } });
+  expect(input).toHaveValue("7");
+});
+
+it("waits for a browser check already on screen, then stays open during the next one", () => {
+  state.turnstileOpen = true;
+  const view = renderOpen();
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+  state.turnstileOpen = false;
+  view.rerender(<CodeLoginDialog />);
+  const input = screen.getByLabelText("Код из Telegram");
+  fireEvent.change(input, { target: { value: "123" } });
+
+  state.turnstileOpen = true;
+  view.rerender(<CodeLoginDialog />);
+  expect(screen.getByRole("dialog", { name: "Вход через Telegram" })).toBeInTheDocument();
+  expect(input).toHaveValue("123");
+});

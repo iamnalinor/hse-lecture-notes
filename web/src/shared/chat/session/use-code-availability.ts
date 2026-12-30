@@ -67,7 +67,12 @@ export const useCodeAvailability = (
       return;
     }
     return () => {
-      abortRef.current?.abort();
+      if (abortRef.current === null) {
+        return;
+      }
+      abortRef.current.abort();
+      abortRef.current = null;
+      setAvailability(null);
     };
   }, [isOpen]);
 

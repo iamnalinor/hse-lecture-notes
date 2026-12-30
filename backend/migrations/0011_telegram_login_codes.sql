@@ -1,9 +1,12 @@
 -- Migration 0011: Telegram bot code login (one-time codes, webhook dedup, and rate limits)
 
+-- A used or replaced code stays inactive until expires_at: its number is still in the first owner's
+-- chat, so handing it to another account would let that owner into the other account.
 CREATE TABLE IF NOT EXISTS telegram_login_codes (
   code_hash TEXT PRIMARY KEY,
   telegram_id INTEGER NOT NULL,
   telegram_name TEXT NOT NULL,
+  is_active INTEGER NOT NULL DEFAULT 1,
   created_at INTEGER NOT NULL,
   expires_at INTEGER NOT NULL
 );

@@ -5,7 +5,7 @@ import { isNonEmpty } from "../text";
 const BOT_API_TIMEOUT_MS = 15_000;
 
 export type BotApiResult<T> =
-  { ok: false; status?: number } | { ok: true; status: number; result: T };
+  { ok: false; status?: number } | { ok: true; status: number; result: T | undefined };
 
 /** Extracts the numeric bot id before the colon of `TELEGRAM_BOT_TOKEN`, or null if malformed. */
 export function extractBotIdFromToken(token: null | string | undefined): null | string {
@@ -53,9 +53,7 @@ export async function callTelegramBotApi<T>(
       return { ok: false, status };
     }
     const parsed = await response.json<{ ok?: boolean; result?: T }>();
-    return parsed.ok === true
-      ? { ok: true, status, result: parsed.result as T }
-      : { ok: false, status };
+    return parsed.ok === true ? { ok: true, status, result: parsed.result } : { ok: false, status };
   } catch {
     return status === undefined ? { ok: false } : { ok: false, status };
   }

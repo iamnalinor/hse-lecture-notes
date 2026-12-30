@@ -10,6 +10,7 @@ import {
   didClaimWebhookUpdate,
   issueUniqueLoginCode,
   recordCodeIssueAttempt,
+  releaseWebhookUpdate,
   rollbackUnsentLoginCode,
 } from "./code-repo";
 import { isAuthorizedTelegramWebhook } from "./webhook-auth";
@@ -154,16 +155,17 @@ async function deliverCodeForStart(
     buildCodeMessagePayload(command.telegramId, issued.code),
     fetchImpl,
   );
-  if (!sent.ok) {
-    await rollbackUnsentLoginCode(db, {
-      updateId: command.updateId,
-      codeHash: issued.codeHash,
-      telegramId: command.telegramId,
-      windowStart: attempt.windowStart,
-    });
-    return { status: 502, body: { code: "telegram_delivery_failed", message: "Delivery failed" } };
+  // 400 and 403: the bot is blocked or the chat is gone, so another delivery cannot succeed either.
+  if (sent.ok || sent.status === 400 || sent.status === 403) {
+    return { status: 200, body: { ok: true } };
   }
-  return { status: 200, body: { ok: true } };
+  await rollbackUnsentLoginCode(db, {
+    updateId: command.updateId,
+    codeHash: issued.codeHash,
+    telegramId: command.telegramId,
+    windowStart: attempt.windowStart,
+  });
+  return { status: 502, body: { code: "telegram_delivery_failed", message: "Delivery failed" } };
 }
 
 async function readAuthorizedWebhookBody(
@@ -220,13 +222,18 @@ export async function handleTelegramWebhook(
   if (!isNewUpdate) {
     return { status: 200, body: { ok: true } };
   }
-  return await deliverCodeForStart(
-    { env: context.env, db: context.db, botToken: parsed.botToken },
-    command,
-    {
-      nowMs,
-      fetchImpl: options.fetchImpl ?? fetch,
-      ...(options.generateCode !== undefined && { generateCode: options.generateCode }),
-    },
-  );
+  try {
+    return await deliverCodeForStart(
+      { env: context.env, db: context.db, botToken: parsed.botToken },
+      command,
+      {
+        nowMs,
+        fetchImpl: options.fetchImpl ?? fetch,
+        ...(options.generateCode !== undefined && { generateCode: options.generateCode }),
+      },
+    );
+  } catch (error) {
+    await releaseWebhookUpdate(context.db, command.updateId);
+    throw error;
+  }
 }

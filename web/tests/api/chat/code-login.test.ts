@@ -81,3 +81,28 @@ it("does not overwrite a newer session created in another tab while code login i
   expect(readStoredAuth().sessionToken).toBe("other-tab-session");
   expect(readStoredAuth().user).toEqual({ id: 99, name: "Другой" });
 });
+
+it("does not sign in after the dialog is closed while the answer is on its way", async () => {
+  seedChatAuth({ browserToken: "browser-1" });
+  const answered = Promise.withResolvers<undefined>();
+  const cancelled = new AbortController();
+  vi.stubGlobal(
+    "fetch",
+    vi.fn().mockImplementationOnce(async () => {
+      await answered.promise;
+      return Response.json({
+        browserToken: "browser-1",
+        sessionToken: "late-session",
+        tier: "student",
+        user: { id: 42, name: "Иван" },
+      });
+    }),
+  );
+
+  const attempt = loginViaTelegramCode("482915", null, cancelled.signal);
+  cancelled.abort();
+  answered.resolve(undefined);
+
+  await expect(attempt).rejects.toThrow();
+  expect(readStoredAuth().sessionToken).toBeNull();
+});

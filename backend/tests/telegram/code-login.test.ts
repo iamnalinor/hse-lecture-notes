@@ -156,6 +156,44 @@ describe("Telegram code login", () => {
     );
     expect(reuse.status).toBe(401);
     expect(reuse.body.code).toBe("invalid_login_code");
+
+    // The used number is not handed to another account while the first message is still valid.
+    const queue = ["482915", "482916"];
+    const other = await issueUniqueLoginCode(db, env.ALLOWANCE_JWT_SECRET, {
+      telegramId: 78,
+      telegramName: "Вера",
+      nowMs: now + 3000,
+      generateCode: () => queue.shift() ?? "000000",
+    });
+    expect(other?.code).toBe("482916");
+  });
+
+  test("a failed refund of the guessing limits does not cost the finished login", async () => {
+    const shim = new SqliteD1Shim();
+    const db = new TrackedD1(shim.asD1());
+    const env = makeTestEnv(shim.asD1());
+    const browser = await mintBrowserToken(env.BROWSER_TOKEN_SECRET);
+    await issueUniqueLoginCode(db, env.ALLOWANCE_JWT_SECRET, {
+      telegramId: 77,
+      telegramName: "Борис",
+      nowMs: Date.now(),
+      generateCode: () => "482915",
+    });
+    shim.sqlite.run(
+      `CREATE TRIGGER refuse_refund BEFORE UPDATE ON telegram_code_rate_limits
+       WHEN new.count < old.count BEGIN SELECT RAISE(ABORT, 'D1 unavailable'); END`,
+    );
+    const log = spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      const res = await handleTelegramCodeLogin(
+        { env, db, request: codeLoginRequest(browser.browserToken), body: { code: "482915" } },
+        { fetchImpl: noopFetch },
+      );
+      expect(res.status).toBe(200);
+      expect(log).toHaveBeenCalledTimes(1);
+    } finally {
+      log.mockRestore();
+    }
   });
 
   test("enforces browser (5), network (30), and global (200) guessing limits without consuming shared limits on success", async () => {

@@ -135,12 +135,22 @@ export async function recordCodeIssueAttempt(
   return { count: row?.count ?? 1, windowStart: row?.window_start ?? nowMs };
 }
 
+/** Lets Telegram redeliver an update whose handling failed halfway. */
+export async function releaseWebhookUpdate(db: TrackedD1, updateId: number): Promise<void> {
+  await db.run(
+    db.prepare("DELETE FROM telegram_webhook_updates WHERE update_id = ?").bind(updateId),
+  );
+}
+
 export async function rollbackUnsentLoginCode(
   db: TrackedD1,
   rollback: { updateId: number; codeHash: string; telegramId: number; windowStart: number },
 ): Promise<void> {
   await db.batch([
-    db.prepare("DELETE FROM telegram_login_codes WHERE code_hash = ?").bind(rollback.codeHash),
+    // A failed send may still have reached the chat, so the number stays reserved until it expires.
+    db
+      .prepare("UPDATE telegram_login_codes SET is_active = 0 WHERE code_hash = ?")
+      .bind(rollback.codeHash),
     db.prepare("DELETE FROM telegram_webhook_updates WHERE update_id = ?").bind(rollback.updateId),
     db
       .prepare(
@@ -154,7 +164,7 @@ export async function rollbackUnsentLoginCode(
 
 /**
 Cancels any active code for `telegramId` and stores a fresh unique code hash, regenerating on
-collision with another account's active code.
+collision with any code issued within its lifetime, even a used or cancelled one.
 */
 export async function issueUniqueLoginCode(
   db: TrackedD1,
@@ -171,7 +181,9 @@ export async function issueUniqueLoginCode(
     const code = generate();
     const codeHash = await hashLoginCode(secret, code);
     const results = await db.batch([
-      db.prepare("DELETE FROM telegram_login_codes WHERE telegram_id = ?").bind(input.telegramId),
+      db
+        .prepare("UPDATE telegram_login_codes SET is_active = 0 WHERE telegram_id = ?")
+        .bind(input.telegramId),
       db
         .prepare(
           `INSERT INTO telegram_login_codes (code_hash, telegram_id, telegram_name, created_at, expires_at)
@@ -179,6 +191,7 @@ export async function issueUniqueLoginCode(
            ON CONFLICT(code_hash) DO UPDATE SET
              telegram_id = excluded.telegram_id,
              telegram_name = excluded.telegram_name,
+             is_active = 1,
              created_at = excluded.created_at,
              expires_at = excluded.expires_at
            WHERE telegram_login_codes.expires_at <= excluded.created_at`,
@@ -206,8 +219,8 @@ export async function consumeLoginCodeAtomic(
   const row = await db.first<{ telegram_id: number; telegram_name: string }>(
     db
       .prepare(
-        `DELETE FROM telegram_login_codes
-         WHERE code_hash = ? AND expires_at > ?
+        `UPDATE telegram_login_codes SET is_active = 0
+         WHERE code_hash = ? AND is_active = 1 AND expires_at > ?
          RETURNING telegram_id, telegram_name`,
       )
       .bind(codeHash, nowMs),

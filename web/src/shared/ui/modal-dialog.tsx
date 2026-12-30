@@ -11,11 +11,19 @@ const showDialog = (
   focusSelector: string,
 ): (() => void) | undefined => {
   const { dataset } = dialog;
-  if (dialog.open) {
+  if (dialog.open && dataset["state"] !== "closing") {
     dataset["state"] = "open";
     return undefined;
   }
 
+  // Reopened while fading out: show it again above any modal opened meanwhile.
+  if (dialog.open) {
+    dialog.close();
+  }
+
+  // WebKit still treats content added together with the removal of `inert` as inert, and refuses to
+  // focus it, until the layout is recalculated.
+  dialog.getBoundingClientRect();
   dialog.showModal();
   dialog.querySelector<HTMLElement>(focusSelector)?.focus({ preventScroll: true });
   if (isReducedMotion) {
@@ -52,22 +60,28 @@ type ModalDialogProps = {
   readonly initialFocusSelector?: string;
   readonly isOpen: boolean;
   readonly onClose: () => void;
+  /** Runs once the page behind the dialog can take the focus again. */
+  readonly onClosed?: () => void;
   readonly title: string;
   readonly titleId: string;
 };
 
-/** Shared accessible top-layer modal dialog primitive with smooth fade and reduced-motion support. */
-export const ModalDialog = ({
-  cardClassName,
-  children,
-  initialFocusSelector = "button",
+/** Opens and closes the native dialog together with its fade. */
+const useDialogVisibility = ({
+  initialFocusSelector,
   isOpen,
-  onClose,
-  title,
-  titleId,
-}: ModalDialogProps): JSX.Element | null => {
+  onClosed,
+}: {
+  readonly initialFocusSelector: string;
+  readonly isOpen: boolean;
+  readonly onClosed: (() => void) | undefined;
+}) => {
   const ref = useRef<HTMLDialogElement>(null);
   const isClient = useIsClient();
+  const onClosedRef = useRef(onClosed);
+  useLayoutEffect(() => {
+    onClosedRef.current = onClosed;
+  }, [onClosed]);
 
   useLayoutEffect(() => {
     const dialog = ref.current;
@@ -85,6 +99,7 @@ export const ModalDialog = ({
     const close = (): void => {
       dialog.close();
       delete dialog.dataset["state"];
+      onClosedRef.current?.();
     };
     if (isReducedMotion) {
       close();
@@ -97,6 +112,22 @@ export const ModalDialog = ({
       clearTimeout(timer);
     };
   }, [initialFocusSelector, isClient, isOpen]);
+
+  return { isClient, ref };
+};
+
+/** Shared accessible top-layer modal dialog primitive with smooth fade and reduced-motion support. */
+export const ModalDialog = ({
+  cardClassName,
+  children,
+  initialFocusSelector = "button",
+  isOpen,
+  onClose,
+  onClosed,
+  title,
+  titleId,
+}: ModalDialogProps): JSX.Element | null => {
+  const { isClient, ref } = useDialogVisibility({ initialFocusSelector, isOpen, onClosed });
 
   if (!isClient) {
     return null;
