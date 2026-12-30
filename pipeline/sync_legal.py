@@ -30,7 +30,7 @@ from legal_sync.docx_to_md import ConvertedDocx, convert_docx_bytes, escape_pand
 from legal_sync.fidelity import verify_word_fidelity
 from legal_sync.hse_page import AppendixLink, HsePageInfo, fetch_bytes, parse_hse_page
 from notes_build.common import LEGAL_MARKDOWN
-from notes_build.legal import legal_asset_problems, load_legal_manifest
+from notes_build.legal import legal_asset_problems, legal_reference_problems, load_legal_manifest
 
 ROOT = Path(__file__).resolve().parent.parent
 LEGAL_DIR = ROOT / "content" / "legal"
@@ -312,6 +312,9 @@ def sync_one(
         raise RuntimeError("a source has no text besides its title and requisites")
 
     md_text = build_legal_markdown(entry, page, main_conv, app_convs)
+    # The linter would stop the publication of every document because of this one.
+    if problems := legal_reference_problems(md_text):
+        raise RuntimeError("; ".join(problems))
     rendered_html = _render_pandoc_html(md_text)
     missing = verify_word_fidelity(
         [main_bytes, *(raw for _, raw in app_bytes_list)],

@@ -510,6 +510,35 @@ def test_label_with_the_number_of_another_appendix_stays(in_table, title, number
 
 
 @pytest.mark.parametrize("in_table", [False, True])
+@pytest.mark.parametrize("appendix_number,stays", [(None, False), (1, True), (2, False)])
+def test_approval_with_the_number_of_another_appendix_stays(in_table, appendix_number, stays):
+    lines = [paragraph("Приложение 2"), paragraph("УТВЕРЖДЕНО"), paragraph(APPROVED.partition(" ")[2])]
+    raw = make_docx(
+        (table(*lines) if in_table else "".join(lines)) + paragraph("1. Студент подает заявление.")
+    )
+    conv = convert_docx_bytes(raw, appendix_number=appendix_number, parent_titles=(PARENT,))
+    assert ("Приложение 2" in conv.markdown) == stays
+    assert ("УТВЕРЖДЕНО" in conv.markdown) == stays
+    assert losses(raw, conv.markdown, conv.approval_lines) == []
+
+
+@pytest.mark.parametrize(
+    "text,html",
+    [
+        ("<w:br/><w:t>Заявление</w:t>", "Срок:<br />\n<strong>Заявление</strong> до июня."),
+        ("<w:t>Заявление</w:t><w:br/>", "Срок: <strong>Заявление</strong><br />\nдо июня."),
+    ],
+)
+def test_line_break_at_the_edge_of_bold_text(text, html):
+    raw = make_docx(
+        '<w:p><w:r><w:t xml:space="preserve">Срок: </w:t></w:r>'
+        f"<w:r><w:rPr><w:b/></w:rPr>{text}</w:r>"
+        '<w:r><w:t xml:space="preserve"> до июня.</w:t></w:r></w:p>'
+    )
+    assert html in _render_pandoc_html(convert_docx_bytes(raw).markdown)
+
+
+@pytest.mark.parametrize("in_table", [False, True])
 def test_stamp_with_a_line_break_inside_a_paragraph_is_recognised(in_table):
     stamp = (
         "<w:p><w:r><w:t>Приложение 2</w:t><w:br/>"
@@ -524,8 +553,10 @@ def test_stamp_with_a_line_break_inside_a_paragraph_is_recognised(in_table):
 
 
 @pytest.mark.parametrize("lines", [("Москва", "2025"), ("Приложение 1", f"к {PARENT}")])
-def test_lines_far_apart_are_not_one_stamp(lines):
-    raw = make_docx(paragraph(lines[0]) + paragraph("") * 200 + paragraph(lines[1]))
+@pytest.mark.parametrize("in_table", [False, True])
+def test_lines_far_apart_are_not_one_stamp(lines, in_table):
+    body = paragraph(lines[0]) + paragraph("") * 200 + paragraph(lines[1])
+    raw = make_docx(table(body) if in_table else body)
     conv = convert_docx_bytes(raw, document_title=PARENT)
     assert lines[1] in conv.markdown and not conv.approval_lines
 

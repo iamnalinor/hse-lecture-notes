@@ -10,6 +10,7 @@ import dataclasses
 import hashlib
 import html as html_lib
 import io
+import itertools
 import json
 import re
 import subprocess
@@ -73,12 +74,10 @@ _STAMP_ISSUER = (
 _STAMP_PROTOCOL = rf"\(?протокол\s+(?:{_STAMP_DATE}|{_NUMBER})\)?"
 _STAMP_DECISION = rf"{_STAMP_ISSUER}(?:\s+{_STAMP_DATE}(?:,?\s+{_STAMP_PROTOCOL})?|,?\s+{_STAMP_PROTOCOL})"
 _COVER_YEAR = r"(?:19|20)\d{2}(?:\s*г\.?)?"
-_APPENDIX = r"Приложение(?:\s+\d+)?"
+_APPENDIX = r"(?P<label>Приложение(?:\s+(?P<number>\d+))?)"
 _APPENDIX_RE = re.compile(_APPENDIX, re.IGNORECASE)
-_APPENDIX_STAMP_RE = re.compile(
-    r"(?P<label>Приложение(?:\s+(?P<number>\d+))?)(?:\s+(?P<parent>к\b.*))?", re.IGNORECASE
-)
-_BARE_APPENDIX_HEADING_RE = re.compile(rf"(#+ {_APPENDIX}) \{{#([\w:-]+)\}}", re.IGNORECASE)
+_APPENDIX_STAMP_RE = re.compile(rf"{_APPENDIX}(?:\s+(?P<parent>к\b.*))?", re.IGNORECASE)
+_BARE_APPENDIX_HEADING_RE = re.compile(r"(#+ Приложение(?:\s+\d+)?) \{#([\w:-]+)\}", re.IGNORECASE)
 _STAMP_ORDER = rf"к\s+приказу(?:\s+НИУ\s+ВШЭ)?\s+{_STAMP_DATE}"
 _STAMP_APPROVAL = (
     rf"УТВЕРЖДЕН[ОЫА]?\s+{_STAMP_DECISION}(?:\s+введен[оыа]?\s+в\s+действие\s+{_STAMP_DECISION})?"
@@ -666,14 +665,11 @@ class _DocxConverter:
                 return f"<strong>{escaped}</strong>"
             return f"<em>{escaped}</em>" if italic else escaped
 
-        lead = raw[: len(raw) - len(raw.lstrip(" \t"))]
-        trail = raw[len(raw.rstrip(" \t")) :]
-        core = raw.strip(" \t")
-        if not core.strip():
-            # Bold or italic around a lone line break would print literal asterisks.
-            bold = italic = False
+        # Emphasis that starts or ends with a space or a line break would print literal asterisks.
+        core = raw.strip(" \t\n")
         if not core:
-            return raw.replace("\n", " ")
+            return raw.replace("\n", "  \n")
+        lead, trail = (part.replace("\n", "  \n") for part in raw.split(core, 1))
         escaped = escape_pandoc_text(core).replace("\n", "  \n")
         if bold and italic:
             wrapped = f"***{escaped}***"
@@ -1160,16 +1156,22 @@ class _DocxConverter:
             lines.append("<tr>" + "".join(cell.html(tag) for cell in cells) + "</tr>")
         return "\n".join([*lines, "</tbody>", "</table>"])
 
+    @staticmethod
+    def _stamp_table_paragraphs(tbl: ET.Element) -> list[ET.Element]:
+        """Paragraphs of the table with blank ones, or nothing if there are too many of them for a stamp."""
+        paragraphs = list(itertools.islice(tbl.iter(f"{W}p"), _STAMP_BLOCKS + 1))
+        return paragraphs if len(paragraphs) <= _STAMP_BLOCKS else []
+
     def _is_approval_table(self, tbl: ET.Element) -> bool:
+        if not self._in_front() or not (paragraphs := self._stamp_table_paragraphs(tbl)):
+            return False
         if any(node.tag in _OBJECT_TAGS or node.tag == f"{W}footnoteReference" for node in tbl.iter()):
             return False
-        lines = [text for p in tbl.iter(f"{W}p") if (text := _plain_text(p))]
-        if not self._in_front():
-            return False
+        lines = [text for p in paragraphs if (text := _plain_text(p))]
         if self._is_own_stamp(" ".join(lines)):
             self._own_label_allowed = False
             return True
-        if not self._stamp_allowed or not _STAMP_RE.fullmatch("\n".join(lines)):
+        if not self._is_approval_stamp("\n".join(lines)):
             return False
         self._stamp_allowed = False
         return True
@@ -1178,13 +1180,21 @@ class _DocxConverter:
         """Whether no text of the document has been kept yet. After it any line may be content."""
         return not self._started_body and not self._out and self._open_clause is None
 
+    def _is_approval_stamp(self, text: str) -> bool:
+        """Whether the text is the approval of this file. It may start with the number of an appendix to the order."""
+        match = _STAMP_RE.fullmatch(text) if self._stamp_allowed else None
+        return match is not None and (self._appendix_number is None or self._has_own_number(match))
+
+    def _has_own_number(self, match: re.Match[str]) -> bool:
+        return match["number"] is None or int(match["number"]) == self._appendix_number
+
     def _is_own_stamp(self, text: str) -> bool:
         """Whether the stamp is the label of this appendix file, not of another appendix inside it."""
         match = _APPENDIX_STAMP_RE.fullmatch(text)
         return (
             self._own_label_allowed
             and match is not None
-            and (match["number"] is None or int(match["number"]) == self._appendix_number)
+            and self._has_own_number(match)
             and self._names_parent_document(match["parent"] or "")
         )
 
@@ -1197,7 +1207,7 @@ class _DocxConverter:
         """
         in_table = blocks[start].tag == f"{W}tbl"
         if in_table:
-            candidates = [p for p in blocks[start].iter(f"{W}p") if _has_content(p)]
+            candidates = [p for p in self._stamp_table_paragraphs(blocks[start]) if _has_content(p)]
         else:
             candidates = blocks[start : start + _STAMP_BLOCKS]
         text = ""
@@ -1254,7 +1264,7 @@ class _DocxConverter:
                 end, found = i + 1, "label"
             elif omits_heading:
                 continue
-            elif self._stamp_allowed and _STAMP_RE.fullmatch(text):
+            elif self._is_approval_stamp(text):
                 end, found = i + 1, "stamp"
             elif self._repeats_title(lines, centered=centered):
                 end, found = i + 1, "title"

@@ -193,6 +193,25 @@ def legal_asset_problems(legal_dir: Path, slug: str, markdown: str) -> list[str]
     return problems
 
 
+def legal_reference_problems(text: str) -> list[str]:
+    """Repeated anchors and footnotes without a pair in the Markdown of a document."""
+    problems: list[str] = []
+    seen_ids: set[str] = set()
+    for a, b in _ANCHOR_RE.findall(text):
+        aid = a or b
+        if aid in seen_ids:
+            problems.append(f"duplicate anchor #{aid}")
+        seen_ids.add(aid)
+    definition = re.compile(r"^\[\^([^\]]+)\]:", flags=re.MULTILINE)
+    defined_fns = set(definition.findall(text))
+    referenced_fns = set(re.findall(r"\[\^([^\]]+)\]", definition.sub("", text)))
+    problems += [f"undefined footnote reference [^{fn_id}]" for fn_id in sorted(referenced_fns - defined_fns)]
+    problems += [
+        f"unreferenced footnote definition [^{fn_id}]" for fn_id in sorted(defined_fns - referenced_fns)
+    ]
+    return problems
+
+
 def lint_legal(src: Path, rep: Any, wanted: set[Path] | None = None) -> set[Path]:
     """Validate legal/ manifest, lockfile, and anchor and footnote hygiene of the synced documents.
 
@@ -234,17 +253,6 @@ def lint_legal(src: Path, rep: Any, wanted: set[Path] | None = None) -> set[Path
         text = md_path.read_text(encoding="utf-8")
         for problem in legal_asset_problems(src / LEGAL_SCOPE, slug, text):
             rep.err(rel, f"{problem} (run pipeline/sync_legal.py --update)")
-        seen_ids: set[str] = set()
-        for a, b in _ANCHOR_RE.findall(text):
-            aid = a or b
-            if aid in seen_ids:
-                rep.err(rel, f"duplicate anchor #{aid}")
-            seen_ids.add(aid)
-        definition = re.compile(r"^\[\^([^\]]+)\]:", flags=re.MULTILINE)
-        defined_fns = set(definition.findall(text))
-        referenced_fns = set(re.findall(r"\[\^([^\]]+)\]", definition.sub("", text)))
-        for fn_id in sorted(referenced_fns - defined_fns):
-            rep.err(rel, f"undefined footnote reference [^{fn_id}]")
-        for fn_id in sorted(defined_fns - referenced_fns):
-            rep.err(rel, f"unreferenced footnote definition [^{fn_id}]")
+        for problem in legal_reference_problems(text):
+            rep.err(rel, problem)
     return checked

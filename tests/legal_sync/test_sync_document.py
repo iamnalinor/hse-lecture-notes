@@ -193,3 +193,40 @@ def test_a_document_that_the_lock_calls_current_is_converted(site, monkeypatch, 
     monkeypatch.setattr(sync_legal, "verify_word_fidelity", lambda *_args, **_kwargs: [("пункт", 1)])
     with pytest.raises(RuntimeError, match="word-fidelity"):
         sync_legal.sync_one(ENTRY, lock, update=update, force=False)
+
+
+def test_an_anchor_conflict_stops_only_its_own_document(site, tmp_path, monkeypatch, capsys):
+    """Appendix 1 is both inside the main file and a file of its own."""
+    entries = [
+        {**ENTRY, "include_appendices": [1]},
+        {**ENTRY, "slug": "other", "url": f"{ENTRY['url']}?other"},
+    ]
+    main = {"rules": "1. Первый пункт.", "other": "1. Первый пункт."}
+
+    def fetch(url: str) -> bytes:
+        if url.endswith("appendix.docx"):
+            return make_docx(paragraph("1. Пункт приложения."))
+        if url.endswith(".docx"):
+            slug = "other" if "other" in url else "rules"
+            return make_docx("".join(map(paragraph, main[slug].splitlines())))
+        slug = "other" if "other" in url else "rules"
+        links = f'<a href="/data/{slug}.docx">Скачать</a><p>Приложения к документу</p>'
+        links += '<p><a href="/data/appendix.docx">Приложение 1. Форма</a></p>'
+        return f"<html><body><h1>Правила</h1>{links}</body></html>".encode()
+
+    monkeypatch.setattr(sync_legal, "fetch_bytes", fetch)
+    monkeypatch.setattr(sync_legal, "load_manifest", lambda: {"documents": entries})
+    records: dict = {"documents": {}}
+    monkeypatch.setattr(sync_legal, "load_lock", lambda: records)
+    monkeypatch.setattr(sync_legal, "save_lock", lambda _: None)
+    monkeypatch.setattr(sync_legal.sys, "argv", ["sync_legal.py", "--update"])
+    assert sync_legal.main() == 0
+    old_text, old_record = (tmp_path / "rules.md").read_bytes(), records["documents"]["rules"]
+
+    main["rules"] += "\nПриложение 1\n1. Встроенный пункт."
+    main["other"] = "1. Новый пункт."
+    assert sync_legal.main() == 1
+    assert "ERROR   rules: duplicate anchor #app_1" in capsys.readouterr().err
+    assert (tmp_path / "rules.md").read_bytes() == old_text
+    assert records["documents"]["rules"] == old_record
+    assert "Новый пункт" in (tmp_path / "other.md").read_text(encoding="utf-8")
