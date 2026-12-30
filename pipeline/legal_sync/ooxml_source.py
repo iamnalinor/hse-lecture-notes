@@ -43,6 +43,7 @@ _SILENT = _w(
 # These print something. The rest of a run is silent.
 _OBJECTS = _w("footnoteReference drawing pict")
 _PRINTED = _w("tab br noBreakHyphen") | _OBJECTS | {f"{M}oMath"}
+_CONTENTS_TITLES = ("оглавление", "содержание")
 _SCRIPT = "script"
 _HIDDEN = "\0"  # Stands for a hidden run. XML cannot contain it.
 
@@ -85,18 +86,20 @@ class _Field:
 
 
 def _check_fields(root: ET.Element) -> set[ET.Element]:
-    """Refuse the fields whose text is not stored in the file. Return the paragraphs filled in by a contents field.
+    """Refuse the fields whose text is not stored in the file. Return what a contents field fills in: runs and paragraphs.
 
     Word draws a field without a stored result itself: a symbol, an equation or a check box.
     """
     fields: list[_Field] = []
     contents: set[ET.Element] = set()
     own_text: set[ET.Element] = set()
-    paragraph = root
+    paragraph = run = root
     for node in root.iter():
         kind = node.get(f"{W}fldCharType") if node.tag == f"{W}fldChar" else None
         if node.tag == f"{W}p":
             paragraph = node
+        elif node.tag == f"{W}r":
+            run = node
         elif node.tag == f"{W}fldSimple" and not any(map(_is_field_result, node.iter())):
             raise ValueError("Unsupported field without a stored result in DOCX")
         elif kind == "begin":
@@ -115,25 +118,33 @@ def _check_fields(root: ET.Element) -> set[ET.Element]:
                 raise ValueError("Unsupported text inside the code of a field in DOCX")
             for field in fields:
                 field.has_result |= _is_field_result(node)
-            (contents if any(field.is_contents for field in fields) else own_text).add(paragraph)
+            owner = node if node.tag == f"{M}oMath" else run
+            (contents if any(field.is_contents for field in fields) else own_text).update((paragraph, owner))
     if fields:
         raise ValueError("Unsupported field without an end in DOCX")
     return contents - own_text
 
 
-def _drop_contents(parent: ET.Element, contents: set[ET.Element]) -> None:
+def _drop_contents(parent: ET.Element, contents: set[ET.Element], *, in_gallery: bool = False) -> None:
     """Remove the table of contents that Word fills in. The page prints its own.
 
-    A name proves nothing: a user may call a field or a style «Содержание».
+    A name proves nothing: a user may call a field or a style «Содержание». Only the block that Word inserts has
+    such a title. A user may type below the contents inside the same block, so the rest of it stays.
     """
     for child in list(parent):
         gallery = child.find(f"{W}sdtPr/{W}docPartObj/{W}docPartGallery")
-        if child in contents or (
+        is_gallery = in_gallery or (
             gallery is not None and gallery.get(f"{W}val", "").lower() == "table of contents"
-        ):
+        )
+        is_title = is_gallery and child.tag == f"{W}p" and _text(child).casefold() in _CONTENTS_TITLES
+        if child in contents or is_title:
             parent.remove(child)
         else:
-            _drop_contents(child, contents)
+            _drop_contents(child, contents, in_gallery=is_gallery)
+
+
+def _text(node: ET.Element) -> str:
+    return "".join(t.text or "" for t in node.iter(f"{W}t")).strip()
 
 
 def is_on(properties: ET.Element | None, name: str) -> bool:

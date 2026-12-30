@@ -966,6 +966,21 @@ def test_table_of_contents_filled_in_by_a_field_goes():
     assert "#p_1 " in conv.markdown
 
 
+@pytest.mark.parametrize("same_line", [False, True])
+def test_text_typed_inside_the_block_of_contents_stays(same_line):
+    typed = run("<w:t>Заявления принимаются до 20 июня.</w:t>")
+    raw = make_docx(
+        '<w:sdt><w:sdtPr><w:docPartObj><w:docPartGallery w:val="Table of Contents"/></w:docPartObj></w:sdtPr>'
+        f"<w:sdtContent>{paragraph('Оглавление')}"
+        f"<w:p>{BEGIN}{code('TOC')}{SEPARATE}{run('<w:t>1. Сроки 3</w:t>')}</w:p>"
+        f"<w:p>{run('<w:t>2. Оценки 4</w:t>')}{END}{typed if same_line else ''}</w:p>"
+        f"{'' if same_line else f'<w:p>{typed}</w:p>'}</w:sdtContent></w:sdt>" + paragraph("1. Первый пункт.")
+    )
+    markdown = convert_docx_bytes(raw).markdown
+    assert "Заявления принимаются до 20 июня." in markdown and "#p_1 " in markdown
+    assert not any(word in markdown for word in ("Оглавление", "Сроки", "Оценки"))
+
+
 @pytest.mark.parametrize(
     "field",
     [
@@ -1206,6 +1221,10 @@ BULLET = '<w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>'
         ["С.п.о. = П.с.о.", "c.г.о. n х 2,", "Сгод - Сдолг"],
         ["В = Сопл", "Стоимость обучения х 0,5", "(Сгод - Сдолг) × 2"],
         ["Температура:", "10 °C", "20 °C"],
+        ["В = Сопл", "Сгод, где Сгод – стоимость года обучения."],
+        ["В = Сопл", "Сгод (стоимость года обучения)"],
+        ["С.п.о. = П.с.о.", "с.г.о. n,", "долг, где долг – остаток по договору"],
+        ["Просрочка:", "2 балла", "2,5 балла", "2 балла за каждый день"],
     ],
 )
 def test_minus_at_the_start_of_a_line_stays(lines, by_word, place):
@@ -1238,7 +1257,7 @@ def test_minus_at_the_start_of_a_line_stays(lines, by_word, place):
     "lines",
     [
         ["Разряды:", "1-4 разряд", "1–3 юношеский разряд"],
-        ["Студенты:", "2 курса", "3, 4 курсов"],
+        ["Доля = С / П, где", "С – стоимость", "П – период"],
         ["В = С;", "студенты", "аспиранты"],
         ["Расчёт: 2 × 3 = 6,", "стоимость периода обучения", "стоимость кредита"],
         ["С.п.о. = П.с.о.", "стоимость периода обучения", "полная стоимость по договору"],
@@ -1254,6 +1273,22 @@ def test_items_of_a_list_with_dashes_stay_a_list(lines, in_table):
     text = paragraph(lines[0]) + "".join(paragraph(f"– {line}") for line in lines[1:])
     raw = make_docx(paragraph("1. Первый пункт.") + (table(text) if in_table else text))
     assert _render_pandoc_html(convert_docx_bytes(raw).markdown).count("<li>") == 2
+
+
+@pytest.mark.parametrize("in_table", [False, True])
+@pytest.mark.parametrize("by_word", [False, True])
+def test_minus_before_office_math_that_continues_a_formula_stays(by_word, in_table):
+    def math(text: str) -> str:
+        return f"<m:oMath><m:r><m:t>{text}</m:t></m:r></m:oMath>"
+
+    term = paragraph("", properties=BULLET, extra=math("D"))
+    if not by_word:
+        term = paragraph("– ", extra=math("D"))
+    text = paragraph("", extra=math("B=C")) + term
+    raw = make_docx(SECTION + (table(text) if in_table else text), numbering_xml=dash_bullets("\uf02d"))
+    html = _render_pandoc_html(convert_docx_bytes(raw).markdown)
+    assert "<li>" not in html
+    assert re.search(r"[-–]\s*D", html_to_text(html))
 
 
 def test_minus_after_a_line_break_in_a_list_item_stays():
@@ -1290,21 +1325,23 @@ def test_typed_mark_that_opens_a_note_is_not_an_exponent_in_search():
 
 
 @pytest.mark.parametrize("by_word", [False, True])
-def test_minus_in_a_table_with_one_line_per_cell_stays(by_word):
-    minus = paragraph("2", properties=BULLET) if by_word else paragraph("– 2")
+@pytest.mark.parametrize("points", ["2", "2 балла", "2,5 балла", "2 балла за каждый день"])
+def test_minus_in_a_table_with_one_line_per_cell_stays(points, by_word):
+    minus = paragraph(points, properties=BULLET) if by_word else paragraph(f"– {points}")
     rows = [
         ("Основание", paragraph("Баллы")),
         ("Просрочка", minus),
-        ("Дополнительное задание", paragraph("+ 1")),
+        ("Дополнительное задание", paragraph("+ 1 балл")),
     ]
     cells = "".join(
         f"<w:tr><w:tc>{paragraph(name)}</w:tc><w:tc>{value}</w:tc></w:tr>" for name, value in rows
     )
     raw = make_docx(SECTION + f"<w:tbl>{cells}</w:tbl>", numbering_xml=dash_bullets("\uf02d"))
     html = _render_pandoc_html(convert_docx_bytes(raw).markdown)
-    assert "Просрочка – 2 Дополнительное задание + 1" in " ".join(html_to_text(html).split())
+    assert f"Просрочка – {points} Дополнительное задание + 1 балл" in " ".join(html_to_text(html).split())
     assert any(
-        "– 2" in entry["text"] for entry in legal_search_entries("doc", "Документ", "Документ", [], html)
+        f"– {points}" in entry["text"]
+        for entry in legal_search_entries("doc", "Документ", "Документ", [], html)
     )
 
 
@@ -1325,3 +1362,32 @@ def test_stamp_with_the_title_split_into_headings_goes_only_whole(in_table, last
     assert ("к Положению" not in conv.markdown) == (last not in conv.markdown) == whole
     assert ("#app_1_p_2" in conv.markdown) or not whole
     assert losses(raw, conv.markdown, conv.approval_lines) == []
+
+
+@pytest.mark.parametrize("heading_line", [0, 1, 2])
+def test_approval_with_a_line_styled_as_a_heading_goes(heading_line):
+    styles = '<w:style w:type="paragraph" w:styleId="H1"><w:name w:val="heading 1"/></w:style>'
+    lines = ["Приложение 2", "к приказу НИУ ВШЭ от 12.02.2025 № 6.18-01/120225-3", *APPROVED.split(" ", 1)]
+    stamp = "".join(
+        paragraph(line, properties='<w:pStyle w:val="H1"/>' if index == heading_line else "")
+        for index, line in enumerate(lines)
+    )
+    raw = make_docx(stamp + paragraph("1. Первый пункт."), styles_xml=styles)
+    conv = convert_docx_bytes(raw)
+    assert "#p_1 " in conv.markdown and "Приложение" not in conv.markdown
+    assert conv.approval_lines == lines
+    # A link to the former heading keeps working.
+    assert "#sec_1" in conv.merged_title_suffix
+
+
+def test_label_in_a_list_style_without_a_visible_number_goes():
+    numbering = dash_bullets("%1").replace('"bullet"', '"none"')
+    raw = make_docx(
+        paragraph("1. Первый пункт.")
+        + paragraph("Приложение 1", properties=BULLET)
+        + paragraph("к Положению об аттестации студентов НИУ ВШЭ", properties=BULLET)
+        + paragraph("2. Второй пункт."),
+        numbering_xml=numbering,
+    )
+    conv = convert_docx_bytes(raw, document_title=PARENT, parent_titles=(PARENT,))
+    assert "к Положению" not in conv.markdown and "#app_1_p_2" in conv.markdown

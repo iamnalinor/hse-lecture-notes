@@ -49,16 +49,18 @@ _DOTLESS_CLAUSE_RE = re.compile(r"^(\d+)\s+[А-ЯЁA-Z]")
 _DOTLESS_SUBCLAUSE_RE = re.compile(r"^\d+(?:\.\d+){2,}(?=\s+[А-ЯЁа-яё])")
 _EXPLICIT_SUBITEM_RE = re.compile(r"^([а-яёa-z0-9]{1,3}\))\s+(.*)$")
 _EXPLICIT_DASH_RE = re.compile(r"^[-–—•]\s+(.*)$")
-# A number that nothing or a unit follows: «0,5 × С», «10 °C». A word makes it an item: «1-4 разряд», «2 курс».
-_BARE_NUMBER_RE = re.compile(r"\d[\d\s.,]*(?![\d\s.,]|[-–]\d|\w{2})")
-# A line of a formula is a single term, maybe with an index («с.г.о. n»), or has an operator before any punctuation.
-# HSE multiplies with the letter «х» too. Other prose is an item of a list, even if it ends with a calculation.
+# «– 2 балла» may be a penalty or an item. The mark of an item reads the same as text, but a lost minus does not,
+# so only a range («1-4 разряд») is surely an item.
+_NUMBER_LINE_RE = re.compile(r"\d[\d\s.,]*(?![\d\s.,]|[-–]\d)")
+# Below a formula only prose is an item: it starts with a lower-case word and has no operator before punctuation.
+# A single word may be a term. HSE multiplies with the letter «х» too.
 _FORMULA_LINE_RE = re.compile(
-    r"\S+(?:\s+\w)?$|(?:[^,;:]|,(?=\d))*?(?:[×*·∙⋅÷/+=]|(?<![^\W\d_])[хx](?![^\W\d_])|\s[-–—−]\s)",
-    re.IGNORECASE,
+    r"(?![а-яёa-z]{2,}(?![\w.]))"
+    r"|\S+(?:\s+\w)?(?:[,;.]?$|,?\s+где\b)"
+    r"|(?:[^,;:]|,(?=\d))*?(?:[×*·∙⋅÷/+=]|(?<![^\W\d_])[хxХX](?![^\W\d_])|\s[-–—−]\s)"
 )
-# The end of a sentence or of an item, but not of an abbreviation: «С.п.о. = П.с.о.».
-_FORMULA_END_RE = re.compile(r"(?:[;:]|(?<!\.\w)\.)$")
+# The end of a sentence or of an item, but not of an abbreviation: «С.п.о. = П.с.о.». A list of terms follows «где».
+_FORMULA_END_RE = re.compile(r"(?:[;:]|(?<!\.\w)\.|\bгде)$")
 _TABLE_LABEL_RE = re.compile(r"^Таблица\s+\d+\.?$", re.IGNORECASE)
 _ROMAN_HEADING_RE = re.compile(r"^[IVXLCDM]+\.$")
 _NUMERIC_HEADING_RE = re.compile(r"^\d+\.$")
@@ -283,8 +285,8 @@ def _iter_children(parent: ET.Element, *tags: str) -> list[ET.Element]:
     return blocks
 
 
-def _plain_text(el: ET.Element, *, split_scripts: bool = False) -> str:
-    """The text without formatting. `split_scripts` keeps 10² apart from 102."""
+def _plain_text(el: ET.Element, *, split_scripts: bool = False, with_math: bool = False) -> str:
+    """The text without formatting. `split_scripts` keeps 10² apart from 102, `with_math` adds Office Math."""
     parts: list[str] = []
     skip_custom_mark = False
     script = last_script = ""
@@ -307,6 +309,8 @@ def _plain_text(el: ET.Element, *, split_scripts: bool = False) -> str:
             parts.append(" ")
         elif node.tag == f"{W}noBreakHyphen":
             parts.append("-")
+        elif with_math and node.tag == f"{M}t":
+            parts.append(node.text or "")
     return _clean_ws("".join(parts))
 
 
@@ -517,7 +521,7 @@ class _DocxConverter:
                     self._footnote_markers[p] = self._next_marker(p, numbering)
 
     def _find_minuses(self, root: ET.Element) -> None:
-        """A dash is a minus before a bare number and on a line that continues a formula."""
+        """A dash may be a minus before a number and on a line that continues a formula."""
         for container in root.iter():
             if container.tag not in (f"{W}body", f"{W}tc", f"{W}footnote"):
                 continue
@@ -526,15 +530,13 @@ class _DocxConverter:
                 if block.tag == f"{W}tbl":
                     in_formula = False
                     continue
-                text = _plain_text(block)
-                has_equals = "=" in text or any("=" in (node.text or "") for node in block.iter(f"{M}t"))
-                if not text and not has_equals:
+                if not (text := _plain_text(block, with_math=True)):
                     continue
                 line = re.sub(r"^[-–—−]\s*", "", text)
-                if _BARE_NUMBER_RE.match(line) or (in_formula and _FORMULA_LINE_RE.match(line)):
+                if _NUMBER_LINE_RE.match(line) or (in_formula and _FORMULA_LINE_RE.match(line)):
                     self._minuses.add(block)
                 continues = in_formula and (line != text or self._numbering.is_numbered(block))
-                in_formula = (has_equals or continues) and not _FORMULA_END_RE.search(text)
+                in_formula = ("=" in text or continues) and not _FORMULA_END_RE.search(text)
 
     def _next_marker(self, p: ET.Element, numbering: NumberingTracker) -> ListMarker | None:
         marker = numbering.next_marker(p)
@@ -1364,11 +1366,8 @@ class _DocxConverter:
                 if not lines:
                     break
                 continue
-            if _pstyle(block) in self._heading_styles:
-                # The file of an appendix may print its label and «к Положению о …» as headings.
-                if not self._id_prefix or not _APPENDIX_STAMP_RE.fullmatch(" ".join([*lines, plain])):
-                    break
-                headings += 1
+            # A stamp may have lines styled as headings. A title or a cover line with that style is a real heading.
+            headings += _pstyle(block) in self._heading_styles
             lines.append(plain)
             centered = centered and _alignment(block) == "center"
             text = "\n".join(lines)
@@ -1376,10 +1375,10 @@ class _DocxConverter:
                 break
             if self._is_own_stamp(" ".join(lines)):
                 end, found, omitted_headings = i + 1, "label", headings
+            elif self._is_approval_stamp(text):
+                end, found, omitted_headings = i + 1, "stamp", headings
             elif headings:
                 continue
-            elif self._is_approval_stamp(text):
-                end, found = i + 1, "stamp"
             elif self._repeats_title(lines, centered=centered):
                 end, found = i + 1, "title"
             elif _COVER_RE.fullmatch(text):

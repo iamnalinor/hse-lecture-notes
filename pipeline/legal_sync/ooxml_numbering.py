@@ -224,7 +224,19 @@ class NumberingTracker:
 
     def is_numbered(self, p: ET.Element) -> bool:
         """Whether Word prints a marker for `p`. Counters do not move."""
-        return self._list_level(p) is not None
+        position = self._list_level(p)
+        return position is not None and self._is_visible(*position)
+
+    def _is_visible(self, nid: str, ilvl: int) -> bool:
+        """Whether the level prints anything. Without a counter Word still prints literal text, such as «4.1.»."""
+        levels = self._num_levels[nid]
+
+        def is_counted(m: re.Match[str]) -> str:
+            ref_spec = levels.get(int(m.group(1)) - 1)
+            return format_counter(1, ref_spec.num_fmt if ref_spec else "decimal")
+
+        spec = levels[ilvl]
+        return spec.num_fmt != "none" or bool(_PLACEHOLDER_RE.sub(is_counted, spec.lvl_text).strip())
 
     def next_marker(self, p: ET.Element) -> ListMarker | None:
         """Advance numbering state for paragraph `p` and return its rendered marker, if any."""
@@ -282,7 +294,6 @@ class NumberingTracker:
             return format_counter(val, fmt)
 
         rendered = _PLACEHOLDER_RE.sub(_replace, spec.lvl_text).strip()
-        if spec.num_fmt == "none" and not rendered:
-            # Without a counter Word still prints the literal text, such as «4.1.».
+        if not self._is_visible(nid, ilvl):
             return None
         return ListMarker(text=rendered, is_bullet=False, ilvl=ilvl, num_fmt=spec.num_fmt)
