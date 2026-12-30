@@ -4,8 +4,8 @@ import { type ChatMessage, toPlainCopyText } from "#web/domain/chat/model.ts";
 import { paths } from "#web/domain/paths.ts";
 import { RotateCwIcon } from "#web/shared/ui/icons.tsx";
 
-import { useCopyFeedback } from "../copy-feedback.tsx";
-import { AlertIcon, CheckIcon, CopyIcon, RetryIcon } from "../icons.tsx";
+import { CopyButton } from "../copy-button.tsx";
+import { AlertIcon, RetryIcon } from "../icons.tsx";
 import { isMaterialLink } from "./markdown-parse.ts";
 import { ChatMarkdown, InlineTeX, MessageMaterialPathContext } from "./markdown.tsx";
 import { ChatQuoteCard } from "./quote-card.tsx";
@@ -21,31 +21,20 @@ type FootActionsProps = {
 
 const CopyAnswerButton = ({ contentTex }: Pick<FootActionsProps, "contentTex">): JSX.Element => {
   const text = useMemo(() => toPlainCopyText(contentTex), [contentTex]);
-  const { copyText, isCopied } = useCopyFeedback(text, "Ответ чата");
 
   return (
-    <span className={isCopied ? "ai-copy is-done" : "ai-copy"}>
-      <button
-        aria-label="Скопировать ответ"
-        className="ai-icon-btn"
-        onClick={(event) => {
-          const answer = event.currentTarget
-            .closest(".ai-msg")
-            ?.querySelector<HTMLElement>(".ai-answer");
-          void copyText(answer);
-        }}
-        title="Скопировать"
-        type="button"
-      >
-        <span className="ai-ico-swap">
-          <CopyIcon />
-          <CheckIcon />
-        </span>
-      </button>
-      <span aria-hidden="true" className="ai-tip">
-        Скопировано
-      </span>
-    </span>
+    <CopyButton
+      ariaLabel="Скопировать ответ"
+      className="ai-icon-btn"
+      copiedAnnouncement="Ответ скопирован"
+      getSource={(button) =>
+        button.closest(".ai-msg")?.querySelector<HTMLElement>(".ai-answer") ?? null
+      }
+      resource="Ответ чата"
+      showTooltip
+      text={text}
+      title="Скопировать"
+    />
   );
 };
 
