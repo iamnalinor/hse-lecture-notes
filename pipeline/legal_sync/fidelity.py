@@ -15,7 +15,7 @@ import zipfile
 from collections import Counter
 from html.parser import HTMLParser
 
-from .docx_to_md import M, _is_toc_paragraph, _is_toc_sdt, _plain_text
+from .docx_to_md import M, _is_toc_paragraph, _is_toc_sdt, _plain_text, visible_nodes
 from .ooxml_numbering import W
 
 _TOKEN_RE = re.compile(r"[^\W_]+")
@@ -98,16 +98,15 @@ def _source_content(data: bytes) -> list[ET.Element]:
         if body is not None:
             for paragraph in _source_paragraphs(body):
                 paragraphs.append(paragraph)
-                for ref in paragraph.iter(f"{W}footnoteReference"):
-                    fid = ref.attrib.get(f"{W}id", "")
-                    if fid:
+                for node in visible_nodes(paragraph):
+                    if node.tag == f"{W}footnoteReference" and (fid := node.get(f"{W}id")):
                         referenced_fn_ids.add(fid)
 
         if "word/footnotes.xml" in names and referenced_fn_ids:
             fn_root = ET.fromstring(z.read("word/footnotes.xml"))
             for fn in fn_root.findall(f"{W}footnote"):
                 if fn.attrib.get(f"{W}id", "") in referenced_fn_ids:
-                    paragraphs.extend(fn.findall(f".//{W}p"))
+                    paragraphs.extend(node for node in visible_nodes(fn) if node.tag == f"{W}p")
     return paragraphs
 
 
@@ -121,7 +120,8 @@ def extract_docx_formulas(data: bytes) -> list[str]:
     return [
         "".join(node.text or "" for node in expression.iter(f"{M}t"))
         for paragraph in _source_content(data)
-        for expression in paragraph.iter(f"{M}oMath")
+        for expression in visible_nodes(paragraph)
+        if expression.tag == f"{M}oMath"
     ]
 
 

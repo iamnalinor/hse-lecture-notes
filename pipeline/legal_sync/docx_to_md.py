@@ -16,7 +16,7 @@ import re
 import subprocess
 import xml.etree.ElementTree as ET
 import zipfile
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from typing import Any
 
 import pypandoc
@@ -249,11 +249,24 @@ def _is_toc_sdt(sdt: ET.Element) -> bool:
     )
 
 
-def _iter_body_blocks(body: ET.Element) -> list[ET.Element]:
-    """Flatten top-level paragraphs and tables, skipping Word auto-TOC SDT blocks."""
+def visible_nodes(root: ET.Element) -> Iterator[ET.Element]:
+    """`root` and its descendants in document order without text that a tracked change has removed."""
+    stack = [root]
+    while stack:
+        node = stack.pop()
+        if node.tag not in (f"{W}del", f"{W}moveFrom"):
+            yield node
+            stack.extend(reversed(node))
+
+
+def _iter_children(parent: ET.Element, *tags: str) -> list[ET.Element]:
+    """Children of the body, a table, a row or a cell, also those inside content controls and insertions.
+
+    Word auto-TOC SDT blocks are skipped.
+    """
     blocks: list[ET.Element] = []
-    for child in body:
-        if child.tag in (f"{W}p", f"{W}tbl"):
+    for child in parent:
+        if child.tag in tags:
             blocks.append(child)
         elif child.tag == "{http://schemas.openxmlformats.org/markup-compatibility/2006}AlternateContent":
             raise ValueError("Unsupported block-level mc:AlternateContent in DOCX")
@@ -262,9 +275,9 @@ def _iter_body_blocks(body: ET.Element) -> list[ET.Element]:
                 continue
             content = child.find(f"{W}sdtContent")
             if content is not None:
-                blocks.extend(_iter_body_blocks(content))
+                blocks.extend(_iter_children(content, *tags))
         elif child.tag in (f"{W}customXml", f"{W}ins", f"{W}moveTo"):
-            blocks.extend(_iter_body_blocks(child))
+            blocks.extend(_iter_children(child, *tags))
     return blocks
 
 
@@ -280,7 +293,7 @@ def _is_toc_paragraph(p: ET.Element) -> bool:
 def _plain_text(el: ET.Element) -> str:
     parts: list[str] = []
     skip_custom_mark = False
-    for node in el.iter():
+    for node in visible_nodes(el):
         if node.tag == f"{W}footnoteReference" and node.attrib.get(f"{W}customMarkFollows") == "1":
             skip_custom_mark = True
             continue
@@ -328,7 +341,7 @@ def _continues_numbering(last: str, number: str) -> bool:
 
 
 def _has_content(footnote: ET.Element) -> bool:
-    return bool(_plain_text(footnote)) or any(node.tag in _OBJECT_TAGS for node in footnote.iter())
+    return bool(_plain_text(footnote)) or any(node.tag in _OBJECT_TAGS for node in visible_nodes(footnote))
 
 
 def _is_all_bold(p: ET.Element) -> bool:
@@ -466,10 +479,14 @@ class _DocxConverter:
             if ftype not in ("separator", "continuationSeparator") and fid and _has_content(fn):
                 self._footnotes_raw[fid] = fn
         # Word counts the lists of footnotes apart from the body, in the order of the references.
-        for fid in dict.fromkeys(ref.get(f"{W}id", "") for ref in doc_root.iter(f"{W}footnoteReference")):
+        references = (node for node in visible_nodes(doc_root) if node.tag == f"{W}footnoteReference")
+        for fid in dict.fromkeys(ref.get(f"{W}id", "") for ref in references):
             if fid in self._footnotes_raw:
-                for p in self._footnotes_raw[fid].iter(f"{W}p"):
+                for p in self._footnote_paragraphs(fid):
                     self._footnote_markers[p] = numbering.next_marker(p)
+
+    def _footnote_paragraphs(self, fid: str) -> list[ET.Element]:
+        return [node for node in visible_nodes(self._footnotes_raw[fid]) if node.tag == f"{W}p"]
 
     def result(self) -> ConvertedDocx:
         md = "\n\n".join(part for part in self._out if part.strip()).strip()
@@ -545,6 +562,8 @@ class _DocxConverter:
         rpr = r.find(f"{W}rPr")
         is_bold = _is_toggle_on(rpr, "b")
         is_italic = _is_toggle_on(rpr, "i")
+        align = rpr.find(f"{W}vertAlign") if rpr is not None else None
+        is_superscript = align is not None and align.get(f"{W}val") == "superscript"
 
         skip_custom_mark = False
         for child in r:
@@ -552,7 +571,10 @@ class _DocxConverter:
                 if skip_custom_mark:
                     skip_custom_mark = False
                     continue
-                if child.text:
+                # A typed mark of a note opens its paragraph. Elsewhere the digit is a part of a word: «м2».
+                if child.text and is_superscript and not out and child.text.strip().isdecimal():
+                    out.append(("raw", f"<sup>{child.text.strip()}</sup>", False, False))
+                elif child.text:
                     out.append(("text", child.text, is_bold, is_italic))
             elif child.tag == f"{W}tab":
                 out.append(("text", " ", is_bold, is_italic))
@@ -741,7 +763,7 @@ class _DocxConverter:
                 self._footnote_markers.get(p),
                 self._render_inlines(p, rels=self._fn_rels, as_html=False, allow_footnotes=False),
             )
-            for p in self._footnotes_raw[fid].iter(f"{W}p")
+            for p in self._footnote_paragraphs(fid)
         ]
         # Hard line breaks keep the items of a list apart and the footnote in one paragraph.
         text = escape_line_start("  \n".join(filter(None, paras)))
@@ -1008,7 +1030,7 @@ class _DocxConverter:
             return
         plain = _plain_text(p)
         rendered = self._render_inlines(p)
-        has_objects = any(node.tag in _OBJECT_TAGS for node in p.iter())
+        has_objects = any(node.tag in _OBJECT_TAGS for node in visible_nodes(p))
         # Word counts a blank paragraph of a list too and prints its number.
         marker = self._numbering.next_marker(p)
         if not rendered.strip():
@@ -1069,7 +1091,7 @@ class _DocxConverter:
         self._emit_body_paragraph(plain, rendered, marker, dotless_clause)
 
     def _render_table(self, tbl: ET.Element) -> str:
-        rows_el = tbl.findall(f"{W}tr")
+        rows_el = _iter_children(tbl, f"{W}tr")
         if not rows_el:
             return ""
         grid: list[list[dict[str, Any]]] = []
@@ -1078,7 +1100,7 @@ class _DocxConverter:
         has_fn = False
         for tr in rows_el:
             row_cells: list[dict[str, Any]] = []
-            for tc in tr.findall(f"{W}tc"):
+            for tc in _iter_children(tr, f"{W}tc"):
                 tcpr = tc.find(f"{W}tcPr")
                 span_el = tcpr.find(f"{W}gridSpan") if tcpr is not None else None
                 colspan = int(span_el.attrib.get(f"{W}val", "1")) if span_el is not None else 1
@@ -1088,13 +1110,15 @@ class _DocxConverter:
                     vmerge = vmerge_el.attrib.get(f"{W}val", "continue")
                 if colspan > 1 or vmerge is not None:
                     has_merge = True
-                ps = tc.findall(f"{W}p")
+                ps = _iter_children(tc, f"{W}p", f"{W}tbl")
+                if any(block.tag == f"{W}tbl" for block in ps):
+                    raise ValueError("Unsupported table inside a table cell in DOCX")
                 if len(ps) > 1 or tc.find(f".//{W}br") is not None:
                     has_multiline = True
                 if tc.find(f".//{W}footnoteReference") is not None:
                     has_fn = True
                 row_cells.append(
-                    {"tc": tc, "colspan": colspan, "vmerge": vmerge, "rowspan": 1, "skip": False}
+                    {"paragraphs": ps, "colspan": colspan, "vmerge": vmerge, "rowspan": 1, "skip": False}
                 )
             grid.append(row_cells)
 
@@ -1126,7 +1150,7 @@ class _DocxConverter:
             for cell in row:
                 parts = [
                     _with_marker(self._numbering.next_marker(p), self._render_inlines(p))
-                    for p in cell["tc"].findall(f"{W}p")
+                    for p in cell["paragraphs"]
                 ]
                 cells.append(" ".join(filter(None, parts)))
             md_rows.append(cells)
@@ -1149,9 +1173,8 @@ class _DocxConverter:
             for cell in row:
                 if cell["skip"]:
                     continue
-                ps = cell["tc"].findall(f"{W}p")
                 cell_parts: list[str] = []
-                for p in ps:
+                for p in cell["paragraphs"]:
                     rendered = self._render_inlines(p, as_html=True, allow_footnotes=allow_fn_notes)
                     if txt := _with_marker(self._numbering.next_marker(p), rendered, as_html=True):
                         cell_parts.append(txt)
@@ -1182,7 +1205,8 @@ class _DocxConverter:
     @staticmethod
     def _stamp_table_paragraphs(tbl: ET.Element) -> list[ET.Element]:
         """Paragraphs of the table with blank ones, or nothing if there are too many of them for a stamp."""
-        paragraphs = list(itertools.islice(tbl.iter(f"{W}p"), _STAMP_BLOCKS + 1))
+        nodes = (node for node in visible_nodes(tbl) if node.tag == f"{W}p")
+        paragraphs = list(itertools.islice(nodes, _STAMP_BLOCKS + 1))
         return paragraphs if len(paragraphs) <= _STAMP_BLOCKS else []
 
     def _is_approval_table(self, tbl: ET.Element) -> bool:
@@ -1230,11 +1254,11 @@ class _DocxConverter:
         """
         in_table = blocks[start].tag == f"{W}tbl"
         if in_table:
-            candidates = [
-                p
-                for p in self._stamp_table_paragraphs(blocks[start])
-                if _has_content(p) or self._numbering.is_numbered(p)
-            ]
+            paragraphs = self._stamp_table_paragraphs(blocks[start])
+            # The whole table goes with the stamp, so a paragraph without text must be really blank.
+            if not all(map(self._is_text_line, paragraphs)):
+                return None
+            candidates = [p for p in paragraphs if _plain_text(p)]
         else:
             candidates = blocks[start : start + _STAMP_BLOCKS]
         text = ""
@@ -1257,7 +1281,7 @@ class _DocxConverter:
     def _is_text_line(self, p: ET.Element) -> bool:
         """Whether the plain text of `p` is all that Word prints for it, so nothing else is lost with it."""
         return not self._numbering.is_numbered(p) and not any(
-            node.tag in _OBJECT_TAGS or node.tag == f"{W}footnoteReference" for node in p.iter()
+            node.tag in _OBJECT_TAGS or node.tag == f"{W}footnoteReference" for node in visible_nodes(p)
         )
 
     def _front_end(self, blocks: list[ET.Element], start: int) -> int:
@@ -1352,7 +1376,7 @@ class _DocxConverter:
         )
 
     def _process_body(self, body: ET.Element) -> None:
-        blocks = _iter_body_blocks(body)
+        blocks = _iter_children(body, f"{W}p", f"{W}tbl")
         i = 0
         while i < len(blocks):
             block = blocks[i]
@@ -1362,7 +1386,7 @@ class _DocxConverter:
                 i = front_end
                 continue
             if block.tag == f"{W}tbl" and self._is_approval_table(block):
-                self._approval_lines += filter(None, map(_plain_text, block.iter(f"{W}p")))
+                self._approval_lines += filter(None, map(_plain_text, self._stamp_table_paragraphs(block)))
                 continue
             if (stamp := self._appendix_stamp(blocks, i - 1)) is not None:
                 # The page keeps the label as a heading. Only the title of the whole document goes.

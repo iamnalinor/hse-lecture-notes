@@ -7,7 +7,7 @@ import hashlib
 import pytest
 
 from legal_sync.docx_to_md import convert_docx_bytes
-from legal_sync.fidelity import verify_word_fidelity
+from legal_sync.fidelity import html_to_text, verify_word_fidelity
 from search_index.corpus import parse_legal_document
 from sync_legal import _render_pandoc_html
 from tests.legal_sync.docx import make_docx, paragraph
@@ -620,6 +620,89 @@ def test_list_in_a_footnote_keeps_its_numbers_and_items(in_table):
     html = " ".join(_render_pandoc_html(convert_docx_bytes(raw).markdown).split())
     lines = ("Требования:", f"Приложение 1 {items[0]}", f"Приложение 2 {items[1]}", "Иное решает")
     assert "<br /> ".join(lines) in html
+
+
+@pytest.mark.parametrize("lines", [1, 2])
+@pytest.mark.parametrize("level", ["paragraph", "cell", "row"])
+def test_number_inside_a_content_control_of_a_table_stays(level, lines):
+    def control(xml: str, wrapped: str) -> str:
+        return f"<w:sdt><w:sdtContent>{xml}</w:sdtContent></w:sdt>" if wrapped == level else xml
+
+    number = control(paragraph("", properties=NUMBERED), "paragraph")
+    cell = control(f"<w:tc>{number}</w:tc>", "cell")
+    first = control(f"<w:tr>{cell}<w:tc>{paragraph('Заявление') * lines}</w:tc></w:tr>", "row")
+    second = (
+        f"<w:tr><w:tc>{paragraph('', properties=NUMBERED)}</w:tc><w:tc>{paragraph('Согласие')}</w:tc></w:tr>"
+    )
+    raw = make_docx(f"<w:tbl>{first}{second}</w:tbl>", numbering_xml=APPENDIX_NUMBERING)
+    words = html_to_text(_render_pandoc_html(convert_docx_bytes(raw).markdown)).split()
+    assert " ".join(words) == f"Приложение 1 {'Заявление ' * lines}Приложение 2 Согласие"
+
+
+def test_table_inside_a_cell_stops_the_conversion():
+    with pytest.raises(ValueError, match="inside a table cell"):
+        convert_docx_bytes(make_docx(table(table(paragraph("Форма")) + paragraph(""))))
+
+
+@pytest.mark.parametrize("in_table", [False, True])
+def test_stamp_does_not_take_a_footnote_with_an_image(in_table):
+    lines = (
+        paragraph("Приложение 1"),
+        paragraph(f"к {PARENT}"),
+        paragraph("", extra='<w:r><w:footnoteReference w:id="1"/></w:r>'),
+    )
+    raw = make_docx(
+        paragraph("1. Первый пункт.") + (table(*lines) if in_table else "".join(lines)) + paragraph("Форма."),
+        footnotes_xml=f'<w:footnote w:id="1">{paragraph("", extra=DRAWING)}</w:footnote>',
+        footnote_rels_xml=IMAGE_REL,
+        media={"image1.png": PNG},
+    )
+    conv = convert_docx_bytes(raw, document_title=PARENT)
+    assert f'src="fig/{PNG_NAME}"' in _render_pandoc_html(conv.markdown)
+
+
+@pytest.mark.parametrize("tag", ["del", "moveFrom"])
+def test_footnote_removed_by_a_tracked_change_does_not_count(tag):
+    def reference(number: int) -> str:
+        return f'<w:r><w:footnoteReference w:id="{number}"/></w:r>'
+
+    raw = make_docx(
+        paragraph("Первый.", extra=f"<w:{tag}>{reference(1)}</w:{tag}>")
+        + paragraph("Второй.", extra=reference(2)),
+        numbering_xml=APPENDIX_NUMBERING,
+        footnotes_xml="".join(
+            f'<w:footnote w:id="{n}">{paragraph(text, properties=NUMBERED)}</w:footnote>'
+            for n, text in ((1, "Удаленная сноска."), (2, "Действующая сноска."))
+        ),
+    )
+    conv = convert_docx_bytes(raw)
+    assert "Приложение 1 Действующая" in conv.markdown and "Удаленная" not in conv.markdown
+    assert losses(raw, conv.markdown, conv.approval_lines) == []
+
+
+def test_typed_mark_of_a_note_stays_superscript():
+    digit = '<w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:t>2</w:t></w:r>'
+    text = '<w:r><w:t xml:space="preserve"> Мероприятие в зале 40 м</w:t></w:r>'
+    raw = make_docx(f"<w:p>{digit}{text}{digit}</w:p>")
+    conv = convert_docx_bytes(raw)
+    assert "<sup>2</sup> Мероприятие в зале 40 м2" in _render_pandoc_html(conv.markdown)
+    assert losses(raw, conv.markdown, []) == []
+
+
+def test_footnotes_are_not_indexed_as_the_last_section(tmp_path):
+    note = "".join(map(paragraph, ("Например, расчет:", "425 000 + 450 000 рублей.")))
+    raw = make_docx(
+        paragraph("1. Стоимость.", extra='<w:r><w:footnoteReference w:id="1"/></w:r>')
+        + paragraph("Приложение 4", properties=CENTER)
+        + paragraph("Форма заявления студента о снижении стоимости обучения. " * 5),
+        footnotes_xml=f'<w:footnote w:id="1">{note}</w:footnote>',
+    )
+    path = tmp_path / "doc.md"
+    path.write_text(f"---\ntitle: Документ\n---\n\n{convert_docx_bytes(raw).markdown}\n", encoding="utf-8")
+    assert "425 000" in path.read_text(encoding="utf-8")
+    _, blocks = parse_legal_document(path, {"slug": "doc", "short_title": "Документ"}, 1)
+    assert any("Форма заявления" in block.statement_tex for block in blocks)
+    assert not any("425 000" in block.statement_tex for block in blocks)
 
 
 @pytest.mark.parametrize("numbered_label", [False, True])

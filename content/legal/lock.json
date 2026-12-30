@@ -211,7 +211,7 @@
       "download_url": "https://www.hse.ru/data/xf/859/909/1769/Положение о стипенд. обеспечении.docx",
       "effective_date": "2022-01-11",
       "external_appendices": [],
-      "generator_sha256": "718c4d173753c464509effb3207bbd2bb312ad2ca19bf1cc4db91a656444a80a",
+      "generator_sha256": "075f3efbdc899ea47ee673fbadb5a838470e803a6a4672c89ebd0b2ea06ca64f",
       "included_appendices_sha256": {
         "1": "ca6bb5581ba2b96bcc767caa761f1bf4c197a69e6ee07c1e24564a9b8aa57151",
         "2": "83454675e75f0ce398fc34e580b3034ee347dedd31282cda52503713cae022e9",
@@ -220,7 +220,7 @@
         "5": "dc051ee8df14b14caa8d76d8b9709cd9f838adc2ce5c031597b550b23f2c714e"
       },
       "last_amendment_date": null,
-      "markdown_sha256": "fb3c34006e0a979307077636342f6e58aa887a71ad9ac269f11abd5505065627",
+      "markdown_sha256": "8df40e0dbe72c9c226ba9855bcbe386ec2fdd7b07c35e3ebc3d5253e5b19f950",
       "official_title": "Положение о стипендиальном обеспечении обучающихся Национального исследовательского университета «Высшая школа экономики»",
       "scope_note": "",
       "status": "active",

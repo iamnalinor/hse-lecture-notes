@@ -514,6 +514,7 @@ def _legal_clause_label(attrs: str, anchor: str, appendix_number: str | None) ->
 
 
 _LEGAL_HTML_TABLE_RE = re.compile(r"<table\b.*?</table>", re.DOTALL | re.IGNORECASE)
+_FOOTNOTE_DEFINITION_RE = re.compile(r"^\[\^[^\]]+\]:.*(?:\n.*\S.*)*", re.MULTILINE)
 _LEGAL_HTML_INLINE_TAG_RE = re.compile(r"</?(?:strong|em|sup|sub|br)\b[^>]*>", re.IGNORECASE)
 
 
@@ -576,7 +577,8 @@ def parse_legal_document(
     date = str(meta["date"]) if meta.get("date") is not None else None
     aliases_text = " ".join(str(a) for a in (entry.get("aliases") or []))
 
-    lines = body.splitlines()
+    # Definitions of footnotes stand at the end of the file and are not a part of its last section.
+    lines = _FOOTNOTE_DEFINITION_RE.sub("", body).splitlines()
     heading_ids = iter(_heading_ids(lines, _LEGAL_HEADING_RE))
     outline: list[dict[str, Any]] = []
     blocks: list[IndexedBlock] = []
@@ -675,7 +677,7 @@ def parse_legal_document(
             if appendix := _APPENDIX_HEADING_RE.match(sec_title):
                 appendix_number = appendix[1]
             outline.append({"id": hid, "title": sec_title, "level": len(heading_m.group(1))})
-        elif line.strip() and not line.startswith("[^"):
+        elif line.strip():
             sec_chunks.append(line)
 
     flush_clause()
