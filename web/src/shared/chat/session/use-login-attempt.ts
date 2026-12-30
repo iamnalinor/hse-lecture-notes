@@ -13,24 +13,22 @@ const telegramErrors = {
   activation_expired: "Нажми еще раз, чтобы открыть Telegram.",
   popup_blocked:
     "Браузер заблокировал окно Telegram. Разреши всплывающие окна для этого сайта и попробуй еще раз.",
-  blocked:
-    "Политика безопасности страницы (CSP) заблокировала запрос входа через Telegram. Открой страницу во внешнем браузере.",
-  timeout: "Telegram не ответил за 3 минуты. Обнови страницу или открой ее во внешнем браузере.",
-  missing_token: "Telegram не вернул токен входа. Повтори попытку.",
+  timeout: "Telegram не ответил за 3 минуты. Нажми еще раз, чтобы войти по коду.",
+  missing_token: "Telegram не вернул токен входа. Нажми еще раз, чтобы войти по коду.",
 };
 
 const describeLoginError = (error: unknown): string => {
-  if (!(error instanceof TelegramLoginError)) {
-    return error instanceof BrowserVerificationError
-      ? error.message
-      : `Не удалось войти через Telegram: ${failureDetail(error)}`;
+  // The reasons without a text of their own open the code dialog instead of an error.
+  if (
+    error instanceof TelegramLoginError &&
+    error.reason !== "sdk_unavailable" &&
+    error.reason !== "blocked"
+  ) {
+    return telegramErrors[error.reason];
   }
-  if (error.reason === "sdk_unavailable") {
-    return error.sdkFailure === "timeout"
-      ? "Скрипт Telegram не загрузился за 5 секунд. Попробуй еще раз."
-      : "Не удалось загрузить скрипт Telegram. Попробуй еще раз.";
-  }
-  return telegramErrors[error.reason];
+  return error instanceof BrowserVerificationError
+    ? error.message
+    : `Не удалось войти через Telegram: ${failureDetail(error)}`;
 };
 
 export type PopupOutcome =

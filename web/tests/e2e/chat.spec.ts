@@ -868,7 +868,24 @@ test("a second tab honors the browser check wait after the first tab closes", as
 const telegramScript = "https://oauth.telegram.org/js/telegram-login.js*";
 const guestLogin = (page: Page) => page.getByRole("button", { name: "Войти", exact: true });
 const loginStatus = (page: Page) => page.locator('.ai-bottom [role="status"][aria-atomic="true"]');
-const telegramLoadError = "Не удалось загрузить скрипт Telegram. Попробуй еще раз.";
+const codeDialog = (page: Page) => page.getByRole("dialog", { name: "Вход через Telegram" });
+
+const mockCodeBot = async (page: Page, isAvailable = true) => {
+  await page.route("http://127.0.0.1:8787/v1/auth/telegram-code", async (route) => {
+    const request = route.request();
+    if (request.method() !== "GET") {
+      await route.fallback();
+      return;
+    }
+    await route.fulfill({
+      status: isAvailable ? 200 : 503,
+      headers: { "access-control-allow-origin": String(request.headers()["origin"]) },
+      json: isAvailable
+        ? { botUsername: "hse_notes_bot" }
+        : { code: "telegram_code_unavailable", message: "Вход по коду сейчас недоступен." },
+    });
+  });
+};
 
 const mockGuestChat = async (page: Page) => {
   const mock = await mockChat(page, { isEmptyThread: true, visitor: "guest" });
@@ -949,13 +966,14 @@ for (const failure of ["aborted", "hanging"]) {
   });
 }
 
-test("the guest limit keeps its Telegram login button after a failed preload", async ({ page }) => {
+test("the guest limit offers a code login when the Telegram script fails", async ({ page }) => {
   const mock = await mockChat(page, {
     isEmptyThread: true,
     shouldHoldMeta: true,
     visitor: "guest",
   });
   await passingTurnstile(page);
+  await mockCodeBot(page);
   let requests = 0;
   await page.route(telegramScript, async (route) => {
     requests++;
@@ -976,8 +994,11 @@ test("the guest limit keeps its Telegram login button after a failed preload", a
   await expect(login).toBeEnabled();
   expect(requests).toBe(1);
   await login.click();
-  await expect(loginStatus(page)).toHaveText(telegramLoadError);
+  await expect(codeDialog(page)).toBeVisible();
+  await expect(loginStatus(page)).toBeEmpty();
   expect(requests).toBe(2);
+  await page.keyboard.press("Escape");
+  await expect(codeDialog(page)).toBeHidden();
   await expect(login).toBeEnabled();
 });
 
@@ -985,6 +1006,7 @@ test("a failed Telegram account switch clears its error on send and keeps the ac
   page,
 }) => {
   const mock = await mockChat(page, { isEmptyThread: true });
+  await mockCodeBot(page, false);
   await page.route(telegramScript, (route) => route.abort());
   const release = await delayTelegram(page);
   const input = await openChat(page);
@@ -994,7 +1016,7 @@ test("a failed Telegram account switch clears its error on send and keeps the ac
   await expect(change).toBeDisabled();
   await expect(change).toHaveAttribute("aria-busy", "true");
   release();
-  const error = page.getByText(telegramLoadError);
+  const error = page.getByText(/^Не удалось открыть вход по коду/u);
   await expect(error).toBeVisible();
   await expect(change).toBeEnabled();
   await input.fill(userQuestion);
@@ -1005,11 +1027,12 @@ test("a failed Telegram account switch clears its error on send and keeps the ac
   mock.complete();
 });
 
-test("a guest login times out after five seconds and retries while the first request hangs", async ({
+test("a guest login offers a code after five seconds and retries Telegram while the first request hangs", async ({
   page,
 }) => {
   await page.clock.install();
   await mockGuestChat(page);
+  await mockCodeBot(page);
   const exchanges = await mockTelegramExchange(page);
   const releaseRetry = await delayTelegram(page);
   // Keep the first request in flight even when the application removes the script element.
@@ -1021,13 +1044,13 @@ test("a guest login times out after five seconds and retries while the first req
   await login.click();
   await expect(login).toBeDisabled();
   await page.clock.fastForward(5000);
-  const error = page.getByText("Скрипт Telegram не загрузился за 5 секунд. Попробуй еще раз.");
-  await expect(error).toBeVisible();
+  await expect(codeDialog(page)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(codeDialog(page)).toBeHidden();
   await expect(login).toBeEnabled();
   const requestedAgain = page.waitForRequest(telegramScript);
   await login.click();
   await requestedAgain;
-  await expect(error).toBeHidden();
   releaseRetry();
   await expect(page.getByText(/Ты вошел как Albert/u)).toBeVisible();
   expect(exchanges).toEqual(["browser-e2e"]);

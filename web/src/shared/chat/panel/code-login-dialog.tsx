@@ -63,19 +63,19 @@ const StatusMessage = ({
     return <>Готово, входим</>;
   }
   if (status.kind === "invalid") {
-    return <>Код не подошел или устарел. Нажми «Старт» в боте еще раз, придет новый</>;
+    return <>Код не подошел или устарел. Отправь боту /start, придет новый</>;
   }
   if (status.kind === "rate_limited") {
     return (
       <>
-        {`Слишком много попыток. Попробуй через ${String(status.minutes)} ${pluralMinutes(status.minutes)}.`}
+        {`Слишком много попыток. Попробуй через ${String(status.minutes)} ${pluralMinutes(status.minutes)}`}
       </>
     );
   }
   if (status.kind === "network") {
     return (
       <>
-        {`Не удалось проверить код: ${status.detail}. `}
+        {`Не удалось проверить код: ${status.detail.replace(/\.$/u, "")}. `}
         <button className="ai-code-retry" onClick={onRetry} type="button">
           Повторить
         </button>
@@ -116,7 +116,7 @@ const BotSteps = ({ botUsername }: { readonly botUsername: string }): JSX.Elemen
       </li>
       <li>
         <span>2</span>
-        <div>Нажми «Старт», бот пришлет код</div>
+        <div>Нажми «Старт» или отправь /start, бот пришлет код</div>
       </li>
       <li>
         <span>3</span>

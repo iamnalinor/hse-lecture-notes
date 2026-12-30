@@ -24,7 +24,7 @@ import { notifyTelegramLogin } from "./login-notify";
 
 const LOGIN_CODE_RE = /^\d{6}$/u;
 const INVALID_CODE_MESSAGE =
-  "Код не подошел или устарел. Нажми «Старт» в боте еще раз, придет новый.";
+  "Код не подошел или устарел. Отправь боту /start, придет новый.";
 const RATE_LIMITED_MESSAGE = "Слишком много попыток входа. Попробуй позже.";
 const UNAVAILABLE_MESSAGE = "Вход по коду сейчас недоступен.";
 

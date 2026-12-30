@@ -87,7 +87,7 @@ it("locks input while checking, shows wrong-code error, and clears it on next in
   view.rerender(<CodeLoginDialog />);
   expect(input).not.toBeDisabled();
   expect(input).toHaveAccessibleDescription(
-    "Код не подошел или устарел. Нажми «Старт» в боте еще раз, придет новый",
+    "Код не подошел или устарел. Отправь боту /start, придет новый",
   );
 
   fireEvent.change(input, { target: { value: "12345" } });
@@ -97,7 +97,7 @@ it("locks input while checking, shows wrong-code error, and clears it on next in
 it("shows rate-limit wait in Russian minutes and offers retry on network failure keeping digits", () => {
   const view = renderOpen({ kind: "rate_limited", minutes: 5 });
   const input = screen.getByLabelText("Код из Telegram");
-  expect(input).toHaveAccessibleDescription("Слишком много попыток. Попробуй через 5 минут.");
+  expect(input).toHaveAccessibleDescription("Слишком много попыток. Попробуй через 5 минут");
 
   state.codeLogin = { botUsername: "hse_notes_bot", status: { kind: "idle" } };
   view.rerender(<CodeLoginDialog />);
@@ -106,11 +106,13 @@ it("shows rate-limit wait in Russian minutes and offers retry on network failure
 
   state.codeLogin = {
     botUsername: "hse_notes_bot",
-    status: { kind: "network", detail: "HTTP 502" },
+    status: { kind: "network", detail: "Сервер недоступен." },
   };
   view.rerender(<CodeLoginDialog />);
   expect(input).toHaveValue("482915");
-  expect(input).toHaveAccessibleDescription("Не удалось проверить код: HTTP 502. Повторить");
+  expect(input).toHaveAccessibleDescription(
+    "Не удалось проверить код: Сервер недоступен. Повторить",
+  );
 
   fireEvent.click(screen.getByRole("button", { name: "Повторить" }));
   expect(state.submitLoginCode).toHaveBeenCalledTimes(2);
