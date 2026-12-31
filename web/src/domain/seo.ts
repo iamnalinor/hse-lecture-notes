@@ -91,7 +91,7 @@ export const snippet = (text: string): string => {
 
 /**
 The Markdown of a page on the site itself: the page address with `.md` (`/algebra/theory.md`), the
-home page as `/index.md`. Agents get it with one request, without GitHub or scripts. A PR preview passes its
+home page as `/index.md`. The build also writes a copy at `<route>/index.md`; links use this address. Agents get it with one request, without GitHub or scripts. A PR preview passes its
 own address as `base`: production has neither its new pages nor its edits.
 */
 export const markdownUrl = (route: string, base = SITE_URL): string =>
@@ -377,7 +377,7 @@ export const llmsTxt = (summary: string, sections: readonly LlmsSection[]): stri
     `Оценки студента по ФИО и группе отдает API без ключа и входа. Как им пользоваться: ${markdownUrl(GRADES_SCOPE)}`,
     "",
     "Сайт — одностраничное приложение; HTML каждой страницы содержит и её текст (формулы — LaTeX), но точнее всего Markdown:",
-    "добавь `.md` к адресу любой страницы без последнего слеша (`/algebra/theory/` → `/algebra/theory.md`). Исходники:",
+    "добавь `.md` к адресу любой страницы без последнего слеша (`/algebra/theory/` → `/algebra/theory.md`). То же самое лежит по адресу `/algebra/theory/index.md`. Исходники:",
     `весь репозиторий — ${REPO_URL}, конспекты лекций — \`content/notes/<курс>/<week_id>.md\`, теория курса — \`content/theory/<курс>.md\`,`,
     "программа учебной дисциплины — `content/pud/<курс>.yaml`, подготовка к контрольным и коллоквиумам — `content/prep/<курс>/<id>.md`,",
     "другие конспекты — `content/extra/<курс>/<week_id>.md`.",

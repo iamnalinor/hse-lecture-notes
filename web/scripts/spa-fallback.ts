@@ -9,7 +9,7 @@ deep links (`/algebra/04_sep23_determinant_properties/`) work properly:
   their rendered text and formulas for clients that do not run scripts.
 
 The same list of pages becomes `sitemap.xml` and `llms.txt` (with `robots.txt` beside them), and every
-page gets its Markdown at `<path>.md`. Dates come from git: the first and the last commit of a page's
+page gets its Markdown at `<path>.md` and again at `<path>/index.md`, where agents look for it. Dates come from git: the first and the last commit of a page's
 source (a shallow clone has no history, then the pages carry no dates rather than wrong ones).
 */
 import { fileURLToPath } from "node:url";
@@ -286,6 +286,15 @@ const markdownOf = async (page: SitePage, children: readonly SitePage[]): Promis
   return hubMarkdown(page, children, deployBase);
 };
 
+/** The shell of a page and its Markdown, at both addresses a client may guess. */
+const writePage = async (page: SitePage, html: string, markdown: string): Promise<void> => {
+  await Promise.all([
+    Bun.write(new URL(`${page.route}/index.html`, dist), html),
+    Bun.write(new URL(`${page.route}.md`, dist), markdown),
+    Bun.write(new URL(`${page.route}/index.md`, dist), markdown),
+  ]);
+};
+
 const extra = extraPages(await readExtraDocs(dist), sourceDates);
 const sections: LlmsSection[] = [
   ...COURSES.map((course) => ({
@@ -322,13 +331,11 @@ await Promise.all([
           : children.filter((child) => child.crumbs.at(-1)?.route === page.route);
       const neighbours = at === -1 ? {} : lectureNeighbours(lectures, at);
       const html = await render(page, { children: under, neighbours });
-      await Bun.write(new URL(`${page.route}/index.html`, dist), html);
-      await Bun.write(new URL(`${page.route}.md`, dist), await markdownOf(page, under));
+      await writePage(page, html, await markdownOf(page, under));
     }
   }),
   ...extra.map(async (page) => {
-    await Bun.write(new URL(`${page.route}/index.html`, dist), await render(page));
-    await Bun.write(new URL(`${page.route}.md`, dist), await markdownOf(page, []));
+    await writePage(page, await render(page), await markdownOf(page, []));
   }),
   Bun.write(new URL("sitemap.xml", dist), sitemapXml([site, ...pages])),
   Bun.write(new URL("robots.txt", dist), robotsTxt()),

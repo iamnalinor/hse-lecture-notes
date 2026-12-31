@@ -250,6 +250,7 @@ describe("seo", () => {
       "## Алгебра\n\n- [Алгебра, лекция 1: матрицы](https://hse.nalinor.dev/algebra/01_sep03_matrices.md)",
     );
     expect(llms).toContain("https://github.com/iamnalinor/hse-lecture-notes");
+    expect(llms).toContain("`/algebra/theory/index.md`");
   });
 
   it("dates pages from git in the sitemap and structured data, and skips unknown dates", () => {
