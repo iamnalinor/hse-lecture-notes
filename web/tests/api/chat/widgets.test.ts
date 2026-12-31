@@ -87,6 +87,18 @@ const installSdk = (script: HTMLScriptElement | null): void => {
 
 const unavailable = { reason: "sdk_unavailable" };
 
+/** Handles the rejection right away: the fake clock moves on before the test looks at it. */
+const waitForFailure = async (
+  load: typeof loadTelegramSdk,
+  settled: (error: unknown) => void,
+): Promise<void> => {
+  try {
+    await load();
+  } catch (error) {
+    settled(error);
+  }
+};
+
 it("fails a waiting login and every later one as soon as the script fails", async () => {
   await withTelegramLoad(async ({ loadTelegramSdk, preloadTelegramSdk }) => {
     preloadTelegramSdk();
@@ -102,75 +114,81 @@ it("fails a waiting login and every later one as soon as the script fails", asyn
   });
 });
 
-it("counts three seconds from the start of the load, not from the click", async () => {
+it("lets the script load for as long as it needs and counts three seconds from every click", async () => {
   await withTelegramLoad(async ({ loadTelegramSdk, preloadTelegramSdk }) => {
     preloadTelegramSdk();
+    await vi.advanceTimersByTimeAsync(20_000);
+    for (const _click of ["first", "second"]) {
+      const settled = vi.fn();
+      const login = waitForFailure(loadTelegramSdk, settled);
+      await vi.advanceTimersByTimeAsync(2999);
+      expect(settled).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      await login;
+      expect(settled).toHaveBeenCalledExactlyOnceWith(expect.objectContaining(unavailable));
+      expect(vi.getTimerCount()).toBe(0);
+    }
+  });
+});
+
+it("asks for the script past the browser cache, which may outlive the access to Telegram", async () => {
+  await withTelegramLoad(async ({ preloadTelegramSdk }) => {
+    vi.setSystemTime(1_800_000_000_000);
+    preloadTelegramSdk();
+    expect(telegramScript()?.src).toBe(
+      "https://oauth.telegram.org/js/telegram-login.js?t=1800000000000",
+    );
+    await Promise.resolve();
+  });
+});
+
+it("finishes the wait when the script arrives within three seconds of the click", async () => {
+  await withTelegramLoad(async ({ loadTelegramSdk, preloadTelegramSdk }) => {
+    preloadTelegramSdk();
+    await vi.advanceTimersByTimeAsync(10_000);
+    const login = loadTelegramSdk();
     await vi.advanceTimersByTimeAsync(2000);
+    installSdk(telegramScript());
+    await expect(login).resolves.toBeUndefined();
+    expect(vi.getTimerCount()).toBe(0);
+    expect(loadTelegramSdk()).toBeNull();
+  });
+});
+
+it("keeps a slow script when the chat reopens and uses it once it arrives", async () => {
+  await withTelegramLoad(async ({ loadTelegramSdk, preloadTelegramSdk }) => {
+    preloadTelegramSdk();
+    const script = telegramScript();
     const settled = vi.fn();
-    const waitForLogin = async () => {
-      try {
-        await loadTelegramSdk();
-      } catch (error) {
-        settled(error);
-      }
-    };
-    const login = waitForLogin();
-    await vi.advanceTimersByTimeAsync(999);
-    expect(settled).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(1);
+    const login = waitForFailure(loadTelegramSdk, settled);
+    await vi.advanceTimersByTimeAsync(3000);
     await login;
     expect(settled).toHaveBeenCalledExactlyOnceWith(expect.objectContaining(unavailable));
-
-    await expect(loadTelegramSdk()).rejects.toMatchObject(unavailable);
-    expect(vi.getTimerCount()).toBe(0);
-  });
-});
-
-it("finishes the wait when the script arrives within the three seconds", async () => {
-  await withTelegramLoad(async ({ loadTelegramSdk, preloadTelegramSdk }) => {
     preloadTelegramSdk();
-    await vi.advanceTimersByTimeAsync(1000);
-    const login = loadTelegramSdk();
-    installSdk(telegramScript());
-    await expect(login).resolves.toBeUndefined();
-    expect(vi.getTimerCount()).toBe(0);
-    expect(loadTelegramSdk()).toBeNull();
-  });
-});
-
-it("uses a script that arrives after the three seconds on the next click", async () => {
-  await withTelegramLoad(async ({ loadTelegramSdk, preloadTelegramSdk }) => {
-    preloadTelegramSdk();
-    await vi.advanceTimersByTimeAsync(3000);
-    await expect(loadTelegramSdk()).rejects.toMatchObject(unavailable);
-    installSdk(telegramScript());
-    expect(loadTelegramSdk()).toBeNull();
-  });
-});
-
-it("loads again only when the chat reopens after a failure and accepts the first script late", async () => {
-  await withTelegramLoad(async ({ loadTelegramSdk, preloadTelegramSdk }) => {
-    preloadTelegramSdk();
-    const first = telegramScript();
-    preloadTelegramSdk();
-    expect(telegramScript()).toBe(first);
-
-    await vi.advanceTimersByTimeAsync(3000);
-    preloadTelegramSdk();
-    const second = telegramScript();
     expect(telegramScripts()).toHaveLength(1);
-    expect(second?.src).not.toBe(first?.src);
-
-    // A late error of the replaced script must not fail the new load.
-    first?.dispatchEvent(new Event("error"));
-    await vi.advanceTimersByTimeAsync(2999);
-    expect(telegramScript()).toBe(second);
-    const login = loadTelegramSdk();
-    installSdk(first);
-    await expect(login).resolves.toBeUndefined();
-    expect(vi.getTimerCount()).toBe(0);
+    expect(telegramScript()).toBe(script);
+    installSdk(script);
+    expect(loadTelegramSdk()).toBeNull();
   });
 });
+
+it.each(["error", "load"])(
+  "loads again when the chat reopens after a script that ended with %s and no SDK",
+  async (event) => {
+    await withTelegramLoad(async ({ loadTelegramSdk, preloadTelegramSdk }) => {
+      preloadTelegramSdk();
+      const first = telegramScript();
+      first?.dispatchEvent(new Event(event));
+      await expect(loadTelegramSdk()).rejects.toMatchObject(unavailable);
+      preloadTelegramSdk();
+      expect(telegramScripts()).toHaveLength(1);
+      expect(telegramScript()).not.toBe(first);
+      const login = loadTelegramSdk();
+      installSdk(telegramScript());
+      await expect(login).resolves.toBeUndefined();
+    });
+  },
+);
 
 it("cancels the login wait without stopping the shared load", async () => {
   await withTelegramLoad(async ({ loadTelegramSdk, preloadTelegramSdk }) => {

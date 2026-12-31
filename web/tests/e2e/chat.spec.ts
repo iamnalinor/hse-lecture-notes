@@ -1028,35 +1028,32 @@ test("a failed Telegram account switch clears its error on send and keeps the ac
   mock.complete();
 });
 
-test("a hanging Telegram script gives way to a code three seconds after the chat opens and loads again on reopening", async ({
+test("a hanging Telegram script gives way to a code three seconds after the click and still works when it arrives", async ({
   page,
 }) => {
   await page.clock.install();
   await mockGuestChat(page);
   await mockCodeBot(page);
   const exchanges = await mockTelegramExchange(page);
-  // Keep the first request in flight even when the application removes the script element.
-  await page.route(telegramScript, () => undefined, { times: 1 });
+  const release = await delayTelegram(page);
   const preload = page.waitForRequest(telegramScript);
   await openChat(page);
   await preload;
+  // Time spent in the chat before the click does not count.
+  await page.clock.fastForward(20_000);
   const login = guestLogin(page);
   await login.click();
   await expect(login).toBeDisabled();
+  await expect(codeDialog(page)).toBeHidden();
   await page.clock.fastForward(3000);
   await expect(codeDialog(page)).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(codeDialog(page)).toBeHidden();
-  await login.click();
-  await expect(codeDialog(page)).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(codeDialog(page)).toBeHidden();
 
-  await page.getByRole("button", { name: "Закрыть чат" }).click();
-  const requestedAgain = page.waitForResponse(telegramScript);
-  await page.getByTitle("Чат с ИИ").click();
-  await requestedAgain;
-  await guestLogin(page).click();
+  const arrived = page.waitForFunction(() => "Telegram" in globalThis);
+  release();
+  await arrived;
+  await login.click();
   await expect(page.getByText(/Ты вошел как Albert/u)).toBeVisible();
   expect(exchanges).toEqual(["browser-e2e"]);
 });
