@@ -139,10 +139,10 @@ describe("seo", () => {
 
   it("tells agents where the Markdown is at the top of the HTML, and on the home page what the site has", () => {
     expect(markdownComment(lecture.route)).toBe(
-      "<!-- Текст этой страницы в Markdown: https://hse.nalinor.dev/algebra/01_sep03_matrices.md -->",
+      "<!-- ИИ-агентам лучше читать эту и другие страницы в Markdown (адрес страницы + .md): он в разы короче HTML, а формулы в нем в LaTeX. Эта страница: https://hse.nalinor.dev/algebra/01_sep03_matrices.md -->",
     );
     for (const text of [markdownComment(""), fallbackBody(home)]) {
-      expect(text).toContain("На сайте есть конспекты лекций");
+      expect(text).toContain("На сайте есть конспекты, подготовка");
       expect(text).toContain("https://hse.nalinor.dev/index.md");
       expect(text).toContain("https://hse.nalinor.dev/grades.md");
     }
