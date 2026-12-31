@@ -75,7 +75,8 @@ type DialogHandle = {
 };
 
 const useCodeSubmit = (handle: DialogHandle) => {
-  const submittingRef = useRef(false);
+  // Belongs to one opening of the dialog: a request left over from a closed one does not hold the next.
+  const submittingRef = useRef<AbortController | null>(null);
 
   const handleSuccess = useCallback(
     async (account: ChatUser, controller: AbortController): Promise<void> => {
@@ -110,10 +111,10 @@ const useCodeSubmit = (handle: DialogHandle) => {
   const submitCode = useCallback(
     async (code: string): Promise<void> => {
       const controller = handle.dialogAbortRef.current;
-      if (controller === null || !handle.hasDialog || submittingRef.current) {
+      if (controller === null || !handle.hasDialog || submittingRef.current === controller) {
         return;
       }
-      submittingRef.current = true;
+      submittingRef.current = controller;
       handle.setStatus({ kind: "checking" });
       try {
         const session = await loginViaTelegramCode(code, handle.expectedLogin, controller.signal);
@@ -125,18 +126,15 @@ const useCodeSubmit = (handle: DialogHandle) => {
           handleFailure(error);
         }
       } finally {
-        submittingRef.current = false;
+        if (submittingRef.current === controller) {
+          submittingRef.current = null;
+        }
       }
     },
     [handle, handleFailure, handleSuccess],
   );
 
-  return {
-    resetSubmitting: useCallback(() => {
-      submittingRef.current = false;
-    }, []),
-    submitCode,
-  };
+  return submitCode;
 };
 
 type InternalDialog = CodeLoginDialogState & { readonly expectedLogin: null | string };
@@ -157,7 +155,8 @@ const useBotName = (
     }
     const setBot = (bot: CodeLoginBot): void => {
       if (dialogAbortRef.current === controller) {
-        setDialog((prev) => (prev === null ? null : { ...prev, bot }));
+        // An accepted code needs no bot any more: a late failure would contradict it.
+        setDialog((prev) => (prev === null || prev.status.kind === "ok" ? prev : { ...prev, bot }));
       }
     };
     setBot({ kind: "loading" });
@@ -228,7 +227,7 @@ const useCodeDialogController = ({
     await loadBot();
   }, [loadBot, openerRef]);
 
-  const { resetSubmitting, submitCode } = useCodeSubmit({
+  const submitCode = useCodeSubmit({
     dialogAbortRef,
     expectedLogin: dialog?.expectedLogin ?? null,
     hasDialog: dialog !== null,
@@ -248,9 +247,8 @@ const useCodeDialogController = ({
 
   const close = useCallback(() => {
     resetPreference();
-    resetSubmitting();
     teardown();
-  }, [resetPreference, resetSubmitting, teardown]);
+  }, [resetPreference, teardown]);
 
   return { clearStatus, close, dialog, loadBot, start, submitCode };
 };

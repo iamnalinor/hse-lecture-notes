@@ -191,7 +191,7 @@ test("blocked Telegram: guest gets an answer, logs in by code, and makes no Tele
   const dialog = page.getByRole("dialog", { name: "Вход через Telegram" });
   await expect(dialog).toBeVisible();
   hasFailedLoginSdkLoad = true;
-  await expect(dialog.getByText("@hse_notes_bot")).toBeVisible();
+  await expect(dialog.getByText("@hse_notes_bot", { exact: true })).toBeVisible();
   await expect(dialog.locator("a")).toHaveCount(0);
 
   let allowanceRequests = 0;

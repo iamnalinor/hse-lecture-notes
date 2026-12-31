@@ -53,7 +53,12 @@ export const StatusMessage = ({
     return (
       <>
         {`Не удалось проверить код: ${status.detail.replace(/\.$/u, "")}. `}
-        <button className="ai-code-retry" onClick={onRetry} type="button">
+        <button
+          aria-label="Повторить проверку кода"
+          className="ai-code-retry"
+          onClick={onRetry}
+          type="button"
+        >
           Повторить
         </button>
       </>

@@ -74,7 +74,7 @@ it("takes a code before the bot is named, and keeps it when naming the bot fails
   state.codeLogin = { bot: { kind: "loading" }, status: IDLE_STATUS };
   const view = render(dialogOf());
   const input = screen.getByLabelText("Код из Telegram");
-  expect(screen.getByText("Узнаем имя бота…")).toBeInTheDocument();
+  const announcement = screen.getByText("Узнаем имя бота…", { selector: "[role=status]" });
   expect(input).toHaveFocus();
   fireEvent.change(input, { target: { value: "123" } });
 
@@ -83,16 +83,25 @@ it("takes a code before the bot is named, and keeps it when naming the bot fails
   expect(screen.getByRole("alert")).toHaveTextContent(
     "Не удалось узнать имя бота: HTTP 503. Повторить",
   );
-  const retry = screen.getByRole("button", { name: "Повторить" });
+  const retry = screen.getByRole("button", { name: "Повторить загрузку имени бота" });
+  const field = retry.closest(".ai-code-bot-field");
   retry.focus();
   fireEvent.click(retry);
   expect(state.retryCodeBot).toHaveBeenCalledOnce();
-  expect(input).toHaveFocus();
+  expect(field).toHaveFocus();
 
   state.codeLogin = { bot: BOT, status: IDLE_STATUS };
   view.rerender(dialogOf());
   expect(screen.getByText("@hse_notes_bot")).toBeInTheDocument();
+  expect(announcement).toHaveTextContent("Имя бота: @hse_notes_bot");
   expect(input).toHaveValue("123");
+});
+
+it("shows nothing about the bot next to an accepted code", () => {
+  state.codeLogin = { bot: { kind: "failed", detail: "HTTP 503" }, status: { kind: "ok" } };
+  render(dialogOf());
+  expect(screen.getByText("Готово, входим")).toBeInTheDocument();
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 });
 
 it.each(["482 915", "482-915", "Код: 482 915"])(
@@ -148,7 +157,7 @@ it("shows rate-limit wait in Russian minutes and offers retry on network failure
     "Не удалось проверить код: Сервер недоступен. Повторить",
   );
 
-  fireEvent.click(screen.getByRole("button", { name: "Повторить" }));
+  fireEvent.click(screen.getByRole("button", { name: "Повторить проверку кода" }));
   expect(state.submitLoginCode).toHaveBeenCalledTimes(2);
   expect(state.submitLoginCode).toHaveBeenLastCalledWith("482915");
 });

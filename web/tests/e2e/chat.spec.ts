@@ -1003,7 +1003,7 @@ test("the guest limit offers a code login when the Telegram script fails", async
   await expect(login).toBeFocused();
 });
 
-test("a failed Telegram account switch clears its error on send and keeps the account", async ({
+test("a failed account switch explains itself in the code dialog and keeps the account", async ({
   page,
 }) => {
   const mock = await mockChat(page, { isEmptyThread: true });
@@ -1017,13 +1017,16 @@ test("a failed Telegram account switch clears its error on send and keeps the ac
   await expect(change).toBeDisabled();
   await expect(change).toHaveAttribute("aria-busy", "true");
   release();
-  const error = page.getByText(/^Не удалось открыть вход по коду/u);
-  await expect(error).toBeVisible();
+  const dialog = codeDialog(page);
+  await expect(dialog.getByRole("alert")).toContainText("Не удалось узнать имя бота");
+  await expect(dialog.getByRole("button", { name: "Повторить загрузку имени бота" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
   await expect(change).toBeEnabled();
+  await expect(change).toBeFocused();
   await input.fill(userQuestion);
   await input.press("Enter");
   await mock.received;
-  await expect(error).toBeHidden();
   expect(mock.sent[0]).toMatchObject({ sessionToken: "session-e2e", text: userQuestion });
   mock.complete();
 });

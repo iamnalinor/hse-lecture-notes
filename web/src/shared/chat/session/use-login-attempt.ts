@@ -124,7 +124,10 @@ export const useLoginAttempt = (isOpen: boolean, hooks: TurnstileHooks) => {
     }
     activeRef.current = null;
     setAttempt(result.attempt);
-    return result.outcome;
+    // The chat was closed meanwhile: a login finished in the popup still counts, a new dialog does not open.
+    return controller.signal.aborted && result.outcome.kind === "fallback_code"
+      ? { kind: "cancelled" }
+      : result.outcome;
   }, [hooks]);
 
   const current = attempt?.loginKey === readLoginKey() ? attempt : null;

@@ -282,3 +282,93 @@ it("opens the dialog before the bot is named, and closing the panel closes it fo
   expect(chat.current.isLoginBusy).toBe(false);
   expect(chat.current.codeLogin).toBeNull();
 });
+
+it("submits a code after the panel was reopened while an earlier code was still being checked", async () => {
+  const chat = await openChat();
+  vi.mocked(fetchTelegramCodeBot).mockResolvedValue("hse_notes_bot");
+  vi.mocked(loginViaTelegram).mockRejectedValue(new TelegramLoginError("blocked"));
+  await act(() => chat.current.login());
+  const earlier = Promise.withResolvers<never>();
+  const later = Promise.withResolvers<never>();
+  vi.mocked(loginViaTelegramCode)
+    .mockReturnValueOnce(earlier.promise)
+    .mockReturnValueOnce(later.promise);
+  const submit = async (code: string) => {
+    await act(async () => {
+      void chat.current.submitLoginCode?.(code);
+      await Promise.resolve();
+    });
+  };
+  await submit("111111");
+  act(() => {
+    chat.current.close();
+  });
+  await act(async () => {
+    chat.current.toggle();
+    await Promise.resolve();
+  });
+  await act(() => chat.current.login());
+  await submit("222222");
+  expect(loginViaTelegramCode).toHaveBeenCalledTimes(2);
+
+  // The end of the earlier request neither shows in the new dialog nor lets its code go twice.
+  await act(async () => {
+    earlier.reject(new Error("aborted"));
+    await Promise.resolve();
+  });
+  expect(chat.current.codeLogin?.status).toEqual({ kind: "checking" });
+  await submit("222222");
+  expect(loginViaTelegramCode).toHaveBeenCalledTimes(2);
+});
+
+it("opens no dialog when Telegram turns out to be blocked after the chat was closed", async () => {
+  const chat = await openChat();
+  const popup = Promise.withResolvers<never>();
+  vi.mocked(loginViaTelegram).mockReturnValueOnce(popup.promise);
+  let login: Promise<void> | undefined;
+  await act(async () => {
+    login = chat.current.login();
+    await Promise.resolve();
+  });
+  act(() => {
+    chat.current.close();
+  });
+  await act(async () => {
+    popup.reject(new TelegramLoginError("blocked"));
+    await login;
+  });
+  expect(chat.current.codeLogin).toBeNull();
+  expect(chat.current.isLoginBusy).toBe(false);
+  expect(fetchTelegramCodeBot).not.toHaveBeenCalled();
+});
+
+it("ignores a late failure of the bot name once the code is accepted", async () => {
+  const signedIn = { ...allowance, tier: "student" as const, user: { id: 9, name: "Нина" } };
+  vi.mocked(loginViaTelegramCode).mockImplementationOnce(() => {
+    seedChatAuth({ ...signedIn, sessionToken: "code-session" });
+    return Promise.resolve(signedIn);
+  });
+  const chat = await openChat();
+  vi.mocked(loginViaTelegram).mockRejectedValueOnce(new TelegramLoginError("blocked"));
+  const bot = Promise.withResolvers<string>();
+  vi.mocked(fetchTelegramCodeBot).mockReturnValueOnce(bot.promise);
+  await act(async () => {
+    void chat.current.login();
+    await Promise.resolve();
+  });
+  await vi.waitFor(() => {
+    expect(chat.current.codeLogin?.bot).toEqual({ kind: "loading" });
+  });
+  await act(async () => {
+    void chat.current.submitLoginCode?.("482915");
+    await Promise.resolve();
+  });
+  await vi.waitFor(() => {
+    expect(chat.current.codeLogin?.status).toEqual({ kind: "ok" });
+  });
+  await act(async () => {
+    bot.reject(new Error("HTTP 503"));
+    await Promise.resolve();
+  });
+  expect(chat.current.codeLogin?.bot).toEqual({ kind: "loading" });
+});

@@ -238,9 +238,8 @@ export const CodeLoginDialog = ({
         <Fragment key={opening}>
           <BotSteps
             bot={content.bot}
+            isAccepted={content.status.kind === "ok"}
             onRetry={() => {
-              // The pressed button goes away: the focus moves to where it was before.
-              document.querySelector<HTMLElement>("#ai-code-input")?.focus({ preventScroll: true });
               void retryCodeBot();
             }}
           />

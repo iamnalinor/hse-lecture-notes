@@ -176,34 +176,38 @@ const completeTelegramAuth = async (
     readonly onFailure: (res: ApiResult) => Error;
   },
 ): Promise<{ readonly user: ChatUser; readonly tier: ChatTier }> =>
-  await withChatLock("telegram-login", async () => {
-    const auth = assertSameSession(expectedLogin);
-    const res = await apiJson(
-      request.path,
-      {
-        body: JSON.stringify(request.payload),
-        headers: { "Content-Type": "application/json" },
-        method: "POST",
-        ...(request.signal !== undefined && { signal: request.signal }),
-      },
-      { auth, shouldSendSession: false },
-    );
-    if (!res.ok) {
-      throw request.onFailure(res);
-    }
-    const session = TelegramSessionSchema.parse(res.data);
-    // The verified browser owns the allowance. The session supplies the new account and tier.
-    await replaceChatAuth(expectedLogin, (current) => {
-      // The dialog may have been closed while this waited for another tab's lock.
-      request.signal?.throwIfAborted();
-      return current.browserToken === session.browserToken &&
-        current.allowanceToken !== null &&
-        current.allowanceExpiresAt > Date.now()
-        ? { ...current, ...session }
-        : { ...session, allowanceToken: null, allowanceExpiresAt: 0 };
-    });
-    return session;
-  });
+  await withChatLock(
+    "telegram-login",
+    async () => {
+      const auth = assertSameSession(expectedLogin);
+      const res = await apiJson(
+        request.path,
+        {
+          body: JSON.stringify(request.payload),
+          headers: { "Content-Type": "application/json" },
+          method: "POST",
+          ...(request.signal !== undefined && { signal: request.signal }),
+        },
+        { auth, shouldSendSession: false },
+      );
+      if (!res.ok) {
+        throw request.onFailure(res);
+      }
+      const session = TelegramSessionSchema.parse(res.data);
+      // The verified browser owns the allowance. The session supplies the new account and tier.
+      await replaceChatAuth(expectedLogin, (current) => {
+        // The dialog may have been closed while this waited for another tab's lock.
+        request.signal?.throwIfAborted();
+        return current.browserToken === session.browserToken &&
+          current.allowanceToken !== null &&
+          current.allowanceExpiresAt > Date.now()
+          ? { ...current, ...session }
+          : { ...session, allowanceToken: null, allowanceExpiresAt: 0 };
+      });
+      return session;
+    },
+    request.signal,
+  );
 
 export const fetchTelegramCodeBot = async (signal?: AbortSignal): Promise<string> => {
   const res = await apiJson(
