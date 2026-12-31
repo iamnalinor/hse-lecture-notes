@@ -3,6 +3,7 @@ course: algebra
 lecture: 16
 date: 2027-01-13
 title: Группы. Подгруппы. Гомоморфизмы и изоморфизмы
+topic: groups
 ---
 
 # Контекст

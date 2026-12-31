@@ -3,6 +3,7 @@ course: aiya
 lecture: 10
 date: 2027-01-26
 title: Структуры, объединения, битовые поля, перечисления
+topic: functions-structures
 ---
 
 # Контекст

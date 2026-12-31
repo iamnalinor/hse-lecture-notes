@@ -3,6 +3,7 @@ course: calculus
 lecture: 12
 date: 2026-11-27
 title: Правила дифференцирования, дифференциал, односторонние производные. Теоремы Ферма, Ролля и Лагранжа
+topic: derivatives
 synced: [lecture, seminars]
 ---
 

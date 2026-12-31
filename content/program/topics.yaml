@@ -1,0 +1,57 @@
+# yaml-language-server: $schema=../../pipeline/schemas/topics.schema.json
+# Темы лекций по курсам, по порядку. Лекция называет свою тему полем `topic` во front matter (context/markup.md §1).
+algebra:
+  - id: matrices
+    title: Матрицы и определители
+  - id: linear-systems
+    title: Ранг и СЛАУ
+  - id: complex-polynomials-vectors
+    title: Комплексные числа, многочлены и векторы
+  - id: groups
+    title: Группы
+  - id: rings-fields
+    title: Кольца и поля
+  - id: linear-spaces
+    title: Линейные пространства и формы
+
+calculus:
+  - id: logic-combinatorics
+    title: Логика и комбинаторика
+  - id: sequence-limits
+    title: Предел последовательности
+  - id: function-limits
+    title: Предел функции и непрерывность
+  - id: derivatives
+    title: Производная
+  - id: integrals
+    title: Интеграл
+
+discrete:
+  - id: logic-induction
+    title: Логика и индукция
+  - id: number-theory
+    title: Теория чисел
+  - id: sets
+    title: Множества
+  - id: relations-functions
+    title: Отношения и функции
+  - id: combinatorics
+    title: Комбинаторика
+  - id: graphs
+    title: Графы
+  - id: sequences-sums
+    title: Последовательности и суммы
+
+aiya:
+  - id: computability
+    title: Вычислимость
+  - id: c-basics
+    title: Основы C
+  - id: arrays-pointers
+    title: Массивы, строки и указатели
+  - id: functions-structures
+    title: Функции и структуры
+
+cpp:
+  - id: toolchain
+    title: Сборка и препроцессор

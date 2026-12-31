@@ -3,6 +3,7 @@ course: calculus
 lecture: 10
 date: 2026-11-13
 title: Свойства непрерывных функций. Теоремы о промежуточном значении и Вейерштрасса. Обратная функция
+topic: function-limits
 synced: [lecture, seminars]
 ---
 

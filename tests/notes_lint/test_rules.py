@@ -55,6 +55,9 @@ TIKZ_END = "\\end{tikzpicture}\n"
 @pytest.mark.parametrize(
     ("old", "new", "expected"),
     [
+        ("topic: matrices\n", "", "topic=None: name a topic of the course from topics.yaml: matrices, "),
+        ("topic: matrices", "topic: integrals", "topic='integrals': name a topic of the course"),
+        ("# Итоги", "слово " * 15_000 + "\n\n# Итоги", "AI agents read at most 90000 at once"),
         ("date: 2026-09-03", "date: 20260903", "date=20260903 is not in YYYY-MM-DD format"),
         ("date: 2026-09-03", "date: 2026-09-03 10:00:00", "is not in YYYY-MM-DD format"),
         ("date: 2026-09-03", 'date: "2026-02-30"', "no such date"),
@@ -204,7 +207,9 @@ def test_extra_note_with_a_wrong_date(demo: Path):
     extra = demo / "extra" / "vvpi" / "01_sep03_matrices.md"
     extra.parent.mkdir(parents=True)
     extra.write_text(
-        text.replace("course: algebra", "course: vvpi\ncourse_name: ВВПИ").replace("2026-09-03", "завтра"),
+        text.replace("course: algebra", "course: vvpi\ncourse_name: ВВПИ")
+        .replace("topic: matrices\n", "")
+        .replace("2026-09-03", "завтра"),
         encoding="utf-8",
     )
     res = lint(demo, str(extra))

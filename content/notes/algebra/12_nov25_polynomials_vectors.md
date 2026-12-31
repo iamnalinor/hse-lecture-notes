@@ -3,6 +3,7 @@ course: algebra
 lecture: 12
 date: 2026-11-25
 title: Теорема Безу, многочлены над C и R, формулы Виета. Векторы, скалярное произведение, матрица Грама
+topic: complex-polynomials-vectors
 synced: [lecture]
 ---
 

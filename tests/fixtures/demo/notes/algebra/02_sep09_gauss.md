@@ -3,6 +3,7 @@ course: algebra
 lecture: 2
 date: 2026-09-09
 title: Метод Гаусса
+topic: matrices
 ---
 
 # Контекст

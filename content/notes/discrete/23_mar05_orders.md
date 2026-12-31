@@ -3,6 +3,7 @@ course: discrete
 lecture: 23
 date: 2027-03-05
 title: Порядки
+topic: relations-functions
 ---
 
 # Контекст

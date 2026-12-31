@@ -3,6 +3,7 @@ course: algebra
 lecture: 22
 date: 2027-02-24
 title: Шифрование с открытым ключом. Кольца, делители нуля, поля
+topic: rings-fields
 ---
 
 # Контекст

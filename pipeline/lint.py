@@ -19,7 +19,7 @@ from notes_build import curriculum, pud, ticket_bank
 from notes_build.common import CONFIG, CONTENT, BuildError, BuildPaths, Doc, discover, discover_extra
 from notes_build.legal import lint_legal
 from notes_lint.common import Report, font_glyphs, parse_day
-from notes_lint.notes import NOTE_FIELDS, lint_notes
+from notes_lint.notes import EXTRA_FIELDS, lint_notes
 from notes_lint.prep import lint_prep
 from notes_lint.reference import lint_theory
 
@@ -80,7 +80,7 @@ def main() -> int:
             continue
         checked.add(d.path.resolve())
         if d in extra:
-            lint_notes(d.path, d.rel, extra_config(cfg, d), labels, rep, (*NOTE_FIELDS, "course_name"))
+            lint_notes(d.path, d.rel, extra_config(cfg, d), labels, rep, EXTRA_FIELDS)
         elif d.kind == "notes":
             lint_notes(d.path, d.rel, cfg, labels, rep)
         elif d.kind == "prep":

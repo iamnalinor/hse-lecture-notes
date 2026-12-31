@@ -19,6 +19,7 @@ PATTERNS = {
     "content/prep/*/*-bank.yaml": "ticket-bank",
     "content/program/course-names.json": "course-names",
     "content/program/curriculum-*.yaml": "curriculum",
+    "content/program/topics.yaml": "topics",
     "content/pud/*.yaml": "pud",
     "tests/fixtures/demo/pud/*.yaml": "pud",
     "pipeline/templates/courses.json": "courses",

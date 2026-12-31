@@ -3,6 +3,7 @@ course: discrete
 lecture: 13
 date: 2026-12-04
 title: "Множества: аксиомы, равенство, выделение"
+topic: sets
 synced: [lecture]
 ---
 

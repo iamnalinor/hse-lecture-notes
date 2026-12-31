@@ -34,6 +34,15 @@ const SKIPPED = new Set([
 ]);
 const encode = (text: string): Uint8Array<ArrayBuffer> => new TextEncoder().encode(text);
 
+/**
+Of the Markdown files only the one at the address of a page (`<path>.md`) is kept: not its second copy
+(`<path>/index.md`), the parts of a long page or the syllabi in `data/`.
+*/
+const isPageMarkdown = (file: string, files: readonly string[]): boolean =>
+  !file.endsWith(".md") ||
+  file === "index.md" ||
+  files.includes(file.replace(/\.md$/u, "/index.html"));
+
 const allFiles = async (): Promise<string[]> => {
   const entries = await readdir(DIST, { recursive: true, withFileTypes: true });
   return entries
@@ -42,15 +51,12 @@ const allFiles = async (): Promise<string[]> => {
       path.relative(DIST, path.join(entry.parentPath, entry.name)).split(path.sep).join("/"),
     )
     .filter(
-      (file) =>
+      (file, _at, files) =>
         !SKIPPED.has(file) &&
         !file.startsWith("bj/") &&
         !file.startsWith("pdf/") &&
         !file.startsWith("og/") &&
-        // Copied to the addresses of the pages by spa-fallback.ts.
-        !/^data\/pud\/.+\.md$/u.test(file) &&
-        // The second copy of the Markdown of a page (`<path>.md`).
-        !file.endsWith("/index.md"),
+        isPageMarkdown(file, files),
     )
     .toSorted((a, b) => a.localeCompare(b));
 };

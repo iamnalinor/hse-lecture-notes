@@ -3,6 +3,7 @@ course: discrete
 lecture: 21
 date: 2027-02-19
 title: Размещения и сочетания. Бином Ньютона
+topic: combinatorics
 ---
 
 # Контекст

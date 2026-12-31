@@ -3,6 +3,7 @@ course: aiya
 lecture: 9
 date: 2027-01-19
 title: Возврат из функции, рекурсия, указатели на функции
+topic: functions-structures
 ---
 
 # Контекст

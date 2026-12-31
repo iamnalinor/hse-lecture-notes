@@ -4,6 +4,8 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 from notes_build.common import SYNCED_PARTS, read_front_matter
+from notes_build.topics import FILE as TOPICS_FILE
+from notes_build.topics import topic_ids
 
 from .common import (
     EQ_LABEL_RE,
@@ -34,9 +36,12 @@ MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", 
 FILE_RE = re.compile(r"^(\d{2})_([a-z]{3})(\d{2})_([a-z0-9]+(?:_[a-z0-9]+){0,2})$")
 LABEL_RE = re.compile(r"^(def|ax|thm|lem|prop|cor|ex|rem|prob|fig|eq|sec):lec(\d{2}):[a-z0-9][a-z0-9-]*$")
 REQUIRED_META = ["course", "lecture", "date", "title"]
-NOTE_FIELDS = (*REQUIRED_META, "synced")
+NOTE_FIELDS = (*REQUIRED_META, "topic", "synced")
+EXTRA_FIELDS = (*REQUIRED_META, "synced", "course_name")  # a course outside the catalog has no topics
 REMOVED_FIELDS = ("basis", "based_on")
 SUMMARY_ITEMS = range(3, 9)
+# Page readers of AI agents cut a text at 100 000 characters. `MAX_CHARS` in `web/scripts/markdown-parts.ts`.
+MAX_CHARS = 90_000
 
 
 def check_name_and_date(
@@ -120,6 +125,20 @@ def _check_synced(rep: Report, rel: str, meta: Meta) -> None:
             f"synced={synced!r}: allowed: synced: [lecture] or synced: [lecture, seminars] "
             "(seminar check only together with the lecture); if not checked, remove the field",
         )
+
+
+def _check_topic(rep: Report, rel: str, meta: Meta, course: str) -> None:
+    allowed = topic_ids(course)
+    if meta.get("topic") not in allowed:
+        rep.err(
+            rel,
+            f"topic={meta.get('topic')!r}: name a topic of the course from {TOPICS_FILE.name}: {', '.join(allowed)}",
+        )
+
+
+def _check_length(rep: Report, rel: str, text: str) -> None:
+    if len(text) > MAX_CHARS:
+        rep.err(rel, f"{len(text)} characters, AI agents read at most {MAX_CHARS} at once: shorten the note")
 
 
 def _check_label(rep: Report, rel: str, ident: str, prefix: str, lec_nn: str | None) -> None:
@@ -330,10 +349,14 @@ def lint_notes(
     check_fields(rep, rel, {k: v for k, v in meta.items() if k not in REMOVED_FIELDS}, fields)
     check_name_and_date(rep, rel, path, meta, cfg, course)
     _check_synced(rep, rel, meta)
+    if "topic" in fields:
+        _check_topic(rep, rel, meta, course)
 
     lecture = meta.get("lecture")
     lec_nn = f"{lecture:02d}" if type(lecture) is int else None
-    check_attribute_slashes(rep, rel, path.read_text(encoding="utf-8"))
+    text = path.read_text(encoding="utf-8")
+    _check_length(rep, rel, text)
+    check_attribute_slashes(rep, rel, text)
     blocks = ast_of(path)["blocks"]
     sec = check_sections(rep, rel, blocks, cfg["courses"][course]["has_practice"])
 

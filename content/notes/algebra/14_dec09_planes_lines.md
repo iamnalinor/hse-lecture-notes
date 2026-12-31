@@ -3,6 +3,7 @@ course: algebra
 lecture: 14
 date: 2026-12-09
 title: Прямоугольная декартова система координат. Плоскости и прямые в пространстве
+topic: complex-polynomials-vectors
 synced: [lecture]
 ---
 

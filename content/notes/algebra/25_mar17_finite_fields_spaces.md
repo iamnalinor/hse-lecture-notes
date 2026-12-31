@@ -3,6 +3,7 @@ course: algebra
 lecture: 25
 date: 2027-03-17
 title: Конечные поля. Линейные пространства, базис и размерность
+topic: rings-fields
 ---
 
 # Контекст

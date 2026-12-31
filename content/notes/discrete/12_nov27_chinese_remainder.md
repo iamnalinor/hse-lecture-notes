@@ -3,6 +3,7 @@ course: discrete
 lecture: 12
 date: 2026-11-27
 title: Системы сравнений и китайская теорема об остатках
+topic: number-theory
 synced: [lecture]
 ---
 

@@ -3,6 +3,7 @@ course: algebra
 lecture: 11
 date: 2026-11-18
 title: Свойства комплексных чисел, сопряжение. Тригонометрическая форма, корни n-й степени, формула Эйлера. Основная теорема алгебры
+topic: complex-polynomials-vectors
 synced: [lecture]
 ---
 

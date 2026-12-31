@@ -3,6 +3,7 @@ course: discrete
 lecture: 25
 date: 2027-03-19
 title: "Графы: основные понятия"
+topic: graphs
 ---
 
 # Контекст
