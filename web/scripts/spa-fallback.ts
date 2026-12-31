@@ -21,11 +21,12 @@ import {
   escapeHtml,
   fallbackBody,
   headTags,
+  hubMarkdown,
   type LlmsSection,
   llmsTxt,
-  markdownUrl,
+  markdownComment,
+  markdownList,
   pageTitle,
-  pageUrl,
   robotsTxt,
   SITE_DESCRIPTION,
   SITE_KEYWORDS,
@@ -56,7 +57,7 @@ const imageBase = process.env["PREVIEW_URL"];
 const git = (...args: string[]): string =>
   Bun.spawnSync(["git", ...args], { cwd: fileURLToPath(repo) }).stdout.toString();
 
-const CONTENT_DIRS = ["notes", "theory", "prep", "pud", "legal", "extra"];
+const CONTENT_DIRS = ["notes", "theory", "prep", "pud", "legal", "extra", "agents"];
 
 const changedSource = (change: string) => {
   const [status = "", from = "", to = from] = change.split("\t", 3);
@@ -149,6 +150,7 @@ const render = async (
   const steps: [RegExp | string, (open: string, close: string) => string][] = [
     ['<html lang="ru">', () => `<html lang="ru"${prerenderRoute}>`],
     ['<template id="entry-panels"></template>', () => (markup === undefined ? "" : entryMarkup)],
+    ["<head>", () => `<head>\n    ${markdownComment(page.route)}`],
     [TITLE, () => `<title>${fullTitle}</title>`],
     [DESCRIPTION, (open, close) => `${open}${text}${close}`],
     [OG_DESCRIPTION, (open, close) => `${open}${text}${close}`],
@@ -269,27 +271,19 @@ const lectureNeighbours = (
   ...(at < lectures.length - 1 && { next: lectures[at + 1] }),
 });
 
-/** A page as Markdown: its source with front matter, or for a course page the list of its pages. */
+/** A page as Markdown: its source with front matter, or the list of the pages under it, or both. */
 const markdownOf = async (page: SitePage, children: readonly SitePage[]): Promise<string> => {
   if (page.source?.startsWith("pud/") === true) {
     // A syllabus is written as data: the build has made its Markdown.
     return await Bun.file(new URL(`data/${page.source.replace(/yaml$/u, "md")}`, dist)).text();
   }
   if (page.source !== undefined) {
-    return await Bun.file(new URL(`content/${page.source}`, repo)).text();
+    const source = await Bun.file(new URL(`content/${page.source}`, repo)).text();
+    return children.length === 0
+      ? source
+      : `${source.trimEnd()}\n\n## Страницы раздела\n\n${markdownList(children)}\n`;
   }
-  return [
-    `# ${page.name}`,
-    "",
-    `> ${page.description}`,
-    "",
-    `Страница: ${pageUrl(page.route)}`,
-    "",
-    ...children.map(
-      (child) => `- [${child.name}](${markdownUrl(child.route)}): ${child.description}`,
-    ),
-    "",
-  ].join("\n");
+  return hubMarkdown(page, children);
 };
 
 const extra = extraPages(await readExtraDocs(dist), sourceDates);

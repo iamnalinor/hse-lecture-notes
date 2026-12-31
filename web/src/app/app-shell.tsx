@@ -19,6 +19,7 @@ import { useHasChanged } from "#web/shared/ui/use-has-changed.ts";
 import { ContestLoading } from "./contest-loading.tsx";
 import { GreekHint } from "./greek-hint.tsx";
 import { LazyChat } from "./lazy-chat.tsx";
+import { MarkdownHint } from "./markdown-hint.tsx";
 import { SCROLL_POSITIONS_KEY } from "./scroll-restoration.ts";
 
 const Skeleton = ({ pathname }: { readonly pathname: string }) => {
@@ -130,6 +131,7 @@ export const AppShell = () => {
       </TopBar>
       {/* The section's screens bring their own `<main>`; the workspace is as tall as the screen under the header. */}
       <ContentFrame as={isContests ? "div" : "main"}>
+        {!isContests && <MarkdownHint pathname={location.pathname} />}
         {isSwitching ? (
           <Skeleton pathname={pending} />
         ) : (

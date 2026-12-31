@@ -171,6 +171,7 @@ describe("syllabus pages", () => {
       { modified: "2026-12-20", route: "programs/calculus" },
       { route: "programs/russian" },
     ]);
+    expect(sections.at(-1)?.pages[0]).toMatchObject({ source: "agents/grades.md" });
     // Without grading rules there is nothing to calculate.
     expect(sections.at(-1)?.pages.map((page) => page.route)).toEqual([
       "grades",

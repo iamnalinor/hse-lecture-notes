@@ -6,6 +6,7 @@ import {
   fallbackBody,
   headTags,
   llmsTxt,
+  markdownComment,
   markdownUrl,
   pageUrl,
   robotsTxt,
@@ -133,6 +134,21 @@ describe("seo", () => {
     expect(fallbackBody(home)).not.toContain("Страницы раздела");
     expect(headTags(lecture)).toContain(
       '<link rel="alternate" type="text/plain" href="https://hse.nalinor.dev/llms.txt" title="llms.txt" />',
+    );
+  });
+
+  it("tells agents where the Markdown is at the top of the HTML, and on the home page what the site has", () => {
+    expect(markdownComment(lecture.route)).toBe(
+      "<!-- Текст этой страницы в Markdown: https://hse.nalinor.dev/algebra/01_sep03_matrices.md -->",
+    );
+    for (const text of [markdownComment(""), fallbackBody(home)]) {
+      expect(text).toContain("На сайте есть конспекты лекций");
+      expect(text).toContain("https://hse.nalinor.dev/index.md");
+      expect(text).toContain("https://hse.nalinor.dev/grades.md");
+    }
+    // The start of the list: an agent may not read hundreds of lines down to the section.
+    expect(llmsTxt("Конспекты", []).split("\n").slice(0, 7).join("\n")).toContain(
+      "https://hse.nalinor.dev/grades.md",
     );
   });
 
