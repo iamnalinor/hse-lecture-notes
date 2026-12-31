@@ -52,12 +52,12 @@ import {
 
 const dist = new URL("../dist/", import.meta.url);
 const repo = new URL("../../", import.meta.url);
-const imageBase = process.env["PREVIEW_URL"];
+const deployBase = process.env["PREVIEW_URL"];
 
 const git = (...args: string[]): string =>
   Bun.spawnSync(["git", ...args], { cwd: fileURLToPath(repo) }).stdout.toString();
 
-const CONTENT_DIRS = ["notes", "theory", "prep", "pud", "legal", "extra", "agents"];
+const CONTENT_DIRS = ["notes", "theory", "prep", "pud", "legal", "extra"];
 
 const changedSource = (change: string) => {
   const [status = "", from = "", to = from] = change.split("\t", 3);
@@ -150,18 +150,18 @@ const render = async (
   const steps: [RegExp | string, (open: string, close: string) => string][] = [
     ['<html lang="ru">', () => `<html lang="ru"${prerenderRoute}>`],
     ['<template id="entry-panels"></template>', () => (markup === undefined ? "" : entryMarkup)],
-    ["<head>", () => `<head>\n    ${markdownComment(page.route)}`],
+    ["<head>", () => `<head>\n    ${markdownComment(page.route, deployBase)}`],
     [TITLE, () => `<title>${fullTitle}</title>`],
     [DESCRIPTION, (open, close) => `${open}${text}${close}`],
     [OG_DESCRIPTION, (open, close) => `${open}${text}${close}`],
     [OG_TITLE, (open, close) => `${open}${isHome ? SITE_NAME : title}${close}`],
-    ["</head>", () => `  ${headTags(page, imageBase)}\n  </head>`],
+    ["</head>", () => `  ${headTags(page, deployBase)}\n  </head>`],
     [
       EMPTY_ROOT,
       () =>
         markup === undefined
-          ? `${ROOT}${fallbackBody(page, { children, neighbours })}</div>`
-          : `<div id="root" data-route="${escapeHtml(page.route)}">${markup}</div>${fallbackBody(page, { children, neighbours, linksOnly: true })}`,
+          ? `${ROOT}${fallbackBody(page, { base: deployBase, children, neighbours })}</div>`
+          : `<div id="root" data-route="${escapeHtml(page.route)}">${markup}</div>${fallbackBody(page, { base: deployBase, children, neighbours, linksOnly: true })}`,
     ],
   ];
   let html = shell;
@@ -281,9 +281,9 @@ const markdownOf = async (page: SitePage, children: readonly SitePage[]): Promis
     const source = await Bun.file(new URL(`content/${page.source}`, repo)).text();
     return children.length === 0
       ? source
-      : `${source.trimEnd()}\n\n## Страницы раздела\n\n${markdownList(children)}\n`;
+      : `${source.trimEnd()}\n\n## Страницы раздела\n\n${markdownList(children, deployBase)}\n`;
   }
-  return hubMarkdown(page, children);
+  return hubMarkdown(page, children, deployBase);
 };
 
 const extra = extraPages(await readExtraDocs(dist), sourceDates);
@@ -310,23 +310,20 @@ await Promise.all([
     await Bun.write(new URL("index.html", dist), await render(site, { children: courses }));
   })(),
   Bun.write(new URL("index.md", dist), llms),
-  // The course page comes first in its section and lists the Markdown of the rest.
+  // The course page comes first in its section and lists the Markdown of the rest; the calculator, of its courses.
   ...sections.map(async (section) => {
     const [coursePage, ...children] = section.pages;
     const lectures = children.filter((page) => page.source?.startsWith("notes/") === true);
     for (const page of section.pages) {
       const at = lectures.indexOf(page);
-      const html = await render(
-        page,
+      const under =
         page === coursePage
-          ? { children }
-          : { neighbours: at === -1 ? {} : lectureNeighbours(lectures, at) },
-      );
+          ? children
+          : children.filter((child) => child.crumbs.at(-1)?.route === page.route);
+      const neighbours = at === -1 ? {} : lectureNeighbours(lectures, at);
+      const html = await render(page, { children: under, neighbours });
       await Bun.write(new URL(`${page.route}/index.html`, dist), html);
-      await Bun.write(
-        new URL(`${page.route}.md`, dist),
-        await markdownOf(page, page === coursePage ? children : []),
-      );
+      await Bun.write(new URL(`${page.route}.md`, dist), await markdownOf(page, under));
     }
   }),
   ...extra.map(async (page) => {

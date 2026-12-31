@@ -323,6 +323,8 @@
   color: var(--faint);
 }
 .ai-code-bot-field {
+  /* The copy button and the borders: the card keeps its height when the name arrives. */
+  min-height: 46px;
   margin-top: 6px;
 }
 .ai-code-bot-field .ai-agent-url {

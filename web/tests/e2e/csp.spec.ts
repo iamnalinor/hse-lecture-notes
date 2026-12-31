@@ -64,9 +64,12 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
+/** The site adds a query against the browser cache. */
+const telegramScript = "https://oauth.telegram.org/js/telegram-login.js*";
+
 test("home, Analytics and chat widgets load under CSP", async ({ page }) => {
   const violations = await observe(page);
-  await page.route("https://oauth.telegram.org/js/telegram-login.js", async (route) => {
+  await page.route(telegramScript, async (route) => {
     await route.fulfill({
       contentType: "text/javascript",
       body: 'window.Telegram={Login:{auth(){}}}; document.body.dataset.telegramReady="true";',
@@ -88,7 +91,7 @@ test("home, Analytics and chat widgets load under CSP", async ({ page }) => {
     });
   });
   const analytics = page.waitForResponse("https://www.google-analytics.com/g/collect");
-  const telegram = page.waitForResponse("https://oauth.telegram.org/js/telegram-login.js");
+  const telegram = page.waitForResponse(telegramScript);
   const widget = page.waitForResponse("https://challenges.cloudflare.com/widget");
   await page.goto(site);
   await expect(page.locator("[data-page]")).toBeVisible();
@@ -104,7 +107,7 @@ test("a blocked Telegram in-app request offers a code and prevents a second SDK 
   page,
 }) => {
   const violations = await observe(page);
-  await page.route("https://oauth.telegram.org/js/telegram-login.js", async (route) => {
+  await page.route(telegramScript, async (route) => {
     await route.fulfill({
       contentType: "text/javascript",
       body: `let calls = 0;

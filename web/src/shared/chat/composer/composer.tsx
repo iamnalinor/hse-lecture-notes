@@ -243,30 +243,14 @@ const ComposerBox = ({
 
 /* Sending during the post-login browser check joins it. Sending after a failure retries it. */
 const VerificationStatus = () => {
-  const { codeLoginError, draftError, isLoginBusy, loginError, retryCodeLogin, verificationError } =
-    useChat();
-  const hasCodeError = typeof codeLoginError === "string";
-  const accessError = codeLoginError ?? loginError ?? verificationError;
+  const { draftError, loginError, verificationError } = useChat();
+  const accessError = loginError ?? verificationError;
   return (
     <div aria-atomic="true" role="status">
       {typeof draftError === "string" && <p className="ai-caption">{draftError}</p>}
       {typeof accessError === "string" && (
         <p className="ai-caption">
-          <span>
-            {hasCodeError ? `${accessError} ` : accessError}
-            {hasCodeError && retryCodeLogin !== undefined && (
-              <button
-                aria-busy={isLoginBusy}
-                disabled={isLoginBusy}
-                onClick={() => {
-                  void retryCodeLogin();
-                }}
-                type="button"
-              >
-                Повторить
-              </button>
-            )}
-          </span>
+          <span>{accessError}</span>
         </p>
       )}
     </div>

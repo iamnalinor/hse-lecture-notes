@@ -1,13 +1,18 @@
-import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import {
+  type Dispatch,
+  type SetStateAction,
+  useCallback,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 
 import type { ChatUser } from "#web/domain/chat/model.ts";
 
 import { TelegramCodeSubmitError } from "#web/api/chat/abort.ts";
-import { loginViaTelegramCode } from "#web/api/chat/client.ts";
+import { fetchTelegramCodeBot, loginViaTelegramCode } from "#web/api/chat/client.ts";
 import { readLoginKey, subscribeAuthStorage } from "#web/api/chat/storage.ts";
 import { failureDetail } from "#web/domain/failure.ts";
-
-import { useCodeAvailability } from "./use-code-availability.ts";
 
 /** The accepted code stays on screen until its animation (`ai-otp-accept`) has played and the text is read. */
 const ACCEPTED_MS = 1100;
@@ -20,8 +25,14 @@ export type CodeLoginStatus =
   | { readonly kind: "ok" }
   | { readonly kind: "rate_limited"; readonly minutes: number };
 
+/** The dialog opens before the server has named the bot: the reader sees the way in at once. */
+export type CodeLoginBot =
+  | { readonly kind: "failed"; readonly detail: string }
+  | { readonly kind: "loading" }
+  | { readonly kind: "ready"; readonly username: string };
+
 export type CodeLoginDialogState = {
-  readonly botUsername: string;
+  readonly bot: CodeLoginBot;
   /** Gets the focus back when the reader closes the dialog. */
   readonly opener?: HTMLElement | null;
   readonly status: CodeLoginStatus;
@@ -135,7 +146,30 @@ const resetFailedStatus = (prev: InternalDialog | null): InternalDialog | null =
     ? prev
     : { ...prev, status: { kind: "idle" } };
 
+const useBotName = (
+  dialogAbortRef: DialogHandle["dialogAbortRef"],
+  setDialog: Dispatch<SetStateAction<InternalDialog | null>>,
+) =>
+  useCallback(async (): Promise<void> => {
+    const controller = dialogAbortRef.current;
+    if (controller === null) {
+      return;
+    }
+    const setBot = (bot: CodeLoginBot): void => {
+      if (dialogAbortRef.current === controller) {
+        setDialog((prev) => (prev === null ? null : { ...prev, bot }));
+      }
+    };
+    setBot({ kind: "loading" });
+    try {
+      setBot({ kind: "ready", username: await fetchTelegramCodeBot(controller.signal) });
+    } catch (error) {
+      setBot({ kind: "failed", detail: failureDetail(error) });
+    }
+  }, [dialogAbortRef, setDialog]);
+
 type DialogControllerDeps = {
+  readonly isOpen: boolean;
   readonly onAuthenticated: UseCodeLoginDeps["onAuthenticated"];
   readonly onLoginRef: { readonly current: ((account: ChatUser) => void) | null };
   readonly openerRef: { readonly current: HTMLElement | null };
@@ -143,6 +177,7 @@ type DialogControllerDeps = {
 };
 
 const useCodeDialogController = ({
+  isOpen,
   onAuthenticated,
   onLoginRef,
   openerRef,
@@ -175,19 +210,23 @@ const useCodeDialogController = ({
     });
   }, [dialog, resetPreference, teardown]);
 
-  const start = useCallback(
-    (botUsername: string, expectedLogin: null | string): void => {
-      selfSucceededRef.current = false;
-      dialogAbortRef.current = new AbortController();
-      setDialog({
-        botUsername,
-        expectedLogin,
-        opener: openerRef.current,
-        status: { kind: "idle" },
-      });
-    },
-    [openerRef],
-  );
+  // The dialog belongs to the chat: closing the chat closes it too.
+  useLayoutEffect(() => (isOpen ? teardown : undefined), [isOpen, teardown]);
+
+  const loadBot = useBotName(dialogAbortRef, setDialog);
+
+  const start = useCallback(async (): Promise<void> => {
+    selfSucceededRef.current = false;
+    dialogAbortRef.current?.abort();
+    dialogAbortRef.current = new AbortController();
+    setDialog({
+      bot: { kind: "loading" },
+      expectedLogin: readLoginKey(),
+      opener: openerRef.current,
+      status: { kind: "idle" },
+    });
+    await loadBot();
+  }, [loadBot, openerRef]);
 
   const { resetSubmitting, submitCode } = useCodeSubmit({
     dialogAbortRef,
@@ -213,7 +252,7 @@ const useCodeDialogController = ({
     teardown();
   }, [resetPreference, resetSubmitting, teardown]);
 
-  return { clearStatus, close, dialog, start, submitCode };
+  return { clearStatus, close, dialog, loadBot, start, submitCode };
 };
 
 export const useCodeLogin = ({ isOpen, onAuthenticated }: UseCodeLoginDeps) => {
@@ -224,43 +263,33 @@ export const useCodeLogin = ({ isOpen, onAuthenticated }: UseCodeLoginDeps) => {
     preferCodeRef.current = false;
   }, []);
   const controller = useCodeDialogController({
+    isOpen,
     onAuthenticated,
     onLoginRef,
     openerRef,
     resetPreference,
   });
-  const availability = useCodeAvailability(isOpen, controller.start);
+  const { start } = controller;
 
   const open = useCallback(
-    async (onLogin: (account: ChatUser) => void, opener?: HTMLElement | null): Promise<void> => {
+    async (onLogin: (account: ChatUser) => void, opener: HTMLElement | null): Promise<void> => {
       onLoginRef.current = onLogin;
-      if (opener !== undefined) {
-        openerRef.current = opener;
-      }
-      await availability.load();
+      openerRef.current = opener;
+      await start();
     },
-    [availability],
+    [start],
   );
 
-  const retryOpen = useCallback(async (): Promise<void> => {
-    if (onLoginRef.current !== null) {
-      await open(onLoginRef.current);
-    }
-  }, [open]);
-
   return {
-    clearAvailabilityError: availability.clearError,
     clearStatus: controller.clearStatus,
     close: controller.close,
     codeLogin: controller.dialog,
-    codeLoginError: availability.error,
-    isLoadingAvailability: availability.isLoading,
     markPreferCodeNext: () => {
       preferCodeRef.current = true;
     },
     open,
     resetPreference,
-    retryOpen,
+    retryBot: controller.loadBot,
     shouldPreferCode: () => preferCodeRef.current,
     submitCode: controller.submitCode,
   };

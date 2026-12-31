@@ -17,9 +17,9 @@ export const MarkdownHint = ({ pathname }: { readonly pathname: string }) => {
         const href = currentMarkdownUrl("", import.meta.env.BASE_URL, route);
         return (
           <Fragment key={route}>
-            {` ${label}: `}
+            {" "}
             <a href={href} tabIndex={-1}>
-              {href}
+              {`${label}: ${href}`}
             </a>
           </Fragment>
         );

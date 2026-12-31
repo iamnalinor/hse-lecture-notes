@@ -91,10 +91,11 @@ export const snippet = (text: string): string => {
 
 /**
 The Markdown of a page on the site itself: the page address with `.md` (`/algebra/theory.md`), the
-home page as `/index.md`. Agents get it with one request, without GitHub or scripts.
+home page as `/index.md`. Agents get it with one request, without GitHub or scripts. A PR preview passes its
+own address as `base`: production has neither its new pages nor its edits.
 */
-export const markdownUrl = (route: string): string =>
-  route === "" ? `${SITE_URL}index.md` : `${SITE_URL}${route}.md`;
+export const markdownUrl = (route: string, base = SITE_URL): string =>
+  `${base}${route === "" ? "index" : route}.md`;
 
 export const escapeHtml = (text: string): string =>
   text
@@ -104,15 +105,15 @@ export const escapeHtml = (text: string): string =>
     .replaceAll(">", "&gt;");
 
 /** The pages of a section for its own Markdown. */
-export const markdownList = (pages: readonly SitePage[]): string =>
+export const markdownList = (pages: readonly SitePage[], base = SITE_URL): string =>
   pages
-    .map((page) => `- [${page.name}](${markdownUrl(page.route)}): ${page.description}`)
+    .map((page) => `- [${page.name}](${markdownUrl(page.route, base)}): ${page.description}`)
     .join("\n");
 
 /** `markdownHints` for readers of raw HTML: they may stop long before the body. */
-export const markdownComment = (route: string): string => {
+export const markdownComment = (route: string, base = SITE_URL): string => {
   const { about, links } = markdownHints(route);
-  const lines = links.map((link) => `${link.label}: ${markdownUrl(link.route)}`);
+  const lines = links.map((link) => `${link.label}: ${markdownUrl(link.route, base)}`);
   return `<!-- ${[...(about === undefined ? [] : [about]), ...lines].join("\n    ")} -->`;
 };
 
@@ -121,7 +122,11 @@ export const pageUrl = (route: string): string =>
   route === "" ? SITE_URL : `${SITE_URL}${route}/`;
 
 /** A page without a text of its own: what it is and the pages under it. */
-export const hubMarkdown = (page: SitePage, children: readonly SitePage[]): string =>
+export const hubMarkdown = (
+  page: SitePage,
+  children: readonly SitePage[],
+  base = SITE_URL,
+): string =>
   [
     `# ${page.name}`,
     "",
@@ -129,7 +134,7 @@ export const hubMarkdown = (page: SitePage, children: readonly SitePage[]): stri
     "",
     `Страница: ${pageUrl(page.route)}`,
     "",
-    markdownList(children),
+    markdownList(children, base),
     "",
   ].join("\n");
 
@@ -235,6 +240,8 @@ export const headTags = (page: SitePage, imageBase = SITE_URL): string => {
 };
 
 type FallbackContent = {
+  /** Where this copy of the site is deployed: its Markdown is read there. */
+  readonly base?: string | undefined;
   readonly linksOnly?: boolean;
   /** A not-found page has no Markdown of its own: skip the page-specific link. */
   readonly isNotFound?: boolean;
@@ -266,30 +273,36 @@ const navigationLinks = (
   ];
 };
 
+const hintItems = (route: string, base: string): string[] => {
+  const { about, links } = markdownHints(route);
+  const items = links.map((link) => {
+    const url = markdownUrl(link.route, base);
+    return `${link.label}: ${anchor(url, escapeHtml(url))}`;
+  });
+  return about === undefined ? items : [escapeHtml(about), ...items];
+};
+
 /**
 Navigation and source links for readers without JavaScript and HTML-to-Markdown converters.
 Rendered pages already have their own heading; the 404 and data-less shells need one here.
 */
 export const fallbackBody = (
   page: SitePage,
-  { children = [], isNotFound = false, linksOnly = false, neighbours }: FallbackContent = {},
+  {
+    base = SITE_URL,
+    children = [],
+    isNotFound = false,
+    linksOnly = false,
+    neighbours,
+  }: FallbackContent = {},
 ): string => {
   // A course page lists its lectures and documents: the page and its Markdown, one step to any of them.
   const sources = children.map(
     (child) =>
-      `<li>${anchor(pageUrl(child.route), escapeHtml(child.name))} (${anchor(markdownUrl(child.route), "Markdown")})</li>`,
+      `<li>${anchor(pageUrl(child.route), escapeHtml(child.name))} (${anchor(markdownUrl(child.route, base), "Markdown")})</li>`,
   );
-  const hints = markdownHints(page.route);
   const links = [
-    ...(isNotFound
-      ? []
-      : [
-          ...(hints.about === undefined ? [] : [escapeHtml(hints.about)]),
-          ...hints.links.map(
-            ({ label, route }) =>
-              `${label}: ${anchor(markdownUrl(route), escapeHtml(markdownUrl(route)))}`,
-          ),
-        ]),
+    ...(isNotFound ? [] : hintItems(page.route, base)),
     ...(page.pdf === undefined ? [] : [anchor(SITE_URL + page.pdf, "PDF")]),
     `Все страницы со ссылками на Markdown: ${anchor(LLMS_URL, LLMS_URL)}`,
     anchor(REPO_URL, "Исходники всех конспектов на GitHub"),

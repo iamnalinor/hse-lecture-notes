@@ -33,10 +33,9 @@ export type ChatContextValue = {
   readonly isLoginBusy: boolean;
   readonly loginError: null | string;
   readonly codeLogin?: CodeLoginDialogState | null;
-  readonly codeLoginError?: null | string;
   readonly clearCodeLoginStatus?: () => void;
   readonly closeCodeLogin?: () => void;
-  readonly retryCodeLogin?: () => Promise<void>;
+  readonly retryCodeBot?: () => Promise<void>;
   readonly submitLoginCode?: (code: string) => Promise<void>;
   readonly maxQuestionChars: number;
   readonly isOpen: boolean;

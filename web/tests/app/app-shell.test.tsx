@@ -38,7 +38,9 @@ it("starts the page with a hidden link to its Markdown, which follows the naviga
   const hint = () => view.container.querySelector("main")?.firstElementChild;
   expect(hint()).toHaveClass("sr-only");
   expect(hint()).toHaveTextContent("Текст этой страницы в Markdown: /legal/popatkus.md");
-  const link = view.getByRole("link", { name: "/legal/popatkus.md" });
+  const link = view.getByRole("link", {
+    name: "Текст этой страницы в Markdown: /legal/popatkus.md",
+  });
   expect(link).toHaveAttribute("href", "/legal/popatkus.md");
   expect(link).toHaveAttribute("tabindex", "-1");
 

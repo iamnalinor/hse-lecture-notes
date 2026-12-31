@@ -247,10 +247,8 @@ export const useTelegramAuthActions = (deps: LoginDeps & { readonly isOpen: bool
   const clearLoginErrors = useCallback(() => {
     clearVerificationError();
     clearLoginError();
-    code.clearAvailabilityError();
-  }, [clearLoginError, clearVerificationError, code]);
-  const isLoginLocked =
-    isLoginBusy || checkingLogin || code.isLoadingAvailability || code.codeLogin !== null;
+  }, [clearLoginError, clearVerificationError]);
+  const isLoginLocked = isLoginBusy || checkingLogin || code.codeLogin !== null;
   const login = useCallback(
     async (onLogin: (account: ChatUser) => void): Promise<void> => {
       if (isLoginLocked) {
@@ -273,11 +271,10 @@ export const useTelegramAuthActions = (deps: LoginDeps & { readonly isOpen: bool
     clearLoginErrors,
     closeCodeLogin: code.close,
     codeLogin: code.codeLogin,
-    codeLoginError: code.codeLoginError,
-    isLoginBusy: isLoginBusy || checkingLogin || code.isLoadingAvailability,
+    isLoginBusy: isLoginBusy || checkingLogin,
     loginError,
     login,
-    retryCodeLogin: code.retryOpen,
+    retryCodeBot: code.retryBot,
     submitLoginCode: code.submitCode,
   };
 };

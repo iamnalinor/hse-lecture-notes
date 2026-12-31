@@ -146,6 +146,16 @@ describe("seo", () => {
       expect(text).toContain("https://hse.nalinor.dev/index.md");
       expect(text).toContain("https://hse.nalinor.dev/grades.md");
     }
+    // A PR preview sends agents to its own Markdown: production does not have it yet.
+    const base = "https://hse-preview.nalinor.dev/pr-1/";
+    for (const text of [
+      markdownComment(lecture.route, base),
+      fallbackBody(lecture, { base }),
+      fallbackBody(home, { base, children: [lecture] }),
+    ]) {
+      expect(text).toContain(`${base}algebra/01_sep03_matrices.md`);
+      expect(text).not.toContain("https://hse.nalinor.dev/algebra/01_sep03_matrices.md");
+    }
     // The start of the list: an agent may not read hundreds of lines down to the section.
     expect(llmsTxt("Конспекты", []).split("\n").slice(0, 7).join("\n")).toContain(
       "https://hse.nalinor.dev/grades.md",

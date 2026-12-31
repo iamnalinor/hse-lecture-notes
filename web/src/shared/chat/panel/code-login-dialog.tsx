@@ -201,6 +201,7 @@ type CodeLoginDialogProps = {
     readonly clearCodeLoginStatus: () => void;
     readonly closeCodeLogin: () => void;
     readonly codeLogin: CodeLoginDialogState | null;
+    readonly retryCodeBot: () => Promise<void>;
     readonly submitLoginCode: (code: string) => Promise<void>;
   };
   readonly shown: ReturnType<typeof useShownLogin>;
@@ -208,7 +209,7 @@ type CodeLoginDialogProps = {
 };
 
 export const CodeLoginDialog = ({
-  login: { clearCodeLoginStatus, closeCodeLogin, codeLogin: login, submitLoginCode },
+  login: { clearCodeLoginStatus, closeCodeLogin, codeLogin: login, retryCodeBot, submitLoginCode },
   shown: { clearContent, content, isOpen, opening },
   turnstileOpen,
 }: CodeLoginDialogProps): JSX.Element | null => {
@@ -235,7 +236,14 @@ export const CodeLoginDialog = ({
     >
       {content !== null && (
         <Fragment key={opening}>
-          <BotSteps botUsername={content.botUsername} />
+          <BotSteps
+            bot={content.bot}
+            onRetry={() => {
+              // The pressed button goes away: the focus moves to where it was before.
+              document.querySelector<HTMLElement>("#ai-code-input")?.focus({ preventScroll: true });
+              void retryCodeBot();
+            }}
+          />
           <OtpSection
             onClearStatus={clearCodeLoginStatus}
             onSubmit={submitLoginCode}
