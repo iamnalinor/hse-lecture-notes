@@ -275,7 +275,7 @@ const navigationLinks = (
     ...page.crumbs.map((crumb) => pageLink(crumb)),
     ...neighbour("Предыдущая лекция", neighbours.previous),
     ...neighbour("Следующая лекция", neighbours.next),
-    anchor(SITEMAP_URL, "Карта сайта (sitemap.xml)"),
+    ...(base === SITE_URL ? [anchor(SITEMAP_URL, "Карта сайта (sitemap.xml)")] : []),
   ];
 };
 

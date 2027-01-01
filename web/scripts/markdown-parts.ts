@@ -14,6 +14,7 @@ export type PartGroup = { readonly id: string; readonly title: string };
 export type GroupOf = (heading: string) => PartGroup | undefined;
 
 export type MarkdownPart = {
+  readonly groupId: string;
   readonly id: string;
   /** Headings of the sections inside. */
   readonly sections: readonly string[];
@@ -33,24 +34,6 @@ export const splitFrontMatter = (markdown: string): { body: string; frontMatter:
 const HEADING = /^#{1,6} /u;
 const FENCE = /^ {0,3}(`{3,}|~{3,})/u;
 
-/** Line numbers of the headings outside code blocks. */
-const headingLines = (lines: readonly string[]): number[] => {
-  const headings: number[] = [];
-  let fence: string | undefined;
-  for (const [at, line] of lines.entries()) {
-    const mark = FENCE.exec(line)?.[1];
-    if (fence !== undefined) {
-      fence = mark?.startsWith(fence) === true ? undefined : fence;
-      continue;
-    }
-    fence = mark;
-    if (HEADING.test(line)) {
-      headings.push(at);
-    }
-  }
-  return headings;
-};
-
 const levelOf = (heading: string): number => heading.indexOf(" ");
 
 /** `## Понятия[]{#sec_1} {#sec_glossary}` → `Понятия`. */
@@ -62,32 +45,61 @@ const headingText = (heading: string): string =>
 
 const FOOTNOTE = /^(\[\^[^\]]+\]):/u;
 
-type Footnotes = { readonly body: string; readonly notes: ReadonlyMap<string, string> };
+const fenceAfter = (line: string, fence: string | undefined): string | undefined => {
+  const match = FENCE.exec(line);
+  if (fence === undefined) {
+    return match?.[1];
+  }
+  return match?.[1]?.startsWith(fence) === true && line.slice(match[0].length).trim() === ""
+    ? undefined
+    : fence;
+};
 
-/**
-Takes the footnote definitions out of the text: they are listed together, far from the sections that
-cite them. A definition goes on through indented lines and the blank ones between them.
-*/
-const takeFootnotes = (text: string): Footnotes => {
-  const body: string[] = [];
-  const notes = new Map<string, string>();
-  let open: string | undefined;
-  for (const line of text.split("\n")) {
-    const mark = FOOTNOTE.exec(line)?.[1];
-    open = mark ?? (line === "" || /^(?: {4}|\t)/u.test(line) ? open : undefined);
-    if (open === undefined) {
-      body.push(line);
-    } else {
-      notes.set(open, mark === undefined ? `${notes.get(open) ?? ""}\n${line}` : line);
+/** The DOCX converter separates lines of a footnote with Markdown hard breaks. */
+const takeNote = (
+  notes: Map<string, string>,
+  open: string | undefined,
+  line: string,
+): string | undefined => {
+  const mark = FOOTNOTE.exec(line)?.[1];
+  if (mark !== undefined) {
+    notes.set(mark, line);
+    return mark;
+  }
+  if (open !== undefined) {
+    const note = notes.get(open) ?? "";
+    if (line === "" || /^(?: {4}|\t)/u.test(line) || note.endsWith("  ")) {
+      notes.set(open, `${note}\n${line}`);
+      return open;
     }
   }
-  return { body: body.join("\n"), notes };
+  return undefined;
+};
+
+/** Keep fenced code literal while collecting headings and footnotes in one pass. */
+const scan = (text: string) => {
+  const lines: string[] = [];
+  const headings: { at: number; line: string }[] = [];
+  const notes = new Map<string, string>();
+  let fence: string | undefined;
+  let open: string | undefined;
+  for (const line of text.split("\n")) {
+    const isInCode = fence !== undefined;
+    fence = fenceAfter(line, fence);
+    open = isInCode || fence !== undefined ? undefined : takeNote(notes, open, line);
+    if (open !== undefined) {
+      continue;
+    }
+    if (!isInCode && HEADING.test(line)) {
+      headings.push({ at: lines.length, line });
+    }
+    lines.push(line);
+  }
+  return { lines, headings, notes };
 };
 
 /** Sections of the top heading level of the page. The text before the first one joins it. */
-const sectionsOf = (body: string): Section[] => {
-  const lines = body.split("\n");
-  const headings = headingLines(lines).map((at) => ({ at, line: lines[at] ?? "" }));
+const sectionsOf = ({ lines, headings }: ReturnType<typeof scan>): Section[] => {
   const top = Math.min(...headings.map(({ line }) => levelOf(line)));
   const starts = headings.filter(({ line }) => levelOf(line) === top);
   return starts.map(({ at, line }, index) => {
@@ -129,6 +141,7 @@ const groupParts = (
     const text = [...shared, ...packed].map((section) => section.text).join("\n\n");
     const cited = [...notes].filter(([mark]) => text.includes(mark)).map(([, note]) => note.trim());
     return {
+      groupId: id,
       id: packs.length === 1 ? id : `${id}-${number}`,
       sections: packed.map(({ heading }) => heading),
       text: [text, ...cited].join("\n\n"),
@@ -137,13 +150,9 @@ const groupParts = (
   });
 };
 
-const checkParts = (parts: readonly MarkdownPart[]): void => {
-  if (parts.length === 0) {
-    throw new Error("a long page has no sections to split by");
-  }
-  const long = parts.find(({ text }) => text.length > MAX_CHARS);
-  if (long !== undefined) {
-    throw new Error(`part ${long.id} is longer than ${String(MAX_CHARS)} characters: add headings`);
+export const checkPartLength = (id: string, text: string): void => {
+  if (text.length > MAX_CHARS) {
+    throw new Error(`part ${id} is longer than ${String(MAX_CHARS)} characters: add headings`);
   }
 };
 
@@ -152,8 +161,8 @@ export const splitMarkdown = (markdown: string, groupOf: GroupOf): MarkdownPart[
   if (markdown.length <= MAX_CHARS) {
     return [];
   }
-  const { body, notes } = takeFootnotes(splitFrontMatter(markdown).body);
-  const sections = sectionsOf(body).map((section) => ({
+  const parsed = scan(splitFrontMatter(markdown).body);
+  const sections = sectionsOf(parsed).map((section) => ({
     group: groupOf(section.heading),
     section,
   }));
@@ -166,9 +175,18 @@ export const splitMarkdown = (markdown: string, groupOf: GroupOf): MarkdownPart[
   }
   const parts = [...groups.values()].flatMap((group) => {
     const own = sections.filter((entry) => entry.group?.id === group.id);
-    return groupParts(group, { notes, sections: own.map(({ section }) => section), shared });
+    return groupParts(group, {
+      notes: parsed.notes,
+      sections: own.map(({ section }) => section),
+      shared,
+    });
   });
-  checkParts(parts);
+  if (parts.length === 0) {
+    throw new Error("a long page has no sections to split by");
+  }
+  for (const part of parts) {
+    checkPartLength(part.id, part.text);
+  }
   return parts;
 };
 

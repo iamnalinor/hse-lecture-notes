@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import guide from "../../../content/agents/grades.md?raw";
+import figure from "../../../tests/fixtures/escaped-figure.md?raw";
 import {
   legalGroup,
   type MarkdownPart,
@@ -154,4 +156,70 @@ describe("files of a long page", () => {
     );
     expect(appendix).toContain("Это последняя часть");
   });
+});
+
+it("keeps literal definitions and headings inside fences including a false closing line", () => {
+  const code = "~~~md\n[^a]: пример\n~~~text\n# Пример\n[^b]: код\n~~~~  \n";
+  const parts = splitMarkdown(section("# А", 50_000, code) + section("# Б", 50_000), plainGroup);
+  expect(parts[0]?.text).toContain(code);
+  expect(ids(parts)).toEqual(["part-1", "part-2"]);
+  expect(parts[1]?.sections).toEqual(["Б"]);
+});
+
+it("moves every hard-break continuation to the citing section", () => {
+  const note = "[^a]: Расчет  \n425 000 + 450 000  \nИтого.";
+  const parts = splitMarkdown(
+    section("# А", 50_000, "См.[^a] ") + section("# Б", 50_000) + note,
+    plainGroup,
+  );
+  expect(parts[0]?.text).toContain(note);
+  expect(parts[1]?.text).not.toContain("425 000");
+});
+
+it("checks the length of the complete file with navigation", () => {
+  const source = section("# А", 89_900) + section("# Б", 300);
+  expect(() => pageMarkdownFiles(page, source, { groupOf: plainGroup })).toThrow(
+    "part part-1 is longer",
+  );
+});
+
+it("names both topics when a numbered part would overwrite another topic", () => {
+  const foo = { id: "foo", title: "Первая тема" };
+  const groupOf = theoryGroup(
+    new Map([
+      [1, foo],
+      [2, foo],
+      [3, { id: "foo-1", title: "Другая тема" }],
+    ]),
+  );
+  const source = section("# 1. А", 50_000) + section("# 2. Б", 50_000) + section("# 3. В", 100);
+  expect(() => pageMarkdownFiles(page, source, { groupOf })).toThrow(
+    /legal\/doc\/foo-1\.md.*foo .*Первая тема.*foo-1 .*Другая тема/u,
+  );
+});
+
+it("uses the same escaped alt text as the Python image check", () => {
+  const files = new Map(pageMarkdownFiles(page, figure, { groupOf: plainGroup }));
+  expect(files.get("legal/doc.md")).toBe(
+    figure.replace("fig/", "https://hse.nalinor.dev/data/legal/doc/fig/"),
+  );
+});
+
+it("rewrites internal links before splitting preview sources and leaves the grades API intact", () => {
+  const base = "https://hse-preview.nalinor.dev/pr-164/";
+  const source = [
+    guide,
+    filler(50_000),
+    section("# Б", 50_000, "\\url{https://hse.nalinor.dev/algebra/kr1} "),
+  ].join("\n");
+  const files = new Map(pageMarkdownFiles(page, source, { base, groupOf: plainGroup }));
+  expect(files.get("legal/doc/part-1.md")).toContain(`${base}grades/`);
+  expect(files.get("legal/doc/part-2.md")).toContain(`${base}algebra/kr1`);
+  expect(files.get("legal/doc.md")).toContain("https://hse-api.nalinor.dev/");
+  for (const text of files.values()) {
+    expect(text).not.toContain("https://hse.nalinor.dev/");
+  }
+  expect(new Map(pageMarkdownFiles(page, guide, { groupOf: plainGroup })).get("legal/doc.md")).toBe(
+    guide,
+  );
 });

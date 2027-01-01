@@ -1,10 +1,9 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderHook } from "@testing-library/react";
 import { createElement, type PropsWithChildren } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { pageSeoQuery } from "#web/api/queries.ts";
-import { markdownUrl } from "#web/domain/seo.ts";
 import { setErrorPageHead, usePageHead } from "#web/shared/ui/canonical-url.ts";
 
 const canonical = (): null | string =>
@@ -23,6 +22,7 @@ const withQueryClient = () => {
 describe("usePageHead", () => {
   afterEach(() => {
     document.head.replaceChildren();
+    vi.unstubAllEnvs();
   });
 
   it("points the shell served for any path to the open page", () => {
@@ -61,6 +61,7 @@ describe("usePageHead", () => {
   });
 
   it("keeps the link to the Markdown version of the open page and drops it on an error page", () => {
+    vi.stubEnv("BASE_URL", "/pr-164/");
     document.head.innerHTML =
       '<link rel="canonical" href="https://hse.nalinor.dev/" /><link rel="alternate" type="text/markdown" href="https://hse.nalinor.dev/index.md" />';
     const { rerender } = renderHook(
@@ -69,11 +70,11 @@ describe("usePageHead", () => {
       },
       { initialProps: { pathname: "/algebra/theory" }, wrapper: withQueryClient() },
     );
-    expect(markdown()).toBe(markdownUrl("algebra/theory"));
+    expect(markdown()).toBe(`${globalThis.location.origin}/pr-164/algebra/theory.md`);
     setErrorPageHead();
     expect(markdown()).toBeNull();
     rerender({ pathname: "/calculus" });
-    expect(markdown()).toBe(markdownUrl("calculus"));
+    expect(markdown()).toBe(`${globalThis.location.origin}/pr-164/calculus.md`);
   });
 
   it("does nothing without the tags (dev server)", () => {

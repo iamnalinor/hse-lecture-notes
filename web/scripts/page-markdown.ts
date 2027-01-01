@@ -4,6 +4,7 @@ parts at `<route>/<part id>.md`. The page address keeps the full text, with a ta
 */
 import { markdownUrl, SITE_URL, type SitePage } from "../src/domain/seo.ts";
 import {
+  checkPartLength,
   type GroupOf,
   type MarkdownPart,
   splitFrontMatter,
@@ -55,20 +56,25 @@ const partMarkdown = (of: PartsOf, part: MarkdownPart): string => {
   const position = `Часть ${String(at + 1)} из ${String(of.parts.length)}`;
   const after =
     next === undefined ? "Это последняя часть" : `Следующая часть: ${partLink(of, next)}`;
-  return [
+  const contentsWithLinks = [
     `# ${of.page.name}. ${part.title}`,
     `> ${position}, ${contents}.\n>\n> ${curlHint(partUrl(of, part))}`,
     part.text,
     "---",
     `${after}. Все части: ${contents}.\n`,
   ].join("\n\n");
+  checkPartLength(part.id, contentsWithLinks);
+  return contentsWithLinks;
 };
 
-const FIGURE = /(!\[[^\]]*\]\(|<img\b[^>]*?\ssrc=")fig\//gu;
+const FIGURE = /(?<!\\)(!\[(?:\\.|[^\]\\])*\]\(|<img\b[^>]*?\ssrc=")fig\//gu;
 
-/** Sources name images relative to the page data (`fig/<name>`); the Markdown lies elsewhere and needs full addresses. */
-const withFigureUrls = (markdown: string, route: string, base = SITE_URL): string =>
-  markdown.replaceAll(FIGURE, (_, open: string) => `${open}${base}data/${route}/fig/`);
+/** Rewrite links in the source before splitting, including bare URLs and LaTeX links.
+Images are relative to the page data, not the Markdown file. */
+const withPageUrls = (source: string, route: string, base = SITE_URL): string => {
+  const markdown = base === SITE_URL ? source : source.replaceAll(SITE_URL, () => base);
+  return markdown.replaceAll(FIGURE, (_, open: string) => `${open}${base}data/${route}/fig/`);
+};
 
 /** Paths in `dist/` and texts of all Markdown files of a page. */
 export const pageMarkdownFiles = (
@@ -76,16 +82,24 @@ export const pageMarkdownFiles = (
   source: string,
   { base, groupOf }: { readonly base?: string | undefined; readonly groupOf: GroupOf },
 ): [path: string, text: string][] => {
-  const markdown = withFigureUrls(source, page.route, base);
+  const markdown = withPageUrls(source, page.route, base);
   const parts = splitMarkdown(markdown, groupOf);
   const of = { base, page, parts };
   const text = parts.length === 0 ? markdown : withPartsTable(of, markdown);
-  return [
+  const files: [string, string][] = [
     [`${page.route}.md`, text],
     [`${page.route}/index.md`, text],
-    ...parts.map((part): [string, string] => [
-      `${page.route}/${part.id}.md`,
-      partMarkdown(of, part),
-    ]),
   ];
+  const sources = new Map([[`${page.route}/index.md`, page.source ?? page.route]]);
+  for (const part of parts) {
+    const path = `${page.route}/${part.id}.md`;
+    const label = `${part.groupId} (${part.title})`;
+    const previous = sources.get(path);
+    if (previous !== undefined) {
+      throw new Error(`duplicate Markdown path ${path}: ${previous} and ${label}`);
+    }
+    sources.set(path, label);
+    files.push([path, partMarkdown(of, part)]);
+  }
+  return files;
 };

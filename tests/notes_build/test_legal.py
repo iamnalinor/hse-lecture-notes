@@ -63,7 +63,10 @@ def test_an_address_with_fig_inside_is_not_a_local_image():
     link = "[Форма](https://www.hse.ru/fig/forms/01.pdf) https://www.hse.ru/fig/02.pdf"
     for shown in (link, "[бланк](fig/forms.pdf)"):
         assert legal_asset_problems("doc", shown, {}) == []
-    assert legal_asset_problems("doc", r"![рис. \[1\]](fig/a.png)", {}) == ["missing image assets/doc/a.png"]
+    figure = Path(__file__).parents[1] / "fixtures" / "escaped-figure.md"
+    assert legal_asset_problems("doc", figure.read_text(encoding="utf-8"), {}) == [
+        "missing image assets/doc/a.png"
+    ]
 
 
 def test_lint_accepts_valid_manifest(demo: Path):

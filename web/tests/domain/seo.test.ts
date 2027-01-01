@@ -271,6 +271,7 @@ describe("seo", () => {
     ]) {
       expect(body).toContain(`href="${base}${path}"`);
     }
+    expect(body).not.toContain("sitemap.xml");
     // Search engines still get the production address.
     expect(headTags(lecture, base)).toContain(
       '<link rel="canonical" href="https://hse.nalinor.dev/algebra/01_sep03_matrices/" />',
