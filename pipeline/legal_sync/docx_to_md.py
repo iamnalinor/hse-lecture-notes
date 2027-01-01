@@ -292,21 +292,38 @@ def _iter_children(parent: ET.Element, *tags: str) -> list[ET.Element]:
     return blocks
 
 
+def _remove_custom_marks(root: ET.Element) -> None:
+    """Only edit the converter's copy. Word can put the following sentence in the same text node."""
+    for run in root.iter(f"{W}r"):
+        for index, ref in enumerate(run):
+            if ref.tag != f"{W}footnoteReference" or ref.get(f"{W}customMarkFollows") not in (
+                "1",
+                "true",
+                "on",
+            ):
+                continue
+            following = run[index + 1] if index + 1 < len(run) else None
+            if following is not None and following.tag == f"{W}t":
+                text = following.text or ""
+                if mark := re.match(r"\*+|[†‡]", text):
+                    following.text = text[mark.end() :]
+                    continue
+                if re.fullmatch(r"[0-9]+", text):
+                    following.text = ""
+                    continue
+            raise ValueError("Ambiguous custom footnote mark in DOCX")
+
+
 def _plain_text(el: ET.Element, *, split_scripts: bool = False, with_math: bool = False) -> str:
     """The text without formatting. `split_scripts` keeps 10² apart from 102, `with_math` adds Office Math."""
     parts: list[str] = []
-    skip_custom_mark = False
     script = last_script = ""
     for node in el.iter():
         if node.tag == f"{W}r":
             script = run_script(node)
-        if node.tag == f"{W}footnoteReference" and node.attrib.get(f"{W}customMarkFollows") == "1":
-            skip_custom_mark = True
-            continue
+        if node.tag == f"{W}footnoteReference":
+            parts.append(" ")
         if node.tag == f"{W}t":
-            if skip_custom_mark:
-                skip_custom_mark = False
-                continue
             if node.text:
                 if split_scripts and script != last_script:
                     parts.append(" ")
@@ -504,7 +521,8 @@ class _DocxConverter:
             if fn_root is not None:
                 self._find_minuses(fn_root)
                 expressions.extend(fn_root.iter(f"{M}oMath"))
-                self._load_footnotes(fn_root, doc_root, NumberingTracker(numbering_xml, styles_xml))
+                self._load_footnotes(fn_root)
+            self._check_references(doc_root, NumberingTracker(numbering_xml, styles_xml))
             self._office_math = _convert_office_math(expressions)
             body = doc_root.find(f"{W}body")
             if body is not None:
@@ -514,18 +532,24 @@ class _DocxConverter:
                 f"[^{self._fn_prefix}_{fid}]: {self._render_footnote(fid)}" for fid in self._used_footnotes
             )
 
-    def _load_footnotes(self, fn_root: ET.Element, doc_root: ET.Element, numbering: NumberingTracker) -> None:
+    def _load_footnotes(self, fn_root: ET.Element) -> None:
         for fn in fn_root.findall(f"{W}footnote"):
             ftype = fn.attrib.get(f"{W}type", "")
             fid = fn.attrib.get(f"{W}id", "")
             if ftype not in ("separator", "continuationSeparator") and fid and _has_content(fn):
                 self._footnotes_raw[fid] = fn
+
+    def _check_references(self, doc_root: ET.Element, numbering: NumberingTracker) -> None:
+        _remove_custom_marks(doc_root)
         # Word counts the lists of footnotes apart from the body, in the order of the references.
         references = doc_root.iter(f"{W}footnoteReference")
         for fid in dict.fromkeys(ref.get(f"{W}id", "") for ref in references):
-            if fid in self._footnotes_raw:
-                for p in self._footnote_paragraphs(fid):
-                    self._footnote_markers[p] = self._next_marker(p, numbering)
+            if fid not in self._footnotes_raw:
+                raise ValueError(f"Missing definition for footnote {fid} in DOCX")
+            if self._footnotes_raw[fid].find(f".//{W}tbl") is not None:
+                raise ValueError(f"Unsupported table in footnote {fid} in DOCX")
+            for p in self._footnote_paragraphs(fid):
+                self._footnote_markers[p] = self._next_marker(p, numbering)
 
     def _find_minuses(self, root: ET.Element) -> None:
         """A dash may be a minus before a number and on a line that continues a formula."""
@@ -638,12 +662,8 @@ class _DocxConverter:
         rpr = r.find(f"{W}rPr")
         style = _Token("", bold=is_on(rpr, "b"), italic=is_on(rpr, "i"), script=run_script(r))
 
-        skip_custom_mark = False
         for child in r:
             if child.tag == f"{W}t":
-                if skip_custom_mark:
-                    skip_custom_mark = False
-                    continue
                 if child.text:
                     out.append(dataclasses.replace(style, text=child.text))
             elif child.tag == f"{W}tab":
@@ -653,18 +673,15 @@ class _DocxConverter:
             elif child.tag == f"{W}noBreakHyphen":
                 out.append(dataclasses.replace(style, text="-"))
             elif child.tag == f"{W}footnoteReference" and allow_footnotes:
-                if child.attrib.get(f"{W}customMarkFollows") == "1":
-                    skip_custom_mark = True
-                fid = child.attrib.get(f"{W}id", "")
-                if fid and fid in self._footnotes_raw:
-                    if as_html:
-                        if fid not in self._table_footnotes:
-                            self._table_footnotes.append(fid)
-                        out.append(_Token(f"<sup>[{html_lib.escape(fid)}]</sup>", is_raw=True))
-                    else:
-                        if fid not in self._used_footnotes:
-                            self._used_footnotes.append(fid)
-                        out.append(_Token(f"[^{self._fn_prefix}_{fid}]", is_raw=True))
+                fid = child.attrib[f"{W}id"]
+                if as_html:
+                    if fid not in self._table_footnotes:
+                        self._table_footnotes.append(fid)
+                    out.append(_Token(f"<sup>[{html_lib.escape(fid)}]</sup>", is_raw=True))
+                else:
+                    if fid not in self._used_footnotes:
+                        self._used_footnotes.append(fid)
+                    out.append(_Token(f"[^{self._fn_prefix}_{fid}]", is_raw=True))
             elif child.tag in (f"{W}drawing", f"{W}pict"):
                 img = self._render_drawing(child, rels=rels, as_html=as_html)
                 if img:

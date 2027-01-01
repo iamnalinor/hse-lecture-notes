@@ -14,6 +14,7 @@ import xml.etree.ElementTree as ET
 import zipfile
 from collections import Counter
 from html.parser import HTMLParser
+from itertools import pairwise
 
 from .docx_to_md import _plain_text
 from .ooxml_numbering import W
@@ -87,6 +88,17 @@ def _source_content(data: bytes) -> list[ET.Element]:
         referenced_fn_ids: set[str] = set()
         if body is not None:
             for paragraph in body.iter(f"{W}p"):
+                # Read original runs independently of the converter. Symbol marks are punctuation
+                # to tokenize(); only an isolated numeric mark would add a spurious word.
+                for run in paragraph.iter(f"{W}r"):
+                    for ref, node in pairwise(run):
+                        if (
+                            ref.tag == f"{W}footnoteReference"
+                            and ref.get(f"{W}customMarkFollows") in ("1", "true", "on")
+                            and node.tag == f"{W}t"
+                            and (node.text or "").isdecimal()
+                        ):
+                            node.text = ""
                 paragraphs.append(paragraph)
                 for reference in paragraph.iter(f"{W}footnoteReference"):
                     referenced_fn_ids.add(reference.get(f"{W}id", ""))
