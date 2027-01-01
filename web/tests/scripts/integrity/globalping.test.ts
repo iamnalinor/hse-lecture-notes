@@ -318,3 +318,21 @@ test("aborting releases both outstanding requests and the retry timer", async ()
   await retrying;
   expect(deps.bodies).toHaveLength(2);
 });
+
+test("timeouts retain any evidence of interception without requiring an address or certificate", async () => {
+  for (const statusCode of [408, 504]) {
+    const result = { status: "finished", statusCode };
+    const check = async (evidence: object) =>
+      await globalpingChecks(expected(), api({ http: [{ ...result, ...evidence }] }));
+    const empty = await check({});
+    expect(empty.discrepancies).toEqual([]);
+    expect(empty.warnings.join(",")).toContain("timed out");
+    const wrongAddress = await check({ resolvedAddress: addresses.proxy });
+    expect(wrongAddress.discrepancies.join(",")).toContain("outside the address range");
+    const failed = await check({ tls: { authorized: false } });
+    expect(failed.discrepancies.join(",")).toContain("certificate chain validation failed");
+    expect(failed.discrepancies.join(",")).not.toContain("missing certificate");
+    const wrongCert = await check({ tls: { fingerprint256: "ab".repeat(32) } });
+    expect(wrongCert.discrepancies.join(",")).toContain("ab".repeat(32));
+  }
+});

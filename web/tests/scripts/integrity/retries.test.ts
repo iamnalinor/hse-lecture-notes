@@ -2,7 +2,12 @@ import { afterEach, expect, mock, spyOn, test } from "bun:test";
 
 import { resolveRecords } from "../../../scripts/integrity/dns-transport.ts";
 import { github } from "../../../scripts/integrity/github.ts";
-import { retryNetwork, verificationDeadline } from "../../../scripts/integrity/retry.ts";
+import {
+  retryNetwork,
+  TransientError,
+  transportFailure,
+  verificationDeadline,
+} from "../../../scripts/integrity/retry.ts";
 import {
   checkFile,
   IntegrityMismatch,
@@ -76,7 +81,7 @@ test("retries only the lost file after the first pass, without reusing connectio
     if (requests.length === 3) {
       const body = new ReadableStream({
         start: (controller) => {
-          controller.error(new TypeError("reset"));
+          controller.error(Object.assign(new TypeError("reset"), { code: "ECONNRESET" }));
         },
       });
       return Promise.resolve(new Response(body));
@@ -269,7 +274,7 @@ test("retries a resolver timeout but keeps a negative DNS answer in Node and Bun
 test("GitHub retries a reset and a 503 with Retry-After, then parses the response", async () => {
   const { sleeps } = clock();
   const fetcher = mockFetch()
-    .mockRejectedValueOnce(new TypeError("connection reset"))
+    .mockRejectedValueOnce(new TypeError("fetch failed", { cause: { code: "ECONNRESET" } }))
     .mockResolvedValueOnce(new Response(null, { status: 503, headers: { "Retry-After": "9" } }))
     .mockResolvedValueOnce(Response.json({ ok: true }));
   expect(await github("/test")).toEqual({ ok: true });
@@ -320,4 +325,33 @@ test("no retry on other 4xx, malformed JSON or a rate limit beyond the deadline"
   expect(await rejectionMessage(github("/test"))).toContain("invalid JSON");
   expect(fetcher).toHaveBeenCalledTimes(8);
   expect(sleeps).toEqual([]);
+});
+
+test("only known Bun and Node connection errors can delay an alert", () => {
+  for (const code of [
+    "ECONNRESET",
+    "ECONNREFUSED",
+    "ETIMEDOUT",
+    "EAI_AGAIN",
+    "ENOTFOUND",
+    "DNS_ETIMEOUT",
+    "UND_ERR_SOCKET",
+    "UND_ERR_HEADERS_TIMEOUT",
+    "UND_ERR_BODY_TIMEOUT",
+  ]) {
+    const error = Object.assign(new TypeError("fetch failed"), { code });
+    expect(transportFailure("request", error)).toBeInstanceOf(TransientError);
+    expect(
+      transportFailure("request", new TypeError("terminated", { cause: error })),
+    ).toBeInstanceOf(TransientError);
+  }
+  for (const error of [
+    new TypeError("fetch failed"),
+    { code: "UNABLE_TO_VERIFY_LEAF_SIGNATURE" },
+    new TypeError("fetch failed", { cause: { code: "UNABLE_TO_VERIFY_LEAF_SIGNATURE" } }),
+    { code: "UNKNOWN", cause: { code: "ECONNRESET" } },
+    new DOMException("", "AbortError"),
+  ]) {
+    expect(transportFailure("request", error)).not.toBeInstanceOf(TransientError);
+  }
 });

@@ -72,16 +72,42 @@ export function httpFailure(response: Response, message: string, isGitHub = fals
   return isGitHub ? new Unavailable(message) : new Error(message);
 }
 
+// Bun fetch reports a code directly. Node fetch wraps the socket or resolver error in cause.
+const transientCodes = new Set([
+  "ECONNRESET",
+  "ECONNREFUSED",
+  "ECONNABORTED",
+  "EPIPE",
+  "ETIMEDOUT",
+  "EHOSTUNREACH",
+  "ENETUNREACH",
+  "EAI_AGAIN",
+  "ENOTFOUND",
+  "ETIMEOUT",
+  "ESERVFAIL",
+  "EREFUSED",
+  "DNS_ENOTFOUND",
+  "DNS_ETIMEOUT",
+  "DNS_ESERVFAIL",
+  "DNS_EREFUSED",
+  "DNS_ECONNREFUSED",
+  "UND_ERR_SOCKET",
+  "UND_ERR_CONNECT_TIMEOUT",
+  "UND_ERR_HEADERS_TIMEOUT",
+  "UND_ERR_BODY_TIMEOUT",
+  "ERR_STREAM_PREMATURE_CLOSE",
+]);
+
 export function transportFailure(message: string, cause: unknown): Error {
-  // A certificate rejection, an oversized response or malformed data is not a lost connection.
-  const code = (cause as NodeJS.ErrnoException | null)?.code ?? "";
-  if (cause instanceof RangeError || cause instanceof SyntaxError || /CERT|SSL|TLS/iu.test(code)) {
-    return new Error(message, { cause });
-  }
   if (cause instanceof Unavailable) {
     return cause;
   }
-  return new TransientError(message, { cause });
+  const error = cause as NodeJS.ErrnoException | null;
+  const code = error?.code ?? (error?.cause as NodeJS.ErrnoException | undefined)?.code;
+  return (cause instanceof DOMException && cause.name === "TimeoutError") ||
+    (code !== undefined && transientCodes.has(code))
+    ? new TransientError(message, { cause })
+    : new Error(message, { cause });
 }
 
 export const siteAttempts = 6;
