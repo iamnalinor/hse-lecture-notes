@@ -7,7 +7,10 @@ hse-preview.nalinor.dev: one domain for the site previews of all pull requests.
   preview: the PR is closed, comes from a fork or its preview is still being built;
 - `/` → the repository's pull requests;
 - `/pr-<N>` → `/pr-<N>/`;
-- the rest → 404; nothing is indexed.
+- `/robots.txt` lets everyone in, so AI agents can read a preview before the merge. `X-Robots-Tag:
+  noindex` keeps previews out of search (here and in the `_headers` of `pr-preview.yml`): a search
+  engine has to fetch a page to see it, so a `Disallow` would only hide the header;
+- the rest → 404.
 
 One origin for every PR: Telegram Login, Turnstile and the chat API's ALLOWED_ORIGINS list it once.
 */
@@ -30,7 +33,7 @@ export function respond(url: URL): Response {
     return Response.redirect(PULLS_URL, 302);
   }
   if (url.pathname === "/robots.txt") {
-    return text(200, "User-agent: *\nDisallow: /\n");
+    return text(200, "User-agent: *\nAllow: /\n");
   }
   const match = PR_PATH.exec(url.pathname);
   if (match === null) {

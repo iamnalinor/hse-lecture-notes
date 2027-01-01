@@ -4,9 +4,14 @@ import { PULLS_URL, respond } from "../src/index";
 
 const at = (path: string) => respond(new URL(`https://hse-preview.nalinor.dev${path}`));
 
-test("the root goes to the pull requests, robots.txt forbids indexing", async () => {
+test("the root goes to the pull requests", () => {
   expect(at("/").headers.get("Location")).toBe(PULLS_URL);
-  expect(await at("/robots.txt").text()).toContain("Disallow: /");
+});
+
+test("robots.txt lets agents read previews, the header forbids indexing", async () => {
+  const response = at("/robots.txt");
+  expect(await response.text()).toBe("User-agent: *\nAllow: /\n");
+  expect(response.headers.get("X-Robots-Tag")).toBe("noindex, nofollow");
 });
 
 test("a PR without the trailing slash is redirected to it", () => {
