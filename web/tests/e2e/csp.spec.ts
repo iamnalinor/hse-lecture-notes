@@ -180,7 +180,7 @@ test("the eJudge shell runs C inside the sandbox under CSP", async ({ page }) =>
   // eslint-disable-next-line sonarjs/no-os-command-from-path -- Use the same Bun executable as the web build.
   const bundle = execFileSync("bun", [
     "build",
-    "tests/e2e/support/local-run.ts",
+    fileURLToPath(new URL("support/local-run.ts", import.meta.url)),
     "--target=browser",
   ]);
   const url = `${site}local-run.js`;

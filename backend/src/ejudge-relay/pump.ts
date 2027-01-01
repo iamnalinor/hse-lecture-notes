@@ -126,7 +126,7 @@ class Relay {
   }
 
   async read(): Promise<void> {
-    const reader: ReadableStreamDefaultReader<Uint8Array> = this.tcp.readable.getReader();
+    const reader = this.tcp.readable.getReader();
     try {
       // A regular TCP close can precede consumption of the last readable bytes. Drain to EOF.
       void this.watch(this.tcp.closed);
