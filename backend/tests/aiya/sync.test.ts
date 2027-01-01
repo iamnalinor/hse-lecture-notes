@@ -41,6 +41,31 @@ test("source clock, numeric problem labels, canonical names and verdicts", () =>
   const original = html("261", row + other);
   expect(JSON.stringify(parse(original))).toBe(JSON.stringify(parse(reordered)));
 });
+const due = (text: string) => {
+  const heading = `<h2>Крайний срок загрузки в систему</h2><p><span>${text}</span><br />
+ <span>10:00</span>&nbsp;<span class="abbr">MSK</span></p>`;
+  return html().replace("<table>", () => `${heading}<table>`);
+};
+test("the deadline of a contest is read in Moscow time, an unreadable one does not spoil the page", () => {
+  const deadline = Date.parse("2027-01-23T10:00:00+03:00");
+  expect(parse(due("23 января 2027")).deadlines).toEqual({ 2401: deadline });
+  for (const body of [html(), due("32 января 2027"), due("позже")]) {
+    expect(parse(body).deadlines).toEqual({});
+    expect(Object.keys(parse(body).contests)).toEqual(["2401"]);
+  }
+});
+test("a deadline keeps its last known value, and a snapshot without deadlines asks for the whole page", async () => {
+  const { write, db, shim } = fixture();
+  await write({ ...group(0, null), deadlines: { 2401: 1, 2402: 2 } });
+  await write({ ...group(1, null), deadlines: { 2401: 3 } });
+  const saved = (await readSnapshot(db)).groups["261"];
+  expect(saved?.deadlines).toEqual({ 2401: 3, 2402: 2 });
+  expect(saved?.etag).toBe('"1"');
+  shim.sqlite
+    .query("UPDATE aiya_homework_snapshot SET groups_json=?")
+    .run(JSON.stringify({ 261: { ...group(1, null), deadlines: undefined } }));
+  expect((await readSnapshot(db)).groups["261"]?.etag).toBeNull();
+});
 test("reject ambiguous identity, corrupt markup, unknown statuses and disagreeing minutes", () => {
   for (const body of [
     html("262"),
@@ -78,6 +103,7 @@ function group(step: number, status: Status, name = "а"): Group {
     etag: `"${step}"`,
     retrieved_at: generated + step * 300_000,
     contests: { 2401: { [name]: { 11: status } } },
+    deadlines: {},
   };
 }
 test("changed statuses produce events with the time of the page before, a new student with none", async () => {
@@ -223,6 +249,7 @@ test("sync accepts a non-HTTP source and isolates a failing group", async () => 
 test("corrupt snapshot keys and clocks cannot seed fabricated transitions", async () => {
   const { shim, db, events } = fixture();
   for (const invalid of [
+    { ...group(0, null), deadlines: { 2401: "завтра" } },
     { ...group(0, null), retrieved_at: -1 },
     group(0, null, "  "),
     { ...group(0, null), contests: { bad: { a: { 1: null } } } },

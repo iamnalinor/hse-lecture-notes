@@ -56,14 +56,15 @@ function content(node: Tree.ParentNode): string {
 
 const months =
   "января февраля марта апреля мая июня июля августа сентября октября ноября декабря".split(" ");
-function moscowTime(date: RegExpExecArray) {
+/** `null` for a day or a time that does not exist. */
+function moscowTime(date: RegExpExecArray): null | number {
   const month = months.indexOf((date[2] ?? "").toLowerCase());
   const day = Number(date[1]);
   const hour = Number(date[4]);
   const minute = Number(date[5]);
   const local = Date.UTC(Number(date[3]), month, day, hour, minute);
-  check(month !== -1 && hour < 24 && minute < 60 && new Date(local).getUTCDate() === day);
-  return local - 3 * 3_600_000;
+  const isReal = month !== -1 && hour < 24 && minute < 60 && new Date(local).getUTCDate() === day;
+  return isReal ? local - 3 * 3_600_000 : null;
 }
 function generatedAt(footer: string, modified: null | string): number {
   const parsed = new Date(modified ?? "");
@@ -74,6 +75,7 @@ function generatedAt(footer: string, modified: null | string): number {
     return header;
   }
   const ms = moscowTime(date);
+  check(ms !== null);
   if (!Number.isFinite(header)) {
     return ms;
   }
@@ -110,7 +112,29 @@ function rowData(row: Tree.Element): [string, Problems] {
   return [name, Object.fromEntries(problems.map(({ number, marker }) => [number, status(marker)]))];
 }
 
-function readContest(block: Tree.Element): [string, Students] {
+/** The deadline stands in the paragraph after its heading. Without a readable one the statuses still count. */
+function readDeadline(block: Tree.Element): null | number {
+  for (const parent of [block, ...find(block, "div")]) {
+    const elements = children(parent);
+    const at = elements.findIndex(
+      (e) => e.tagName === "h2" && content(e) === "Крайний срок загрузки в систему",
+    );
+    const next = elements[at + 1];
+    if (at !== -1 && next !== undefined) {
+      const date = /^(\d{1,2}) (\p{L}+) (\d{4}) (\d{1,2}):(\d{2}) MSK$/u.exec(content(next));
+      return date === null ? null : moscowTime(date);
+    }
+  }
+  return null;
+}
+
+type Contest = {
+  readonly id: string;
+  readonly students: Students;
+  readonly deadline: null | number;
+};
+
+function readContest(block: Tree.Element): Contest {
   const ids = find(block, "a")
     .map((a) =>
       new URL(attr(a, "href"), "https://contest.solutions").searchParams.get("contest_id"),
@@ -125,10 +149,10 @@ function readContest(block: Tree.Element): [string, Students] {
   entries.sort(([a], [b]) => (a < b ? -1 : Number(a > b)));
   const students = Object.fromEntries(entries);
   check(Object.keys(students).length === rows.length);
-  return [id, students];
+  return { id, students, deadline: readDeadline(block) };
 }
 
-function parseContests(doc: Tree.Document) {
+function parseContests(doc: Tree.Document): Required<Pick<Group, "contests" | "deadlines">> {
   const divs = find(doc, "div");
   const blocks = divs.filter((e) => attr(e, "id").startsWith("block_hw"));
   const tabs = new Set(divs.map((e) => attr(e, "id")).filter((id) => id.startsWith("tablink_hw")));
@@ -137,9 +161,13 @@ function parseContests(doc: Tree.Document) {
     check(block.sourceCodeLocation?.endTag !== undefined);
     check(tabs.delete(attr(block, "id").replace("block_", "tablink_")));
   }
-  const contests = Object.fromEntries(blocks.map((block) => readContest(block)));
+  const read = blocks.map((block) => readContest(block));
+  const contests = Object.fromEntries(read.map(({ id, students }) => [id, students]));
   check(Object.keys(contests).length === blocks.length);
-  return contests;
+  const deadlines = Object.fromEntries(
+    read.flatMap(({ id, deadline }) => (deadline === null ? [] : [[id, deadline]])),
+  );
+  return { contests, deadlines };
 }
 export function parsePage(group: string, html: string, headers: Headers): Group {
   const doc = parse(html, { sourceCodeLocationInfo: true });
@@ -150,10 +178,11 @@ export function parsePage(group: string, html: string, headers: Headers): Group 
   check(content(title) === `Домашнее задание для группы ${group}`);
   const footer = only(find(doc, "footer"));
   check(footer.sourceCodeLocation?.endTag !== undefined);
-  const contests = parseContests(doc);
+  const { contests, deadlines } = parseContests(doc);
   return {
     etag: safeEtag(headers.get("etag")),
     retrieved_at: generatedAt(content(footer), headers.get("last-modified")),
     contests,
+    deadlines,
   };
 }

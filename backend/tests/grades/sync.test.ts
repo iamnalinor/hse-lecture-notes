@@ -155,6 +155,7 @@ test("lookup needs the group and an unambiguous name", async () => {
         etag: null,
         retrieved_at: 1,
         contests: { 2403: { "примеров а. б.": { 1: "AC" }, "примеров а. в.": { 1: null } } },
+        deadlines: { 2403: Date.parse("2027-01-16T10:00:00+03:00") },
       },
       263: {
         etag: null,
@@ -216,8 +217,9 @@ test("lookup needs the group and an unambiguous name", async () => {
 test("homework of a student without a patronymic, dated by the first event of a problem", async () => {
   const { ask, shim, sync } = fixture(["261"]);
   const contests = { 2401: { "примеров а. -.": { 1: "AC", 2: "AC" } } };
+  const deadlines = { 2401: Date.parse("2026-12-12T10:00:00+03:00") };
   shim.sqlite.run(`UPDATE aiya_homework_snapshot SET revision = 1, groups_json = ?`, [
-    JSON.stringify({ 261: { contests, etag: null, retrieved_at: 1 } }),
+    JSON.stringify({ 261: { contests, deadlines, etag: null, retrieved_at: 1 } }),
   ]);
   for (const [problem, before, after, day] of [
     [1, null, "AC", 22],
@@ -239,6 +241,7 @@ test("homework of a student without a patronymic, dated by the first event of a 
       { mark: 1.5, when: "Если сдал до дедлайна" },
       { mark: 1.25, when: "Если сдал со штрафом 0.75x" },
     ],
+    deadline: "2026-12-12T10:00:00+03:00",
     high: 1.5,
     low: 1.25,
     max: 7,

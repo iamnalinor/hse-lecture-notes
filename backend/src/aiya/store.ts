@@ -42,6 +42,15 @@ function isValidStudents(students: unknown): boolean {
   );
 }
 
+function isValidDeadlines(deadlines: unknown): boolean {
+  return (
+    deadlines === undefined ||
+    (typeof deadlines === "object" &&
+      deadlines !== null &&
+      Object.entries(deadlines).every(([id, at]) => isHomeworkId(id) && Number.isSafeInteger(at)))
+  );
+}
+
 export function isValidGroup(g: unknown): boolean {
   return (
     isRecord(g) &&
@@ -49,6 +58,7 @@ export function isValidGroup(g: unknown): boolean {
     Number.isSafeInteger(g.retrieved_at) &&
     g.retrieved_at > 0 &&
     g.retrieved_at <= 8_640_000_000_000_000 &&
+    isValidDeadlines(g.deadlines) &&
     isRecord(g.contests) &&
     Object.entries(g.contests).every(
       ([id, students]) => isHomeworkId(id) && isValidStudents(students),
@@ -72,7 +82,8 @@ export async function readSnapshot(db: TrackedD1): Promise<Snapshot> {
     throw new Error("Invalid AIYA snapshot");
   }
   for (const group of Object.values(groups)) {
-    group.etag = safeEtag(group.etag);
+    // A snapshot made before deadlines were read needs the whole page, not a 304.
+    group.etag = group.deadlines === undefined ? null : safeEtag(group.etag);
   }
   return { revision: row.revision, groups, size: result.meta.size_after };
 }
@@ -148,7 +159,8 @@ function merge(snapshot: Snapshot, pages: Groups) {
     if (old !== undefined) {
       events.push(...changes(key, old, page));
     }
-    groups[key] = page;
+    // A deadline that is gone from the page or cannot be read keeps its last known value.
+    groups[key] = { ...page, deadlines: { ...old?.deadlines, ...page.deadlines } };
     isDirty = true;
   }
   return { groups, events, isDirty };
