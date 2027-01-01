@@ -28,11 +28,22 @@ const lectureTopics = async (
   const read = async (path: string): Promise<string> =>
     await Bun.file(new URL(path, content)).text();
   const courses = TopicsSchema.parse(Bun.YAML.parse(await read("program/topics.yaml")));
+  const topics = courses[course] ?? [];
+  const positions = new Map<string, number>();
+  for (const [index, { id }] of topics.entries()) {
+    const first = positions.get(id);
+    if (first !== undefined) {
+      throw new Error(
+        `program/topics.yaml: duplicate topic ${id} at ${course}[${String(first)}] and ${course}[${String(index)}]`,
+      );
+    }
+    positions.set(id, index);
+  }
   const entries = await Promise.all(
     notes.map(async (path): Promise<[number, PartGroup]> => {
       const { frontMatter } = splitFrontMatter(await read(path));
       const note = NoteSchema.parse(Bun.YAML.parse(frontMatter.replaceAll(/^---$/gmu, "")));
-      const topic = courses[course]?.find(({ id }) => id === note.topic);
+      const topic = topics.find(({ id }) => id === note.topic);
       if (topic === undefined) {
         throw new Error(`${path}: topic ${note.topic} is not in program/topics.yaml`);
       }

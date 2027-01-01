@@ -1,0 +1,6 @@
+# yaml-language-server: $schema=../../../../pipeline/schemas/topics.schema.json
+algebra:
+  - id: matrices
+    title: Матрицы
+  - id: linear-systems
+    title: Системы линейных уравнений

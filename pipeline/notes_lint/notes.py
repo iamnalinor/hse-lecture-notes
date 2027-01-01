@@ -5,7 +5,6 @@ from typing import Any, NamedTuple
 
 from notes_build.common import SYNCED_PARTS, read_front_matter
 from notes_build.topics import FILE as TOPICS_FILE
-from notes_build.topics import topic_ids
 
 from .common import (
     EQ_LABEL_RE,
@@ -127,8 +126,7 @@ def _check_synced(rep: Report, rel: str, meta: Meta) -> None:
         )
 
 
-def _check_topic(rep: Report, rel: str, meta: Meta, course: str) -> None:
-    allowed = topic_ids(course)
+def _check_topic(rep: Report, rel: str, meta: Meta, allowed: list[str]) -> None:
     if meta.get("topic") not in allowed:
         rep.err(
             rel,
@@ -333,6 +331,7 @@ def lint_notes(
     cfg: dict[str, Any],
     labels: Labels,
     rep: Report,
+    topics: list[str],
     fields: Iterable[str] = NOTE_FIELDS,
 ) -> None:
     meta = read_front_matter(path)
@@ -350,7 +349,7 @@ def lint_notes(
     check_name_and_date(rep, rel, path, meta, cfg, course)
     _check_synced(rep, rel, meta)
     if "topic" in fields:
-        _check_topic(rep, rel, meta, course)
+        _check_topic(rep, rel, meta, topics)
 
     lecture = meta.get("lecture")
     lec_nn = f"{lecture:02d}" if type(lecture) is int else None

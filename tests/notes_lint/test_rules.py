@@ -9,6 +9,7 @@ from typing import Any
 import pytest
 
 from build import build_index
+from notes_build import topics
 from notes_build.common import CONFIG, BuildPaths, discover
 from notes_lint import common
 from notes_lint.common import Report
@@ -26,6 +27,7 @@ type Check = Callable[[Path], Report]
 def check(tmp_path_factory: pytest.TempPathFactory) -> Check:
     out = tmp_path_factory.mktemp("index")
     docs = discover(FIXTURE)
+    by_course = topics.load(FIXTURE)
     labels = build_index(BuildPaths.from_dirs(FIXTURE, out), docs, 2)["labels"]
 
     def run(path: Path) -> Report:
@@ -36,7 +38,7 @@ def check(tmp_path_factory: pytest.TempPathFactory) -> Check:
         elif kind == "prep":
             lint_prep(path, path.name, CFG, labels, rep, src=path.parents[2])
         else:
-            lint_notes(path, path.name, CFG, labels, rep)
+            lint_notes(path, path.name, CFG, labels, rep, by_course.get(path.parent.name, []))
         return rep
 
     return run

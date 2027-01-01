@@ -21,6 +21,7 @@ PATTERNS = {
     "content/program/curriculum-*.yaml": "curriculum",
     "content/program/topics.yaml": "topics",
     "content/pud/*.yaml": "pud",
+    "tests/fixtures/demo/program/topics.yaml": "topics",
     "tests/fixtures/demo/pud/*.yaml": "pud",
     "pipeline/templates/courses.json": "courses",
     "backend/policy.json": "policy",

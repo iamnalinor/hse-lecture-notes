@@ -15,7 +15,7 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from build import build_index
-from notes_build import curriculum, pud, ticket_bank
+from notes_build import curriculum, pud, ticket_bank, topics
 from notes_build.common import CONFIG, CONTENT, BuildError, BuildPaths, Doc, discover, discover_extra
 from notes_build.legal import lint_legal
 from notes_lint.common import Report, font_glyphs, parse_day
@@ -62,10 +62,14 @@ def main() -> int:
 
     cfg = json.loads(CONFIG.read_text(encoding="utf-8"))
     rep = Report()
+    wanted = {lint_target(p) for p in args.files}
     try:
         # Extra notes are linted as notes: their labels join the index only for this run.
         extra = [dataclasses.replace(d, kind="notes") for d in discover_extra(paths.src)]
-        docs = [*discover(paths.src), *extra]
+        docs = discover(paths.src)
+        has_notes = any(d.kind == "notes" and (not wanted or d.path.resolve() in wanted) for d in docs)
+        by_course = topics.load(paths.src) if has_notes else {}
+        docs.extend(extra)
         # The index of a build has no extra notes: keep the one in build/ as it is.
         with tempfile.TemporaryDirectory(prefix="hse-notes-lint-") as out:
             index = build_index(BuildPaths.from_dirs(args.src, Path(out)), docs, 8)
@@ -73,16 +77,15 @@ def main() -> int:
         print(f"ERROR: {e}")
         return 1
     labels = index["labels"]
-    wanted = {lint_target(p) for p in args.files}
     checked: set[Path] = set()
     for d in docs:
         if wanted and d.path.resolve() not in wanted:
             continue
         checked.add(d.path.resolve())
         if d in extra:
-            lint_notes(d.path, d.rel, extra_config(cfg, d), labels, rep, EXTRA_FIELDS)
+            lint_notes(d.path, d.rel, extra_config(cfg, d), labels, rep, [], EXTRA_FIELDS)
         elif d.kind == "notes":
-            lint_notes(d.path, d.rel, cfg, labels, rep)
+            lint_notes(d.path, d.rel, cfg, labels, rep, by_course.get(d.course, []))
         elif d.kind == "prep":
             lint_prep(d.path, d.rel, cfg, labels, rep, src=paths.src)
         else:
