@@ -6,7 +6,7 @@ declare const CHAT_SUGGESTIONS: Readonly<Record<string, readonly string[]>>;
 
 export const SUGGESTIONS_SHOWN = 3;
 
-const SUGGESTIONS_MAP: Readonly<Record<string, readonly string[]>> = CHAT_SUGGESTIONS;
+const SUGGESTIONS_MAP = CHAT_SUGGESTIONS;
 
 export const FALLBACK_CHAT_SUGGESTIONS: readonly string[] = [
   "Объясни ключевую идею простыми словами",

@@ -116,7 +116,7 @@ Docker seed. Production never sets the variable, so a production bundle keeps `u
 is exactly what it has always been. The instance stays `contest.solutions` in every build (`contestInstance`).
 */
 const rawStandTestOrigin: string | undefined = import.meta.env.VITE_CONTESTS_EJUDGE_ORIGIN;
-const standTestOrigin: string | undefined =
+const standTestOrigin =
   rawStandTestOrigin === undefined || rawStandTestOrigin.trim() === ""
     ? undefined
     : rawStandTestOrigin;
