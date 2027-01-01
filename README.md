@@ -56,11 +56,7 @@
 2. GitHub Actions собирает сайт и подписывает список всех его файлов с контрольными суммами. В подписи указано, из какого коммита собран сайт.
 3. GitHub Actions публикует сайт на GitHub Pages.
 
-[Задача GitHub Actions](https://github.com/iamnalinor/hse-lecture-notes/blob/main/.github/workflows/verify-frontend-deploy.yml) регулярно проверяет, что домен ведёт на GitHub Pages и сертификат действителен.
-
-Проверка сравнивает полученные ею файлы сайта с подписанным списком конкретного выпуска. Скрипты Google Analytics, Telegram Login и Turnstile браузер получает отдельно. На них эта проверка не распространяется.
-
-[Отчёты проверок](https://github.com/iamnalinor/hse-lecture-notes/actions/workflows/verify-frontend-deploy.yml) лежат в GitHub Actions.
+[GitHub Actions](https://github.com/iamnalinor/hse-lecture-notes/actions/workflows/verify-frontend-deploy.yml) каждые 5 минут проверяет, что сайт отдаёт именно эту подписанную сборку.
 
 Проверить сайт можно и самому. Понадобятся Bun и GitHub CLI. Запусти команду из корня своей копии репозитория.
 
@@ -72,6 +68,11 @@ bun web/scripts/integrity/verify.ts https://hse.nalinor.dev
 
 ## Лицензия
 
-Коротко: материалы и код можно использовать, менять и распространять только в личных и других некоммерческих целях. Если публикуешь или передаёшь кому-то копию, целиком, частично или с изменениями, укажи автора ([iamnalinor](https://github.com/iamnalinor)), ссылку на [репозиторий](https://github.com/iamnalinor/hse-lecture-notes) и на [лицензию](https://polyformproject.org/licenses/noncommercial/1.0.0) и сохрани строку `Required Notice` из [NOTICE](NOTICE). Условия определяет полный текст лицензии.
+Материалы и код доступны по лицензии [PolyForm Noncommercial 1.0.0](LICENSE). Их можно использовать, менять и распространять в некоммерческих целях.
 
-Всё собственное содержимое проекта — программный код, учебные материалы, документация и данные — распространяется по [PolyForm Noncommercial 1.0.0](LICENSE). Сторонние материалы, цитаты, слайды, зависимости и шрифты сохраняют лицензии и уведомления правообладателей.
+Если делишься копией или своей версией, лицензия требует приложить:
+
+- ссылку на лицензию: https://polyformproject.org/licenses/noncommercial/1.0.0
+- строку `Required Notice: Copyright iamnalinor (https://github.com/iamnalinor/hse-lecture-notes)`
+
+От себя прошу указать на видном месте автора ([iamnalinor](https://github.com/iamnalinor)) и ссылку на [репозиторий](https://github.com/iamnalinor/hse-lecture-notes).
