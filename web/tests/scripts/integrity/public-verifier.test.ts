@@ -185,6 +185,17 @@ test("re-downloads on a dubious 304 and detects bytes that no longer match", asy
   expect(dubious).toContain("received");
 });
 
+test("a matching 304 that announces HTML is a mismatch", async () => {
+  const etag = '"6b23a37c-8"';
+  const answer = (type: string) => () =>
+    Promise.resolve(new Response(null, { status: 304, headers: { etag, "content-type": type } }));
+  const previous = { digest, etag, readAt: Date.now(), length: 8 };
+  const check = async (type: string) =>
+    await checkFile("https://example.test", source, { previous }, answer(type));
+  expect((await check("text/javascript")).status).toBe(304);
+  expect(await rejectionMessage(check("text/html"))).toContain("received HTML");
+});
+
 test("distinguishes an HTML fallback from the requested executable asset", async () => {
   expect(
     await rejectionMessage(

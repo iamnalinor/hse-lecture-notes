@@ -9,21 +9,19 @@ deep links (`/algebra/04_sep23_determinant_properties/`) work properly:
   their rendered text and formulas for clients that do not run scripts.
 
 The same list of pages becomes `sitemap.xml` and `llms.txt` (with `robots.txt` beside them), and every
-page gets its Markdown at `<path>.md` and again at `<path>/index.md`, where agents look for it. Dates come from git: the first and the last commit of a page's
+page gets its Markdown at `<path>.md` and again at `<path>/index.md`, where agents look for it; a long
+one also by parts (`page-markdown.ts`). Dates come from git: the first and the last commit of a page's
 source (a shallow clone has no history, then the pages carry no dates rather than wrong ones).
 */
-import { fileURLToPath } from "node:url";
-
 import { COURSE_DOC_ORDER, type CourseDocId } from "../src/domain/course-docs.ts";
 import { type CourseId, COURSES } from "../src/domain/courses.ts";
+import { type LlmsSection, llmsTxt } from "../src/domain/llms-txt.ts";
 import { CatalogSchema } from "../src/domain/schemas.ts";
 import {
   escapeHtml,
   fallbackBody,
   headTags,
   hubMarkdown,
-  type LlmsSection,
-  llmsTxt,
   markdownComment,
   markdownList,
   pageTitle,
@@ -37,9 +35,12 @@ import {
 } from "../src/domain/seo.ts";
 import { readExtraDocs, readPudIndex } from "./built-data.ts";
 import { protectFragments, readProtectedShells } from "./content-security-policy.ts";
+import { gitDates } from "./git-dates.ts";
 import { inlineEntryScript } from "./inline-entry.ts";
 import { commonCovers, documentCovers } from "./og/common.ts";
 import { renderCards } from "./og/render.ts";
+import { pageMarkdownFiles } from "./page-markdown.ts";
+import { pageGroups } from "./part-groups.ts";
 import {
   type CourseContents,
   coursePages,
@@ -47,51 +48,13 @@ import {
   extraPages,
   newest,
   oldest,
-  type SourceDates,
 } from "./site-pages.ts";
 
 const dist = new URL("../dist/", import.meta.url);
 const repo = new URL("../../", import.meta.url);
 const deployBase = process.env["PREVIEW_URL"];
 
-const git = (...args: string[]): string =>
-  Bun.spawnSync(["git", ...args], { cwd: fileURLToPath(repo) }).stdout.toString();
-
-const CONTENT_DIRS = ["notes", "theory", "prep", "pud", "legal", "extra"];
-
-const changedSource = (change: string) => {
-  const [status = "", from = "", to = from] = change.split("\t", 3);
-  const file = to.replace(/^content\//u, "");
-  // Old and new paths together let git pair the move into content/ as a rename; it is not an edit.
-  return status === "D" || (file === from && status.startsWith("R")) ? undefined : file;
-};
-/** First and last commit date of every source, from one `git log` over the content folders. */
-const gitDates = (): Map<string, SourceDates> => {
-  const dates = new Map<string, SourceDates>();
-  if (git("rev-parse", "--is-shallow-repository").trim() !== "false") {
-    console.warn("git history is shallow or missing: pages get no dates");
-    return dates;
-  }
-  const log = git(
-    "log",
-    "--format=%x00%cI",
-    "--name-status",
-    "--",
-    ...CONTENT_DIRS.flatMap((dir) => [`content/${dir}`, dir]),
-  );
-  // Newest commit first: the first date seen is the last change, the last one seen is the creation.
-  for (const commit of log.split("\0").slice(1)) {
-    const [date = "", ...changes] = commit.split("\n").filter((line) => line !== "");
-    const files = changes
-      .map((change) => changedSource(change))
-      .filter((file) => file !== undefined);
-    for (const file of files) {
-      dates.set(file, { created: date, modified: dates.get(file)?.modified ?? date });
-    }
-  }
-  return dates;
-};
-const sourceDates = gitDates();
+const sourceDates = gitDates(repo);
 
 const TITLE = /<title>.*?<\/title>/u;
 const DESCRIPTION = /(<meta name="description" content=")[^"]*(")/u;
@@ -207,7 +170,7 @@ const renderNotFound = (): string => {
     [OG_DESCRIPTION, (open, close) => `${open}${text}${close}`],
     [OG_TITLE, (open, close) => `${open}${title}${close}`],
     ["</head>", () => '    <meta name="robots" content="noindex" />\n  </head>'],
-    [ROOT, () => `${ROOT}${fallbackBody(notFound, { isNotFound: true })}`],
+    [ROOT, () => `${ROOT}${fallbackBody(notFound, { base: deployBase, isNotFound: true })}`],
   ];
   let html = shell;
   for (const [pattern, replace] of steps) {
@@ -286,13 +249,22 @@ const markdownOf = async (page: SitePage, children: readonly SitePage[]): Promis
   return hubMarkdown(page, children, deployBase);
 };
 
-/** The shell of a page and its Markdown, at both addresses a client may guess. */
-const writePage = async (page: SitePage, html: string, markdown: string): Promise<void> => {
-  await Promise.all([
-    Bun.write(new URL(`${page.route}/index.html`, dist), html),
-    Bun.write(new URL(`${page.route}.md`, dist), markdown),
-    Bun.write(new URL(`${page.route}/index.md`, dist), markdown),
-  ]);
+type Relatives = {
+  readonly children?: readonly SitePage[];
+  readonly lectures?: readonly SitePage[];
+};
+
+/** The shell of a page and its Markdown files. */
+const writePage = async (
+  page: SitePage,
+  html: string,
+  { children = [], lectures = [] }: Relatives = {},
+): Promise<void> => {
+  const groupOf = await pageGroups(page, lectures, new URL("content/", repo));
+  const markdown = await markdownOf(page, children);
+  const files = pageMarkdownFiles(page, markdown, { base: deployBase, groupOf });
+  files.push([`${page.route}/index.html`, html]);
+  await Promise.all(files.map(async ([path, text]) => await Bun.write(new URL(path, dist), text)));
 };
 
 const extra = extraPages(await readExtraDocs(dist), sourceDates);
@@ -306,10 +278,11 @@ const sections: LlmsSection[] = [
 const pages = [...sections.flatMap((section) => section.pages), ...extra];
 await renderCards([...commonCovers(dist), ...documentCovers(pages, dist)]);
 const site: SitePage = { ...home, created: oldest(pages), modified: newest(pages) };
-const llms = llmsTxt(home.description, [
-  ...sections,
-  ...(extra.length > 0 ? [{ pages: extra, title: "Другие конспекты" }] : []),
-]);
+const llms = llmsTxt(
+  home.description,
+  [...sections, ...(extra.length > 0 ? [{ pages: extra, title: "Другие конспекты" }] : [])],
+  deployBase,
+);
 await Promise.all([
   (async () => {
     // The home page lists the course pages and legal section. Each hub lists its documents.
@@ -331,11 +304,11 @@ await Promise.all([
           : children.filter((child) => child.crumbs.at(-1)?.route === page.route);
       const neighbours = at === -1 ? {} : lectureNeighbours(lectures, at);
       const html = await render(page, { children: under, neighbours });
-      await writePage(page, html, await markdownOf(page, under));
+      await writePage(page, html, { children: under, lectures });
     }
   }),
   ...extra.map(async (page) => {
-    await writePage(page, await render(page), await markdownOf(page, []));
+    await writePage(page, await render(page));
   }),
   Bun.write(new URL("sitemap.xml", dist), sitemapXml([site, ...pages])),
   Bun.write(new URL("robots.txt", dist), robotsTxt()),

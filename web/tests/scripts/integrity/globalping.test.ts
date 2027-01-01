@@ -266,6 +266,16 @@ test("API errors, rate limits, timeouts and failed probes only warn", async () =
   }
 });
 
+test("a temporary server error only warns, but a wrong address still counts", async () => {
+  const failed = { ...httpResult, statusCode: 503, headers: { server: "Varnish" }, rawBody: "" };
+  const outage = await globalpingChecks(expected(), api({ http: [failed] }));
+  expect(outage.discrepancies).toEqual([]);
+  expect(outage.warnings.join(",")).toContain("HTTP 503");
+  const proxied = { ...failed, resolvedAddress: addresses.proxy };
+  const intercepted = await globalpingChecks(expected(), api({ http: [proxied] }));
+  expect(intercepted.discrepancies.join(",")).toContain("outside the address range");
+});
+
 test("a different network cannot resolve a mismatch, even just after deployment", async () => {
   const unknown = { ...httpResult, rawBody: '{"id":"unknown","builtAt":"2000-01-01"}' };
   const outcome = await globalpingChecks(
@@ -307,4 +317,22 @@ test("aborting releases both outstanding requests and the retry timer", async ()
   second.abort();
   await retrying;
   expect(deps.bodies).toHaveLength(2);
+});
+
+test("timeouts retain any evidence of interception without requiring an address or certificate", async () => {
+  for (const statusCode of [408, 504]) {
+    const result = { status: "finished", statusCode };
+    const check = async (evidence: object) =>
+      await globalpingChecks(expected(), api({ http: [{ ...result, ...evidence }] }));
+    const empty = await check({});
+    expect(empty.discrepancies).toEqual([]);
+    expect(empty.warnings.join(",")).toContain("timed out");
+    const wrongAddress = await check({ resolvedAddress: addresses.proxy });
+    expect(wrongAddress.discrepancies.join(",")).toContain("outside the address range");
+    const failed = await check({ tls: { authorized: false } });
+    expect(failed.discrepancies.join(",")).toContain("certificate chain validation failed");
+    expect(failed.discrepancies.join(",")).not.toContain("missing certificate");
+    const wrongCert = await check({ tls: { fingerprint256: "ab".repeat(32) } });
+    expect(wrongCert.discrepancies.join(",")).toContain("ab".repeat(32));
+  }
 });

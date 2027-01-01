@@ -5,8 +5,7 @@ The page copies carry the text of the page; the Markdown sources in the public r
 the most exact form of it.
 */
 import { ACADEMIC_YEAR, type CourseId, findCourse } from "./courses.ts";
-import { markdownHints, SITE_CONTENTS } from "./markdown-hints.ts";
-import { GRADES_SCOPE } from "./paths.ts";
+import { markdownHints } from "./markdown-hints.ts";
 
 export const SITE_NAME = "Конспекты ПИ ФКН";
 export const pageTitle = (title?: string, site = SITE_NAME): string =>
@@ -32,7 +31,7 @@ compete with the site) and on a `<owner>.github.io/<repo>` deploy.
 */
 export const SITE_URL = "https://hse.nalinor.dev/";
 export const REPO_URL = "https://github.com/iamnalinor/hse-lecture-notes";
-const LLMS_URL = `${SITE_URL}llms.txt`;
+const llmsUrl = (base: string): string => `${base}llms.txt`;
 /** `index.html` hides this class once its inline script has run: see `fallbackBody`. */
 export const FALLBACK_CLASS = "static-fallback";
 
@@ -117,9 +116,12 @@ export const markdownComment = (route: string, base = SITE_URL): string => {
   return `<!-- ${[...(about === undefined ? [] : [about]), ...lines].join("\n    ")} -->`;
 };
 
-/** Directory URL with a slash: Pages redirects `/algebra/theory` to `/algebra/theory/` anyway. */
-export const pageUrl = (route: string): string =>
-  route === "" ? SITE_URL : `${SITE_URL}${route}/`;
+/**
+Directory URL with a slash: Pages redirects `/algebra/theory` to `/algebra/theory/` anyway. Without `base` it is
+the address search engines keep; links a reader follows pass it, so that they stay in a PR preview.
+*/
+export const pageUrl = (route: string, base = SITE_URL): string =>
+  route === "" ? base : `${base}${route}/`;
 
 /** A page without a text of its own: what it is and the pages under it. */
 export const hubMarkdown = (
@@ -132,7 +134,7 @@ export const hubMarkdown = (
     "",
     `> ${page.description}`,
     "",
-    `Страница: ${pageUrl(page.route)}`,
+    `Страница: ${pageUrl(page.route, base)}`,
     "",
     markdownList(children, base),
     "",
@@ -205,10 +207,10 @@ const imageTags = (page: SitePage, imageBase: string): string[] => [
 Goes right before `</head>`: the address search engines should keep, the preview picture, the source,
 the crumbs.
 */
-export const headTags = (page: SitePage, imageBase = SITE_URL): string => {
+export const headTags = (page: SitePage, base = SITE_URL): string => {
   const url = escapeHtml(pageUrl(page.route));
   const source = [
-    `<link rel="alternate" type="text/markdown" href="${escapeHtml(markdownUrl(page.route))}" />`,
+    `<link rel="alternate" type="text/markdown" href="${escapeHtml(markdownUrl(page.route, base))}" />`,
   ];
   const dateTags = [
     ...(page.created === undefined
@@ -230,9 +232,9 @@ export const headTags = (page: SitePage, imageBase = SITE_URL): string => {
   return [
     `<link rel="canonical" href="${url}" />`,
     `<meta property="og:url" content="${url}" />`,
-    ...imageTags(page, imageBase),
+    ...imageTags(page, base),
     ...source,
-    `<link rel="alternate" type="text/plain" href="${LLMS_URL}" title="llms.txt" />`,
+    `<link rel="alternate" type="text/plain" href="${llmsUrl(base)}" title="llms.txt" />`,
     ...dateTags,
     ...keywords,
     ...structuredData(page).map((data) => jsonLd(data)),
@@ -240,7 +242,7 @@ export const headTags = (page: SitePage, imageBase = SITE_URL): string => {
 };
 
 type FallbackContent = {
-  /** Where this copy of the site is deployed: its Markdown is read there. */
+  /** Where this copy of the site is deployed: its pages and Markdown are read there. */
   readonly base?: string | undefined;
   readonly linksOnly?: boolean;
   /** A not-found page has no Markdown of its own: skip the page-specific link. */
@@ -258,18 +260,22 @@ const anchor = (href: string, text: string): string => `<a href="${escapeHtml(hr
 /** Plain links to the home page, the crumbs, the neighbouring lectures and the sitemap. */
 const navigationLinks = (
   page: SitePage,
-  { isNotFound = false, neighbours = {} }: Pick<FallbackContent, "isNotFound" | "neighbours">,
+  {
+    base = SITE_URL,
+    isNotFound = false,
+    neighbours = {},
+  }: Pick<FallbackContent, "base" | "isNotFound" | "neighbours">,
 ): string[] => {
   const pageLink = (target: Crumb): string =>
-    anchor(pageUrl(target.route), escapeHtml(target.name));
+    anchor(pageUrl(target.route, base), escapeHtml(target.name));
   const neighbour = (label: string, target: SitePage | undefined): string[] =>
     target === undefined ? [] : [`${label}: ${pageLink(target)}`];
   return [
-    ...(!isNotFound && page.route === "" ? [] : [anchor(SITE_URL, escapeHtml(SITE_NAME))]),
+    ...(!isNotFound && page.route === "" ? [] : [anchor(base, escapeHtml(SITE_NAME))]),
     ...page.crumbs.map((crumb) => pageLink(crumb)),
     ...neighbour("Предыдущая лекция", neighbours.previous),
     ...neighbour("Следующая лекция", neighbours.next),
-    anchor(SITEMAP_URL, "Карта сайта (sitemap.xml)"),
+    ...(base === SITE_URL ? [anchor(SITEMAP_URL, "Карта сайта (sitemap.xml)")] : []),
   ];
 };
 
@@ -299,14 +305,14 @@ export const fallbackBody = (
   // A course page lists its lectures and documents: the page and its Markdown, one step to any of them.
   const sources = children.map(
     (child) =>
-      `<li>${anchor(pageUrl(child.route), escapeHtml(child.name))} (${anchor(markdownUrl(child.route, base), "Markdown")})</li>`,
+      `<li>${anchor(pageUrl(child.route, base), escapeHtml(child.name))} (${anchor(markdownUrl(child.route, base), "Markdown")})</li>`,
   );
   const links = [
     ...(isNotFound ? [] : hintItems(page.route, base)),
-    ...(page.pdf === undefined ? [] : [anchor(SITE_URL + page.pdf, "PDF")]),
-    `Все страницы со ссылками на Markdown: ${anchor(LLMS_URL, LLMS_URL)}`,
+    ...(page.pdf === undefined ? [] : [anchor(base + page.pdf, "PDF")]),
+    `Все страницы со ссылками на Markdown: ${anchor(llmsUrl(base), llmsUrl(base))}`,
     anchor(REPO_URL, "Исходники всех конспектов на GitHub"),
-    ...navigationLinks(page, { isNotFound, neighbours }),
+    ...navigationLinks(page, { base, isNotFound, neighbours }),
   ];
   const items = links.map((item) => `<li>${item}</li>`).join("");
   return [
@@ -353,40 +359,5 @@ export const robotsTxt = (): string =>
     "Allow: /",
     "",
     `Sitemap: ${SITE_URL}sitemap.xml`,
-    "",
-  ].join("\n");
-
-export type LlmsSection = {
-  readonly pages: readonly SitePage[];
-  readonly title: string;
-};
-
-/** The link goes to the Markdown: the source an LLM reads best (the page copy has the text too). */
-const llmsLine = (page: SitePage): string =>
-  `- [${page.name}](${markdownUrl(page.route)}): ${page.description}. Страница: ${pageUrl(page.route)}`;
-
-/** https://llmstxt.org: a map of the site with links to the Markdown each page is built from. */
-export const llmsTxt = (summary: string, sections: readonly LlmsSection[]): string =>
-  [
-    `# ${SITE_NAME}`,
-    "",
-    `> ${summary}`,
-    "",
-    SITE_CONTENTS,
-    "",
-    `Оценки студента по ФИО и группе отдает API без ключа и входа. Как им пользоваться: ${markdownUrl(GRADES_SCOPE)}`,
-    "",
-    "Сайт — одностраничное приложение; HTML каждой страницы содержит и её текст (формулы — LaTeX), но точнее всего Markdown:",
-    "добавь `.md` к адресу любой страницы без последнего слеша (`/algebra/theory/` → `/algebra/theory.md`). То же самое лежит по адресу `/algebra/theory/index.md`. Исходники:",
-    `весь репозиторий — ${REPO_URL}, конспекты лекций — \`content/notes/<курс>/<week_id>.md\`, теория курса — \`content/theory/<курс>.md\`,`,
-    "программа учебной дисциплины — `content/pud/<курс>.yaml`, подготовка к контрольным и коллоквиумам — `content/prep/<курс>/<id>.md`,",
-    "другие конспекты — `content/extra/<курс>/<week_id>.md`.",
-    "Формулы — LaTeX, блоки (определения, теоремы, задачи) — fenced divs Pandoc с метками вида `{#thm:lec04:laplace}`.",
-    ...sections.flatMap(({ pages, title }) => [
-      "",
-      `## ${title}`,
-      "",
-      ...pages.map((page) => llmsLine(page)),
-    ]),
     "",
   ].join("\n");

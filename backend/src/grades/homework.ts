@@ -7,16 +7,8 @@ const WEEK = 7 * 24 * 60 * MINUTE;
 const PROBLEMS = 7;
 const SOLVED: ReadonlySet<null | string> = new Set(["AC", "OK", "RJ"]);
 
-/** Homework of the course in order, with due dates, the same for every group (`context/courses/aiya.md`). */
-const CONTESTS: readonly { readonly id: string; readonly due: null | number }[] = [
-  { id: "2401", due: Date.parse("2026-12-12T10:00:00+03:00") },
-  { id: "2402", due: Date.parse("2026-12-19T10:00:00+03:00") },
-  { id: "2403", due: Date.parse("2027-01-16T10:00:00+03:00") },
-  // Due dates of the third module are not announced yet.
-  { id: "2404", due: null },
-  { id: "2405", due: null },
-  { id: "2406", due: null },
-];
+/** Homework of the course in order; the due dates are on the page of the group (`Group.deadlines`). */
+const CONTESTS = ["2401", "2402", "2403", "2404", "2405", "2406"] as const;
 
 /** By this time every group had its first snapshot: what was solved in it was solved at an unknown moment. */
 const OBSERVED_SINCE = Date.parse("2026-12-12T13:05:00Z");
@@ -57,6 +49,12 @@ function pointsAt(time: number, due: number): number {
   }
   return time <= due + WEEK ? WITHIN_A_WEEK : LATER;
 }
+
+const MOSCOW_OFFSET = 3 * 60 * MINUTE;
+
+/** `2027-01-16T10:00:00+03:00`. */
+const moscowIso = (time: number): string =>
+  `${new Date(time + MOSCOW_OFFSET).toISOString().slice(0, 19)}+03:00`;
 
 const taskKey = (...parts: readonly (number | string)[]) => parts.join("/");
 
@@ -152,22 +150,23 @@ function contestPoints(
 }
 
 function studentHomework(
-  contests: Group["contests"],
+  { contests, deadlines }: Pick<Group, "contests" | "deadlines">,
   student: {
     readonly name: string;
     readonly solvedIn: (contest: string, problem: string) => Interval;
   },
 ): ElementMark {
   const all: Points[] = [];
-  const parts = CONTESTS.map(({ due, id }, index): PartMark => {
-    const name = `ДЗ-${index + 1}`;
+  const parts = CONTESTS.map((id, index): PartMark => {
+    const due = deadlines?.[id] ?? null;
+    const work = { name: `ДЗ-${index + 1}`, ...(due !== null && { deadline: moscowIso(due) }) };
     const problems = contests[id]?.[student.name];
     if (problems === undefined) {
-      return { name };
+      return work;
     }
     const points = contestPoints(problems, due, (problem) => student.solvedIn(id, problem));
     all.push(points);
-    return { name, max: PROBLEMS, ...rangeOf(points) };
+    return { ...work, max: PROBLEMS, ...rangeOf(points) };
   });
   const total = addUp(all);
   const byDelay = total.byDelay.map((sum) => (sum * 10) / (PROBLEMS * CONTESTS.length));
@@ -190,7 +189,7 @@ gave: it is taken as 1, multiplied by the share of accepted problems. Rejected o
 function guessDefense(contests: Group["contests"], name: string): ElementMark {
   let sum = 0;
   let defended = 0;
-  const parts = CONTESTS.map(({ id }, index): PartMark => {
+  const parts = CONTESTS.map((id, index): PartMark => {
     const work = `ДЗ-${index + 1}`;
     const statuses = Object.values(contests[id]?.[name] ?? {});
     if (statuses.filter((status) => REVIEWED.has(status)).length < DEFENSE_PROBLEMS) {
@@ -216,20 +215,23 @@ export function readHomework(
   events: readonly SolvedEvent[],
 ): StudentMarks[] {
   const times = solvedTimes(events);
-  return Object.entries(groups).flatMap(([group, { contests: listed }]) => {
+  return Object.entries(groups).flatMap(([group, { contests: listed, deadlines }]) => {
     const contests = withKeys(listed);
     const shared = sharedKeys(listed);
-    const names = new Set(CONTESTS.flatMap(({ id }) => Object.keys(contests[id] ?? {})));
+    const names = new Set(CONTESTS.flatMap((id) => Object.keys(contests[id] ?? {})));
     return [...names].map((name) => ({
       group,
       marks: shared.has(name)
         ? null
         : {
-            ДЗ: studentHomework(contests, {
-              name,
-              solvedIn: (contest, problem) =>
-                times.get(taskKey(group, contest, name, problem)) ?? UNKNOWN,
-            }),
+            ДЗ: studentHomework(
+              { contests, deadlines },
+              {
+                name,
+                solvedIn: (contest, problem) =>
+                  times.get(taskKey(group, contest, name, problem)) ?? UNKNOWN,
+              },
+            ),
             "Защита ДЗ": guessDefense(contests, name),
           },
       name,

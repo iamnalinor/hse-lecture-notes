@@ -1,5 +1,6 @@
+import type { LlmsSection } from "../src/domain/llms-txt.ts";
 import type { Catalog, LectureEntry, PrepEntry } from "../src/domain/schemas.ts";
-import type { LlmsSection, SitePage } from "../src/domain/seo.ts";
+import type { SitePage } from "../src/domain/seo.ts";
 
 import {
   COURSE_DOC_DESCRIPTIONS,

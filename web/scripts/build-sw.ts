@@ -47,10 +47,8 @@ const allFiles = async (): Promise<string[]> => {
         !file.startsWith("bj/") &&
         !file.startsWith("pdf/") &&
         !file.startsWith("og/") &&
-        // Copied to the addresses of the pages by spa-fallback.ts.
-        !/^data\/pud\/.+\.md$/u.test(file) &&
-        // The second copy of the Markdown of a page (`<path>.md`).
-        !file.endsWith("/index.md"),
+        // For agents: the site only links to it, so its hash would only make a text edit a new version.
+        !file.endsWith(".md"),
     )
     .toSorted((a, b) => a.localeCompare(b));
 };

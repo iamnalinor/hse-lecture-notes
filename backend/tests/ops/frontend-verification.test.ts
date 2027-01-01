@@ -11,6 +11,10 @@ type FetchInput = Request | string | URL;
 function fakeGitHub(responses: Record<string, unknown>) {
   type Call = { url: string; method: string; auth: null | string; body: null | string };
   const calls: Call[] = [];
+  const replies: Record<string, unknown> = {
+    ...responses,
+    "/artifacts": { artifacts: [], total_count: 0 },
+  };
   const fetcher = async (input: FetchInput, init?: RequestInit) => {
     const url = input instanceof Request ? input.url : String(input);
     expect(init?.signal).toBeInstanceOf(AbortSignal);
@@ -21,9 +25,10 @@ function fakeGitHub(responses: Record<string, unknown>) {
       auth: headers.get("Authorization"),
       body: typeof init?.body === "string" ? init.body : null,
     });
-    const key = Object.keys(responses).find((prefix) => url.includes(prefix));
+    const key = Object.keys(replies).find((prefix) => url.includes(prefix));
     await Promise.resolve();
-    return key === undefined ? new Response(null, { status: 204 }) : Response.json(responses[key]);
+    const reply = key === undefined ? new Response(null, { status: 204 }) : replies[key];
+    return reply instanceof Response ? reply : Response.json(reply);
   };
   return { calls, fetcher };
 }
@@ -74,6 +79,29 @@ test("dispatches the verification on main with the token, unless one has not sta
   }
 });
 
+test("retries transient GitHub reads once, respecting rate limits, without repeating dispatch", async () => {
+  const timers = globalThis as { setTimeout: (resolve: () => void, ms: number) => void };
+  const wait = spyOn(timers, "setTimeout").mockImplementation((resolve) => {
+    resolve();
+  });
+  try {
+    for (const response of [
+      new Response(null, { status: 503, headers: { "Retry-After": "9" } }),
+      new Response(null, { status: 429 }),
+    ]) {
+      const fetcher = mock()
+        .mockResolvedValueOnce(response)
+        .mockResolvedValueOnce(Response.json(runs([])))
+        .mockResolvedValueOnce(new Response(null, { status: 204 }));
+      expect(await dispatchFrontendVerification("token", fetcher)).toBe("dispatched");
+      expect(fetcher).toHaveBeenCalledTimes(3);
+    }
+    expect(wait.mock.calls.map(([, delay]) => delay)).toEqual([9000, 60_000]);
+  } finally {
+    wait.mockRestore();
+  }
+});
+
 test("logs each denied dispatch without storing state or exposing the token", async () => {
   const log = spyOn(console, "error").mockImplementation(() => undefined);
   const github = fakeGitHub({ "per_page=10": runs([]) });
@@ -94,7 +122,13 @@ test("logs each denied dispatch without storing state or exposing the token", as
         message: "GitHub dispatch: HTTP 403",
       });
     }
-    await scheduleVerification(env, mock().mockRejectedValue(new Error("private-token")));
+    const unavailable = mock().mockRejectedValue(new Error("private-token"));
+    await scheduleVerification(env, async (input, init) =>
+      init?.method === "POST"
+        ? ((await unavailable()) as Response)
+        : await github.fetcher(input, init),
+    );
+    expect(unavailable).toHaveBeenCalledTimes(1);
     expect(log).toHaveBeenLastCalledWith(expect.stringContaining("Dispatch unavailable"));
     expect(JSON.stringify(log.mock.calls)).not.toContain("private-token");
   } finally {
@@ -130,6 +164,36 @@ test("alerts the owner once for repeated dispatch failures and keeps logging eac
     expect(payload.text).toContain("GitHub dispatch: HTTP 403");
     expect(alerts[0]?.body).not.toContain("private-token");
     expect(log).toHaveBeenCalledTimes(2);
+  } finally {
+    log.mockRestore();
+  }
+});
+
+async function dispatchAlerts(minutesSinceRun: number, status: number) {
+  const createdAt = new Date(Date.now() - minutesSinceRun * 60_000).toISOString();
+  const [run] = runs([{ conclusion: "success", updated_at: createdAt }]).workflow_runs;
+  const github = fakeGitHub({
+    "per_page=10": { workflow_runs: [{ ...run, created_at: createdAt }] },
+    "/dispatches": new Response(null, { status }),
+    sendMessage: { ok: true },
+  });
+  const env = {
+    DB: new SqliteD1Shim().asD1(),
+    FRONTEND_VERIFY_GITHUB_TOKEN: "private-token",
+    TELEGRAM_BOT_TOKEN: "bot-secret",
+    OWNER_TELEGRAM_ID: "42",
+  };
+  await scheduleVerification(env, github.fetcher);
+  return github.calls.filter((call) => call.url.endsWith("/sendMessage")).length;
+}
+
+test("a transient dispatch failure alerts only when the previous dispatch failed too", async () => {
+  const log = spyOn(console, "error").mockImplementation(() => undefined);
+  try {
+    expect(await dispatchAlerts(5, 502)).toBe(0);
+    expect(await dispatchAlerts(10, 502)).toBe(1);
+    expect(await dispatchAlerts(5, 403)).toBe(1);
+    expect(log).toHaveBeenCalledTimes(3);
   } finally {
     log.mockRestore();
   }
@@ -201,7 +265,7 @@ test("reports each verification incident once, even while queued, and re-arms af
     expect(await poll(ongoing)).toEqual([]);
     const recovery = makeRun(13, "success");
     expect(await poll(runs([recovery, failure]))).toEqual([]);
-    const next = makeRun(14, "timed_out");
+    const next = makeRun(14, "failure");
     const alerts = await poll(runs([next, recovery]));
     expect(alerts).toHaveLength(1);
     expect(alerts[0]).toContain("/runs/14");
@@ -212,22 +276,23 @@ test("reports each verification incident once, even while queued, and re-arms af
 
 const runAt = (id: number, conclusion: string) => ({
   id,
+  run_attempt: 1,
   conclusion,
   updated_at: new Date(Date.UTC(2026, 11, 20, 0, id)).toISOString(),
 });
 
-function incidentPoller() {
+function incidentPoller(db = new SqliteD1Shim()) {
   const env = {
-    DB: new SqliteD1Shim().asD1(),
+    DB: db.asD1(),
     FRONTEND_VERIFY_GITHUB_TOKEN: "private-token",
     TELEGRAM_BOT_TOKEN: "bot-secret",
     OWNER_TELEGRAM_ID: "42",
   };
   return async (history: ReturnType<typeof runs>, extra: Record<string, unknown> = {}) => {
     const github = fakeGitHub({
+      sendMessage: { ok: true },
       ...extra,
       "verify-frontend-deploy.yml/runs": history,
-      sendMessage: { ok: true },
     });
     await scheduleVerification(env, github.fetcher);
     return github.calls.filter((call) => call.url.endsWith("/sendMessage"));
@@ -254,19 +319,191 @@ test("retries after recovery rolls out of the recent runs", async () => {
   expect(await poll(history, older)).toHaveLength(0);
 });
 
-test("reports startup failures and job timeouts but ignores short cancellations", async () => {
-  const poll = incidentPoller();
-  const cancelled = runs([runAt(1, "cancelled")]);
-  const job = {
-    started_at: "2026-12-14T17:46:09Z",
-    completed_at: "2026-12-14T18:01:23Z",
-    conclusion: "cancelled",
+function artifact(id: number, status: string, attempt = 1) {
+  return {
+    [`/runs/${id}/artifacts`]: {
+      artifacts: [{ name: `frontend-verification-${id}-${attempt}-${status}` }],
+      total_count: 1,
+    },
   };
-  const short = { ...job, started_at: "2026-12-14T17:59:09Z" };
-  expect(await poll(cancelled, { "/runs/1/jobs": { jobs: [short] } })).toHaveLength(0);
-  expect(await poll(cancelled, { "/runs/1/jobs": { jobs: [job] } })).toHaveLength(1);
-  const startup = runs([runAt(3, "startup_failure"), runAt(2, "success")]);
-  expect(await poll(startup)).toHaveLength(1);
+}
+
+test("the legacy delivery marker cannot suppress the first mismatch after the upgrade", async () => {
+  const db = new SqliteD1Shim();
+  const legacy = { lastFrontendFailureAt: Date.parse(runAt(1, "failure").updated_at) };
+  const seeded = db.sqlite
+    .query("UPDATE service_config SET value_json = ? WHERE key = 'alerts_state'")
+    .run(JSON.stringify(legacy));
+  expect(seeded.changes).toBe(1);
+  const poll = incidentPoller(db);
+  const history = runs([runAt(2, "failure")]);
+  const reason = artifact(2, "mismatch");
+  expect(await poll(history, reason)).toHaveLength(1);
+  expect(await poll(history, reason)).toEqual([]);
+});
+
+test("counts distinct unverified runs, skips pending work and resets on success", async () => {
+  const poll = incidentPoller();
+  const first = runAt(1, "failure");
+  const second = runAt(2, "failure");
+  const artifacts = { ...artifact(1, "unverified"), ...artifact(2, "unverified") };
+  expect(await poll(runs([first]), artifacts)).toEqual([]);
+  expect(await poll(runs([first]), artifacts)).toEqual([]);
+  const next = runs([first, { ...runAt(3, ""), status: "in_progress" }, second]);
+  const alerts = await poll(next, artifacts);
+  expect(alerts).toHaveLength(1);
+  expect(alerts[0]?.body).toContain("/runs/2");
+  expect(alerts[0]?.body).toContain("два раза подряд");
+  expect(await poll(next, artifacts)).toEqual([]);
+  const recovered = runAt(3, "success");
+  const third = runAt(4, "failure");
+  const more = { ...artifacts, ...artifact(4, "unverified") };
+  expect(await poll(runs([third, recovered, second, first]), more)).toEqual([]);
+  const cancelled = runAt(5, "cancelled");
+  expect(await poll(runs([cancelled, third, recovered]), more)).toHaveLength(1);
+});
+
+test("cancelled and timed-out runs count regardless of job or queue duration", async () => {
+  const poll = incidentPoller();
+  const first = runAt(1, "cancelled");
+  expect(await poll(runs([first]))).toEqual([]);
+  const second = runAt(2, "timed_out");
+  expect(await poll(runs([second, first]))).toHaveLength(1);
+  const next = runAt(4, "timed_out");
+  const recovered = runAt(3, "success");
+  expect(await poll(runs([next, recovered, first]))).toEqual([]);
+  const cancelled = runAt(5, "cancelled");
+  expect(await poll(runs([cancelled, next, recovered]))).toHaveLength(1);
+});
+
+for (const conclusion of ["cancelled", "timed_out"]) {
+  test(`a ${conclusion} run still reports a mismatch from its current attempt`, async () => {
+    const poll = incidentPoller();
+    const interrupted = { ...runAt(1, conclusion), run_attempt: 2 };
+    const history = runs([interrupted]);
+    const reports = artifact(1, "mismatch", 2);
+    const alerts = await poll(history, reports);
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0]?.body).toContain("выявила расхождение");
+    expect(await poll(history, reports)).toEqual([]);
+  });
+
+  test(`a ${conclusion} run without a current mismatch counts as one incomplete check`, async () => {
+    for (const reports of [
+      artifact(1, "mismatch"),
+      artifact(1, "unverified", 2),
+      { "/runs/1/artifacts": { total_count: 0, artifacts: [] } },
+      { "/runs/1/artifacts": new Response(null, { status: 403 }) },
+    ]) {
+      const poll = incidentPoller();
+      const interrupted = { ...runAt(1, conclusion), run_attempt: 2 };
+      expect(await poll(runs([interrupted]), reports)).toEqual([]);
+      const next = runs([runAt(2, "failure"), interrupted]);
+      const alerts = await poll(next, { ...reports, ...artifact(2, "unverified") });
+      expect(alerts).toHaveLength(1);
+      expect(alerts[0]?.body).toContain("два раза подряд");
+    }
+  });
+}
+
+test("mismatch and missing, stale or unknown reasons alert immediately", async () => {
+  for (const extra of [
+    artifact(1, "mismatch"),
+    artifact(1, "unknown"),
+    artifact(1, "unverified", 2),
+    {
+      "/runs/1/artifacts": {
+        artifacts: [
+          { name: "frontend-verification-1-1-unverified" },
+          { name: "frontend-verification-1-1-mismatch" },
+        ],
+        total_count: 2,
+      },
+    },
+    { "/runs/1/artifacts": { artifacts: [] } },
+    {},
+  ]) {
+    const poll = incidentPoller();
+    const failure = runs([runAt(1, "failure")]);
+    expect(await poll(failure, extra)).toHaveLength(1);
+    expect(await poll(failure, extra)).toEqual([]);
+  }
+  const startup = runs([runAt(1, "startup_failure")]);
+  expect(await incidentPoller()(startup)).toHaveLength(1);
+  const rerun = { ...runAt(1, "failure"), run_attempt: 2 };
+  expect(await incidentPoller()(runs([rerun]), artifact(1, "unverified", 2))).toEqual([]);
+});
+
+test("a real mismatch escalates an ongoing outage once, even between polls", async () => {
+  const poll = incidentPoller();
+  const first = runAt(1, "cancelled");
+  const second = runAt(2, "timed_out");
+  expect(await poll(runs([second, first]))).toHaveLength(1);
+  const history = runs([runAt(4, "cancelled"), runAt(3, "failure"), second, first]);
+  const alerts = await poll(history, artifact(3, "mismatch"));
+  expect(alerts).toHaveLength(1);
+  expect(alerts[0]?.body).toContain("/runs/3");
+  expect(await poll(history, artifact(3, "mismatch"))).toEqual([]);
+  const mismatch = runs([runAt(6, "failure")]);
+  expect(await poll(mismatch, artifact(6, "mismatch"))).toEqual([]);
+  const outage = runs([runAt(8, "timed_out"), runAt(7, "cancelled")]);
+  expect(await poll(outage)).toEqual([]);
+});
+
+test("a mismatch follows an unknown reason once and takes priority over it", async () => {
+  const poll = incidentPoller();
+  const denied = { "/runs/2/artifacts": new Response(null, { status: 403 }) };
+  const second = runAt(2, "failure");
+  const unknown = await poll(runs([second]), denied);
+  expect(unknown).toHaveLength(1);
+  expect(unknown[0]?.body).toContain("Причину установить не удалось");
+  const history = runs([runAt(4, "failure"), runAt(3, "failure"), second]);
+  const reports = { ...artifact(4, "unknown"), ...artifact(3, "mismatch"), ...denied };
+  const alerts = await poll(history, reports);
+  expect(alerts).toHaveLength(1);
+  expect(alerts[0]?.body).toContain("/runs/3");
+  expect(await poll(history, reports)).toEqual([]);
+  const later = runs([runAt(5, "failure")]);
+  expect(await poll(later, artifact(5, "unknown"))).toEqual([]);
+});
+
+test("a denied report lookup leaves older runs to the next poll", async () => {
+  const poll = incidentPoller();
+  const history = runs([runAt(2, "cancelled"), runAt(1, "failure")]);
+  const mismatch = artifact(1, "mismatch");
+  const denied = { "/runs/2/artifacts": new Response(null, { status: 403 }), ...mismatch };
+  expect(await poll(history, denied)).toEqual([]);
+  const alerts = await poll(history, { ...artifact(2, "unverified"), ...mismatch });
+  expect(alerts).toHaveLength(1);
+  expect(alerts[0]?.body).toContain("/runs/1");
+});
+
+test("two interrupted runs alert even while their reports cannot be read", async () => {
+  const poll = incidentPoller();
+  const history = runs([runAt(2, "cancelled"), runAt(1, "timed_out")]);
+  const denied = { "/runs/2/artifacts": new Response(null, { status: 403 }) };
+  const alerts = await poll(history, denied);
+  expect(alerts).toHaveLength(1);
+  expect(alerts[0]?.body).toContain("два раза подряд");
+});
+
+test("retries a rejected outage alert after the lease expires", async () => {
+  const poll = incidentPoller();
+  const history = runs([runAt(2, "failure"), runAt(1, "cancelled")]);
+  const reason = artifact(2, "unverified");
+  const now = Date.now();
+  const clock = spyOn(Date, "now").mockReturnValue(now);
+  const log = spyOn(console, "error").mockImplementation(() => undefined);
+  try {
+    expect(await poll(history, { ...reason, sendMessage: { ok: false } })).toHaveLength(1);
+    expect(await poll(history, reason)).toEqual([]);
+    clock.mockReturnValue(now + 300_000);
+    expect(await poll(history, reason)).toHaveLength(1);
+    expect(await poll(history, reason)).toEqual([]);
+  } finally {
+    log.mockRestore();
+    clock.mockRestore();
+  }
 });
 
 test("logs delivery failures and GitHub status without exposing tokens or logging suppressed retries", async () => {
@@ -298,27 +535,6 @@ test("logs delivery failures and GitHub status without exposing tokens or loggin
     expect(lines.join(" ")).not.toMatch(/private-token|bot-secret/u);
   } finally {
     log.mockRestore();
-  }
-});
-
-test("uses the verification job limit for cancelled runs", async () => {
-  const workflow = "verify-frontend-deploy.yml";
-  const file = new URL(`../../../.github/workflows/${workflow}`, import.meta.url);
-  const yaml = await Bun.file(file).text();
-  const limit = Number(/timeout-minutes:\s*(\d+)/u.exec(yaml)?.[1]) * 60_000;
-  const poll = incidentPoller();
-  const cancelled = runs([runAt(1, "cancelled")]);
-  for (const duration of [limit - 1000, limit]) {
-    const job = {
-      conclusion: "cancelled",
-      started_at: new Date(0).toISOString(),
-      completed_at: new Date(duration).toISOString(),
-    };
-    const sent = await poll(runs([]), {
-      [`${workflow}/runs?branch=main`]: cancelled,
-      "/runs/1/jobs": { jobs: [job] },
-    });
-    expect(sent).toHaveLength(duration === limit ? 1 : 0);
   }
 });
 

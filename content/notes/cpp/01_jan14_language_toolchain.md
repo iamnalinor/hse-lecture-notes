@@ -3,6 +3,7 @@ course: cpp
 lecture: 1
 date: 2027-01-14
 title: Язык C++, инструменты и сборка программы
+topic: toolchain
 ---
 
 # Контекст

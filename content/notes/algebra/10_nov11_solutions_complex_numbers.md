@@ -3,6 +3,7 @@ course: algebra
 lecture: 10
 date: 2026-11-11
 title: Структура общего решения СЛАУ. Комплексные числа в алгебраической форме
+topic: linear-systems
 synced: [lecture]
 ---
 

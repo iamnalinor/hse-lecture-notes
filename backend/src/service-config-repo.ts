@@ -19,6 +19,7 @@ export async function claimAlertLease(
     leasePath: string;
     leaseUntil: number;
     sentPath: string;
+    suppressPath: null | string;
     cutoff: number;
     nowMs: number;
   },
@@ -31,6 +32,7 @@ export async function claimAlertLease(
     ON CONFLICT(key) DO UPDATE SET value_json = json_set(value_json, ?, ?), updated_at = excluded.updated_at
     WHERE COALESCE(json_extract(value_json, ?), 0) <= ?
       AND (COALESCE(json_extract(value_json, ?), 0) = 0 OR json_extract(value_json, ?) <= ?)
+      AND COALESCE(json_extract(value_json, ?), ?) <= ?
   `)
       .bind(
         leaseKey,
@@ -42,6 +44,9 @@ export async function claimAlertLease(
         nowMs,
         sentPath,
         sentPath,
+        cutoff,
+        claim.suppressPath,
+        cutoff,
         cutoff,
       ),
   );

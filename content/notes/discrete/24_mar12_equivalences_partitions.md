@@ -3,6 +3,7 @@ course: discrete
 lecture: 24
 date: 2027-03-12
 title: Эквивалентности и разбиения
+topic: relations-functions
 ---
 
 # Контекст

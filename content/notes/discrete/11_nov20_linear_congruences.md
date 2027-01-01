@@ -3,6 +3,7 @@ course: discrete
 lecture: 11
 date: 2026-11-20
 title: Линейные сравнения, переливания и полиномиальные сравнения
+topic: number-theory
 ---
 
 # Контекст

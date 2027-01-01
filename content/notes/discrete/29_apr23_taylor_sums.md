@@ -3,6 +3,7 @@ course: discrete
 lecture: 29
 date: 2027-04-23
 title: Формула Тейлора для разностей. Многочлены и конечные суммы
+topic: sequences-sums
 ---
 
 # Контекст

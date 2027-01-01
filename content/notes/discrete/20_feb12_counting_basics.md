@@ -3,6 +3,7 @@ course: discrete
 lecture: 20
 date: 2027-02-12
 title: Конечные множества. Основы подсчета
+topic: combinatorics
 ---
 
 # Контекст

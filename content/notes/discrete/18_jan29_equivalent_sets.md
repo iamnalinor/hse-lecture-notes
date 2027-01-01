@@ -3,6 +3,7 @@ course: discrete
 lecture: 18
 date: 2027-01-29
 title: Равномощность. Теорема Кантора
+topic: relations-functions
 ---
 
 # Контекст

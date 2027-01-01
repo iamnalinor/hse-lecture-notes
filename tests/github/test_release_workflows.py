@@ -1,6 +1,7 @@
 import hashlib
 import os
 import re
+import shutil
 import subprocess
 from fnmatch import fnmatchcase
 from pathlib import Path
@@ -88,6 +89,16 @@ def test_verification_triggers_backend_checks_without_deploy_or_issue_writes():
         if isinstance(permissions, dict):
             assert permissions.get("issues") != "write"
     assert "gh issue" not in (WORKFLOWS / name).read_text()
+
+
+def test_verification_uploads_the_report_before_saving_optional_validators():
+    steps = workflow("verify-frontend-deploy.yml")["jobs"]["verify"]["steps"]
+    upload = next(
+        i for i, step in enumerate(steps) if step.get("uses", "").startswith("actions/upload-artifact@")
+    )
+    save = next(i for i, step in enumerate(steps) if step.get("uses", "").startswith("actions/cache/save@"))
+    assert steps[upload]["if"] == "always()"
+    assert upload < save
 
 
 def test_production_d1_writers_wait_in_the_same_queue():
@@ -391,7 +402,8 @@ def test_push_and_pr_web_paths():
 
 @pytest.mark.parametrize("changed", [True, False])
 @pytest.mark.parametrize("stale", [True, False])
-def test_legal_sync_publishes_or_closes_only_from_current_main(repo, changed, stale):
+@pytest.mark.parametrize("failed", ["", "broken\n"])
+def test_legal_sync_publishes_or_closes_only_from_current_main(repo, changed, stale, failed):
     legal = repo / "content/legal"
     legal.mkdir(parents=True)
     source = legal / "rules.md"
@@ -414,7 +426,9 @@ def test_legal_sync_publishes_or_closes_only_from_current_main(repo, changed, st
     description = repo / "pipeline/update_pr_description.py"
     description.parent.mkdir()
     description.write_text('from pathlib import Path\nPath("updated").touch()')
-    step = workflow("sync-legal.yml")["jobs"]["sync"]["steps"][-1]
+    (repo / "legal-failed.txt").write_text(failed)
+    steps = workflow("sync-legal.yml")["jobs"]["sync"]["steps"]
+    step = next(step for step in steps if "publish-legal-sync.sh" in step.get("run", ""))
     command = step["run"].replace(".github/scripts/", f"{WORKFLOWS.parent}/scripts/")
     run = subprocess.run(
         ["bash", "-ec", command],
@@ -430,7 +444,132 @@ def test_legal_sync_publishes_or_closes_only_from_current_main(repo, changed, st
         text=True,
         check=False,
     )
-    assert (run.returncode != 0) == stale, run.stdout + run.stderr
-    assert (repo / "closed").exists() == (not stale and not changed)
+    # With a failed document, no changes is not a reason to close the pull request.
+    keeps_pr = failed and not changed
+    assert (run.returncode != 0) == (stale and not keeps_pr), run.stdout + run.stderr
+    assert (repo / "closed").exists() == (not stale and not changed and not keeps_pr)
     assert (repo / "updated").exists() == (not stale and changed)
     assert bool(git(repo, "branch", "--list", "bot/sync_legal")) == (not stale and changed)
+
+
+@pytest.mark.parametrize(
+    "pending,pr,merged,kept",
+    [
+        ("failed.md", True, False, True),
+        ("assets/failed/image1.png", True, False, True),
+        ("lock.json", True, False, True),
+        ("synced.md", True, False, False),
+        # The branch outlives its pull request, and main may get the same version in another way.
+        ("failed.md", False, False, False),
+        ("failed.md", True, True, False),
+        ("generator", True, False, False),
+    ],
+)
+def test_partial_legal_sync_keeps_the_pending_update_of_a_failed_document(
+    repo, tmp_path, pending, pr, merged, kept
+):
+    legal = repo / "content/legal"
+    (legal / "assets/failed").mkdir(parents=True)
+    for name in ("failed.md", "synced.md", "assets/failed/image1.png"):
+        (legal / name).write_text("old")
+    (legal / "lock.json").write_text('{"documents": {"failed": {"size": 1, "generator_sha256": "a"}}}')
+    git(repo, "add", ".")
+    git(repo, "commit", "-qm", "legal")
+    git(repo, "switch", "-qc", "bot/sync_legal")
+    pending, version = {
+        "lock.json": ("lock.json", '{"documents": {"failed": {"size": 2, "generator_sha256": "b"}}}'),
+        # The converter changed, the document did not.
+        "generator": ("lock.json", '{"documents": {"failed": {"size": 1, "generator_sha256": "b"}}}'),
+    }.get(pending, (pending, "pending"))
+    (legal / pending).write_text(version)
+    git(repo, "commit", "-qam", "bot")
+    previous = git(repo, "rev-parse", "HEAD")
+    git(repo, "switch", "-q", "main")
+    if merged:
+        (legal / pending).write_text(version)
+        git(repo, "commit", "-qam", "squash")
+    # The workflow checks out one commit of main.
+    git(repo, "clone", "-q", "--depth=1", "--branch=main", f"file://{repo}", str(clone := tmp_path / "clone"))
+    (clone / "content/legal/synced.md").write_text("new")
+
+    gh = clone / "gh"
+    gh.write_text(
+        f'#!/bin/bash\ncase "$1 $2" in "pr list") echo {7 if pr else ""};; "pr create") echo pull/8;; api*) ;;\n'
+        "*) exit 2;; esac\n"
+    )
+    gh.chmod(0o755)
+    description = clone / "pipeline/update_pr_description.py"
+    description.parent.mkdir(exist_ok=True)
+    description.write_text("")
+    (clone / "failed.txt").write_text("failed\n")
+    run = subprocess.run(
+        ["bash", str(WORKFLOWS.parent / "scripts/publish-legal-sync.sh"), "report.md", "failed.txt"],
+        cwd=clone,
+        env={**os.environ, "PATH": f"{clone}:{os.environ['PATH']}", "GITHUB_REPOSITORY": "test/repo"},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert run.returncode == 0, run.stdout + run.stderr
+    assert (git(repo, "rev-parse", "bot/sync_legal") == previous) == kept
+    assert ("::warning::" in run.stdout) == kept
+
+
+def test_legal_sync_does_not_publish_when_git_cannot_compare(repo):
+    git(repo, "remote", "add", "origin", str(repo))
+    (repo / "content/legal").mkdir(parents=True)
+    (repo / "content/legal/rules.md").write_text("new")
+    real = shutil.which("git")
+    for name, script in {
+        "git": f'if [[ "$1" == diff ]]; then exit 128; fi\nexec {real} "$@"',
+        "gh": 'if [[ "$1 $2" != "pr list" ]]; then exit 2; fi',
+    }.items():
+        (repo / name).write_text(f"#!/bin/bash\n{script}\n")
+        (repo / name).chmod(0o755)
+    (repo / "failed.txt").write_text("")
+    run = subprocess.run(
+        ["bash", str(WORKFLOWS.parent / "scripts/publish-legal-sync.sh"), "report.md", "failed.txt"],
+        cwd=repo,
+        env={**os.environ, "PATH": f"{repo}:{os.environ['PATH']}", "GITHUB_REPOSITORY": "test/repo"},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert run.returncode == 1, run.stdout + run.stderr
+    assert not git(repo, "branch", "--list", "bot/sync_legal")
+
+
+def test_legal_sync_publishes_the_rest_and_stays_red_after_a_failed_document():
+    steps = workflow("sync-legal.yml")["jobs"]["sync"]["steps"]
+    sync, publish, last = (
+        next(step for step in steps if part in step.get("run", ""))
+        for part in ("sync_legal.py --update", "publish-legal-sync.sh", "exit 1")
+    )
+    assert sync["continue-on-error"] == "true"
+    assert "if" not in publish
+    assert last is steps[-1] and last["if"] == "steps.sync.outcome == 'failure'"
+
+
+@pytest.mark.parametrize("code,expected", [(0, 0), (1, 1), (2, 0)])
+def test_legal_check_fails_only_on_errors(tmp_path, code, expected):
+    config = workflow("check-legal-sync.yml")
+    assert {"pipeline/legal_sync/**", "pipeline/sync_legal.py"} <= set(config["on"]["pull_request"]["paths"])
+    uv = tmp_path / "uv"
+    uv.write_text(f'#!/bin/bash\necho report > "${{@: -1}}"\nexit {code}\n')
+    uv.chmod(0o755)
+    summary = tmp_path / "summary.md"
+    env = {
+        **os.environ,
+        "PATH": f"{tmp_path}:{os.environ['PATH']}",
+        "RUNNER_TEMP": str(tmp_path),
+        "GITHUB_STEP_SUMMARY": str(summary),
+    }
+    command = config["jobs"]["check"]["steps"][-1]["run"]
+    run = subprocess.run(["bash", "-ec", command], env=env, check=False)
+    assert run.returncode == expected
+    assert summary.read_text() == "report\n"
+
+    # argparse also exits with 2, but then there is no report.
+    (tmp_path / "legal-report.md").unlink()
+    uv.write_text(f"#!/bin/bash\nexit {code}\n")
+    assert subprocess.run(["bash", "-ec", command], env=env, check=False).returncode == code

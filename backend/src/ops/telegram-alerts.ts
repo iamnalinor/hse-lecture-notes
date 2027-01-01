@@ -8,8 +8,10 @@ import { isNonEmpty } from "../text";
 
 export type AlertKey =
   | "lastFrontendDispatchErrorAt"
-  | "lastFrontendFailureAt"
+  | "lastFrontendMismatchAt"
   | "lastFrontendStuckAt"
+  | "lastFrontendUnknownAt"
+  | "lastFrontendUnverifiedAt"
   | "lastGradeSourceErrorAt"
   | "lastGuestExceededAt"
   | "lastHomeworkSourceErrorAt"
@@ -50,6 +52,11 @@ export async function didSendOwnerAlert(
     leasePath,
     leaseUntil,
     sentPath,
+    // A reported mismatch mutes less certain reasons until recovery. They never mute a mismatch.
+    suppressPath:
+      key === "lastFrontendUnknownAt" || key === "lastFrontendUnverifiedAt"
+        ? "$.lastFrontendMismatchAt"
+        : null,
     cutoff,
     nowMs,
   });

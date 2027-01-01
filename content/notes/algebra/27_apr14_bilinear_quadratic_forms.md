@@ -3,6 +3,7 @@ course: algebra
 lecture: 27
 date: 2027-04-14
 title: Прямая сумма подпространств. Билинейные и квадратичные формы
+topic: linear-spaces
 ---
 
 # Контекст

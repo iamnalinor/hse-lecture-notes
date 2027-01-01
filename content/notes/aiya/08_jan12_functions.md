@@ -3,6 +3,7 @@ course: aiya
 lecture: 8
 date: 2027-01-12
 title: Преобразования указателей, функции и их параметры
+topic: functions-structures
 ---
 
 # Контекст

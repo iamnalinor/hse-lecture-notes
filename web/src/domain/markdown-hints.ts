@@ -31,7 +31,7 @@ export const markdownHints = (route: string): MarkdownHints => {
         links: [
           {
             label:
-              "ИИ-агентам лучше читать сайт в Markdown: он в разы короче HTML. Список всех страниц",
+              "ИИ-агентам лучше читать сайт в Markdown: он в разы короче HTML. У каждой страницы, кроме eJudge, есть версия .md (адрес страницы + .md), например /legal/popatkus.md. Список всех страниц",
             route,
           },
           gradesApi,

@@ -66,7 +66,7 @@ export PATH="$HOME/.TinyTeX/bin/x86_64-linux:$PATH"
 cp pipeline/templates/note-skeleton.md content/notes/<course>/<week_id>.md
 ```
 
-Дальше по `context/prompts/generate.md`. Каждый навык из «После прочтения ты сможешь» получает задачу в «Практике».
+Дальше по `context/prompts/generate.md`. Во front matter укажи `topic` — тему из `content/program/topics.yaml` (`context/markup.md` §1). Каждый навык из «После прочтения ты сможешь» получает задачу в «Практике».
 
 ## 5. Проверить машиной
 

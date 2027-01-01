@@ -3,6 +3,7 @@ course: COURSE
 lecture: N
 date: YYYY-MM-DD
 title: Тема лекции
+topic: TOPIC
 ---
 
 # Контекст

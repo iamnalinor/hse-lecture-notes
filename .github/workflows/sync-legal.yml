@@ -29,10 +29,19 @@ jobs:
         with:
           enable-cache: true
 
-      - name: Sync and verify documents
+      - name: Install dependencies
+        run: uv sync --locked
+
+      # A failed document keeps its files and must not hold back the others. The last step makes the run red.
+      - name: Sync documents
+        id: sync
+        continue-on-error: true
+        run: uv run python pipeline/sync_legal.py --update --report "$RUNNER_TEMP/legal-report.md" --failed "$RUNNER_TEMP/legal-failed.txt"
+
+      # The report is written last, so without it the sync crashed and there is nothing to publish.
+      - name: Verify documents
         run: |
-          uv sync --locked
-          uv run python pipeline/sync_legal.py --update --report "$RUNNER_TEMP/legal-report.md"
+          test -f "$RUNNER_TEMP/legal-report.md"
           uv run pipeline/lint.py --strict
           uv run pytest -q tests/legal_sync
 
@@ -47,4 +56,10 @@ jobs:
       - name: Open or update the review PR
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bash .github/scripts/publish-legal-sync.sh "$RUNNER_TEMP/legal-report.md"
+        run: bash .github/scripts/publish-legal-sync.sh "$RUNNER_TEMP/legal-report.md" "$RUNNER_TEMP/legal-failed.txt"
+
+      - name: Fail if a document was not synced
+        if: steps.sync.outcome == 'failure'
+        run: |
+          echo "::error::Some documents were not synced, see the report in the run summary."
+          exit 1

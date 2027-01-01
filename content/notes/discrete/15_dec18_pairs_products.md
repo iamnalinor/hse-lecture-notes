@@ -3,6 +3,7 @@ course: discrete
 lecture: 15
 date: 2026-12-18
 title: Упорядоченные пары. Декартово произведение
+topic: sets
 synced: [lecture]
 ---
 

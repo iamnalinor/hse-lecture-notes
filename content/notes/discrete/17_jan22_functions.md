@@ -3,6 +3,7 @@ course: discrete
 lecture: 17
 date: 2027-01-22
 title: Функции
+topic: relations-functions
 ---
 
 # Контекст

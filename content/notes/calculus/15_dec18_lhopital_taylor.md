@@ -3,6 +3,7 @@ course: calculus
 lecture: 15
 date: 2026-12-18
 title: Раскрытие неопределенностей по правилу Лопиталя. Формула Тейлора с остаточным членом в форме Пеано
+topic: derivatives
 synced: [lecture]
 ---
 

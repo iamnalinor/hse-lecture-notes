@@ -3,6 +3,7 @@ course: algebra
 lecture: 15
 date: 2026-12-16
 title: Отображения, отношения эквивалентности, бинарные операции. Полугруппы, моноиды, группы
+topic: groups
 synced: [lecture]
 ---
 

@@ -3,6 +3,7 @@ course: discrete
 lecture: 14
 date: 2026-12-11
 title: Парадокс Рассела. Булеан и объединение. Алгебра множеств
+topic: sets
 synced: [lecture]
 ---
 

@@ -3,6 +3,7 @@ course: discrete
 lecture: 22
 date: 2027-02-26
 title: Зависимое произведение. Формула включений-исключений
+topic: combinatorics
 ---
 
 # Контекст

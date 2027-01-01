@@ -36,6 +36,8 @@ export type Group = {
   etag: null | string;
   retrieved_at: number;
   contests: Record<string, Students>;
+  /** By contest, Unix time in milliseconds. Absent in snapshots made before deadlines were read; a contest may have none. */
+  deadlines?: Record<string, number>;
 };
 
 export type GroupRequest = {

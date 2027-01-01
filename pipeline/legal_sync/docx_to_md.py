@@ -10,17 +10,20 @@ import dataclasses
 import hashlib
 import html as html_lib
 import io
+import itertools
 import json
 import re
 import subprocess
 import xml.etree.ElementTree as ET
 import zipfile
+from collections.abc import Iterable
 from typing import Any
 
 import pypandoc
 
 from .ooxml_numbering import ListMarker, NumberingTracker, W
-from .table_layout import TableCell, normalize_research_ordinals, scoring_table
+from .ooxml_source import M, is_minor_punctuation, is_on, read_part, run_script
+from .table_layout import LIST_PREFIX, TableCell, normalize_research_ordinals, scoring_table
 
 R_NS = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
 A_NS = "http://schemas.openxmlformats.org/drawingml/2006/main"
@@ -28,7 +31,6 @@ V_NS = "urn:schemas-microsoft-com:vml"
 R = f"{{{R_NS}}}"
 A = f"{{{A_NS}}}"
 V = f"{{{V_NS}}}"
-M = "{http://schemas.openxmlformats.org/officeDocument/2006/math}"
 
 _DOCX_ROOT_RELS = (
     '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
@@ -44,9 +46,28 @@ _LEADING_OL_RE = re.compile(r"^(\d+)([.)]\s)")
 
 _EXPLICIT_CLAUSE_RE = re.compile(r"^(\d+(?:\.\d+)*)\.(?:\s+|$|(?=[а-яёА-ЯЁa-zA-Z]))(.*)$")
 _DOTLESS_CLAUSE_RE = re.compile(r"^(\d+)\s+[А-ЯЁA-Z]")
-_DOTLESS_SUBCLAUSE_RE = re.compile(r"^(\d+(?:\.\d+)+)\.\d+(?=\s+[А-ЯЁа-яё])")
+_DOTLESS_SUBCLAUSE_RE = re.compile(r"^\d+(?:\.\d+){2,}(?=\s+[А-ЯЁа-яё])")
 _EXPLICIT_SUBITEM_RE = re.compile(r"^([а-яёa-z0-9]{1,3}\))\s+(.*)$")
 _EXPLICIT_DASH_RE = re.compile(r"^[-–—•]\s+(.*)$")
+# «– 2 балла» may be a penalty or an item. The mark of an item reads the same as text, but a lost minus does not,
+# so only a range («1-4 разряд») is surely an item.
+_NUMBER_LINE_RE = re.compile(r"\d[\d\s.,]*(?![\d\s.,]|[-–]\d)")
+_RELATIONS = "=≠≈≤≥<>"
+# HSE multiplies with the letter «х» too.
+_OPERATOR = rf"(?:[×*·∙⋅÷/+±{_RELATIONS}]|(?<![^\W\d_])[хxХX](?![^\W\d_]))"
+_FORMULA_START_RE = re.compile(f"[{_RELATIONS}]")
+# A formula goes on when a line starts with a sign or the line before it ends with one.
+_LEADING_SIGN_RE = re.compile(rf"[-–—−]|{_OPERATOR}")
+_TRAILING_SIGN_RE = re.compile(rf"(?:[-–—−]|{_OPERATOR})$")
+# Below a formula only prose is an item: it starts with a lower-case word and has no operator before punctuation.
+# A single word may be a term.
+_FORMULA_LINE_RE = re.compile(
+    r"(?![а-яёa-z]{2,}(?![\w.]))"
+    r"|\S+(?:\s+\w)?(?:[,;.]?$|,?\s+где\b)"
+    rf"|(?:[^,;:]|,(?=\d))*?(?:{_OPERATOR}|\s[-–—−]\s)"
+)
+# The end of a sentence or of an item, but not of an abbreviation: «С.п.о. = П.с.о.». A list of terms follows «где».
+_FORMULA_END_RE = re.compile(r"(?:[;:]|(?<!\.\w)\.|\bгде)$")
 _TABLE_LABEL_RE = re.compile(r"^Таблица\s+\d+\.?$", re.IGNORECASE)
 _ROMAN_HEADING_RE = re.compile(r"^[IVXLCDM]+\.$")
 _NUMERIC_HEADING_RE = re.compile(r"^\d+\.$")
@@ -59,27 +80,50 @@ _GLOSSARY_HEADING_RE = re.compile(
 # A term starts like a sentence. A lower-case line with a dash continues the previous definition.
 _GLOSSARY_TERM_RE = re.compile(r"^(?=[«\"(]?[А-ЯЁA-Z0-9])((?:[^–—(]|\([^)]*\)){2,110}?)\s+[–—-]\s+(.+)$")
 _RASTER_SIGNATURES = {"png": b"\x89PNG\r\n\x1a\n", "jpg": b"\xff\xd8\xff", "jpeg": b"\xff\xd8\xff"}
-# Only recognisable requisites may be left out of the page: the fidelity check excuses these lines.
+# Requisites may be left out of the page, and the fidelity check excuses them. A date, a number or an appendix
+# label alone may be content, so only a whole stamp is recognised. Its lines are joined with a line feed.
+_NUMBER = r"№\s*[\w./-]+"
 _STAMP_DATE = (
     r"(?:от\s+)?[«\"]?\d{1,2}(?:\.\d{2}\.\d{4}|[»\"]?\s+[а-я]+\s+\d{4})(?:\s*(?:г\.|года))?"
-    r"(?:\s*№\s*[\w./-]+)?"
+    rf"(?:\s*{_NUMBER})?"
 )
 _STAMP_ISSUER = (
     r"(?:(?:приказом|решением|протоколом)(?:\s+уч[её]ного\s+совета)?|уч[её]ным\s+советом|ректором)"
-    rf"(?:\s+НИУ\s+ВШЭ)?(?:\s+{_STAMP_DATE})?"
+    r"(?:\s+НИУ\s+ВШЭ)?"
 )
-_APPROVAL = r"УТВЕРЖДЕН[ОЫА]?"
-_APPENDIX = r"Приложение(?:\s+\d+)?"
-_STAMP_LINE_RE = re.compile(
-    rf"(?:{_APPENDIX}|(?:{_APPENDIX}\s+)?к\s+(?:приказу|Положению|Порядку|Регламенту|Правилам)"
-    r"(?:\s+НИУ\s+ВШЭ)?|"
-    rf"(?:приказа?\s+)?{_STAMP_DATE}|№\s*[\w./-]+|"
-    rf"{_APPROVAL}(?:\s+{_STAMP_ISSUER})?|(?:введен[оыа]?\s+в\s+действие\s+)?{_STAMP_ISSUER}|"
-    rf"НИУ\s+ВШЭ|ректор|\(?протокол\s+(?:{_STAMP_DATE}|№\s*[\w./-]+)\)?|Москва,?\s*\d{{4}}(?:\s*г\.?)?|"
-    r"(?:университета\s+)?[«\"]Высшая\s+школа\s+экономики[»\"]|Оглавление|Содержание)",
+_STAMP_PROTOCOL = rf"\(?протокол\s+(?:{_STAMP_DATE}|{_NUMBER})\)?"
+_STAMP_DECISION = rf"{_STAMP_ISSUER}(?:\s+{_STAMP_DATE}(?:,?\s+{_STAMP_PROTOCOL})?|,?\s+{_STAMP_PROTOCOL})"
+_COVER_YEAR = r"(?:19|20)\d{2}(?:\s*г\.?)?"
+_APPENDIX = r"(?P<label>Приложение(?:\s+(?P<number>\d+))?)"
+_APPENDIX_RE = re.compile(_APPENDIX, re.IGNORECASE)
+_APPENDIX_STAMP_RE = re.compile(rf"{_APPENDIX}(?:\s+(?P<parent>к\b.*))?", re.IGNORECASE)
+_BARE_APPENDIX_HEADING_RE = re.compile(r"(#+ Приложение(?:\s+\d+)?) \{#([\w:-]+)\}", re.IGNORECASE)
+_STAMP_ORDER = rf"к\s+приказу(?:\s+НИУ\s+ВШЭ)?\s+{_STAMP_DATE}"
+_STAMP_APPROVAL = (
+    rf"УТВЕРЖДЕН[ОЫА]?\s+{_STAMP_DECISION}(?:\s+введен[оыа]?\s+в\s+действие\s+{_STAMP_DECISION})?"
+    # The source of plagiarism_ai prints the preposition twice.
+    rf"(?:\s+(?:с\s+)?с\s+изменениями,\s+(?:внесенными|утвержденными)\s+{_STAMP_DECISION}"
+    rf"(?:,\s+(?:введенными\s+в\s+действие\s+)?{_STAMP_DECISION})*)?"
+)
+_STAMP_RE = re.compile(
+    # A reference to an order without the approval may be an item of a list.
+    rf"(?:{_APPENDIX}\s+)?(?:{_STAMP_ORDER}\s+)?{_STAMP_APPROVAL}",
     re.IGNORECASE,
 )
-_OBJECT_TAGS = {f"{W}drawing", f"{W}pict", f"{W}object", f"{M}oMath"}
+_COVER_RE = re.compile(rf"Москва,?\s*{_COVER_YEAR}|Оглавление|Содержание", re.IGNORECASE)
+# The longest group of lines that is looked through for a stamp or the title: characters, and blocks with blank ones.
+_STAMP_LENGTH = 2000
+_STAMP_BLOCKS = 100
+# How a stamp «к Положению о …» declines the first word of a title. An unknown title stays in the text.
+_TITLE_DATIVES = {
+    "положение": "положению",
+    "порядок": "порядку",
+    "правила": "правилам",
+    "регламент": "регламенту",
+    "альбом": "альбому",
+    "перечень": "перечню",
+}
+_OBJECT_TAGS = {f"{W}drawing", f"{W}pict", f"{M}oMath"}
 
 
 _TRANSLIT = {
@@ -125,6 +169,28 @@ class ExtractedAsset:
     data: bytes
 
 
+@dataclasses.dataclass(frozen=True)
+class _Token:
+    """A piece of a paragraph: plain text with its formatting, or ready markup."""
+
+    text: str
+    is_raw: bool = False
+    bold: bool = False
+    italic: bool = False
+    script: str = ""  # `sup` or `sub`
+
+    def has_format_of(self, other: _Token) -> bool:
+        return dataclasses.replace(self, text="") == dataclasses.replace(other, text="")
+
+
+@dataclasses.dataclass
+class _OpenClause:
+    id: str
+    attrs: str
+    number: str  # Empty for a term of the glossary.
+    lines: list[str]
+
+
 @dataclasses.dataclass
 class ConvertedDocx:
     markdown: str
@@ -145,6 +211,14 @@ def escape_line_start(text: str) -> str:
     return _LEADING_OL_RE.sub(r"\1\\\2", text)
 
 
+def _with_marker(marker: ListMarker | None, text: str, *, as_html: bool = False) -> str:
+    """The rendered text of a paragraph after the marker that Word prints. A number may be the whole paragraph."""
+    if marker is None or (marker.is_bullet and not text):
+        return text
+    label = html_lib.escape(marker.text) if as_html else escape_pandoc_text(marker.text)
+    return f"{label} {text}".strip()
+
+
 def slugify_ru(text: str, max_len: int = 44) -> str:
     """Transliterate Russian/ASCII text into a stable lowercase underscore identifier."""
     out: list[str] = []
@@ -161,16 +235,6 @@ def slugify_ru(text: str, max_len: int = 44) -> str:
 
 def _clean_ws(text: str) -> str:
     return re.sub(r"[ \t]+", " ", text.replace("\xa0", " ")).strip()
-
-
-def _is_toggle_on(rpr: ET.Element | None, tag: str) -> bool:
-    if rpr is None:
-        return False
-    el = rpr.find(f"{W}{tag}")
-    if el is None:
-        return False
-    val = el.attrib.get(f"{W}val", "true").lower()
-    return val not in ("0", "false", "none")
 
 
 def _load_rels(z: zipfile.ZipFile, rels_path: str) -> dict[str, tuple[str, str]]:
@@ -213,68 +277,92 @@ def _load_heading_styles(styles_xml: bytes | None) -> dict[str, int]:
     return out
 
 
-def _is_toc_sdt(sdt: ET.Element) -> bool:
-    gallery = sdt.find(f".//{W}docPartGallery")
-    if gallery is not None and "table of contents" in gallery.attrib.get(f"{W}val", "").lower():
-        return True
-    alias = sdt.find(f".//{W}alias")
-    return alias is not None and alias.attrib.get(f"{W}val", "").lower() in (
-        "оглавление",
-        "содержание",
-        "toc",
-    )
-
-
-def _iter_body_blocks(body: ET.Element) -> list[ET.Element]:
-    """Flatten top-level paragraphs and tables, skipping Word auto-TOC SDT blocks."""
+def _iter_children(parent: ET.Element, *tags: str) -> list[ET.Element]:
+    """Children of the body, a table, a row or a cell, also those inside content controls."""
     blocks: list[ET.Element] = []
-    for child in body:
-        if child.tag in (f"{W}p", f"{W}tbl"):
+    for child in parent:
+        if child.tag in tags:
             blocks.append(child)
-        elif child.tag == "{http://schemas.openxmlformats.org/markup-compatibility/2006}AlternateContent":
-            raise ValueError("Unsupported block-level mc:AlternateContent in DOCX")
         elif child.tag == f"{W}sdt":
-            if _is_toc_sdt(child):
-                continue
             content = child.find(f"{W}sdtContent")
             if content is not None:
-                blocks.extend(_iter_body_blocks(content))
-        elif child.tag in (f"{W}customXml", f"{W}ins", f"{W}moveTo"):
-            blocks.extend(_iter_body_blocks(child))
+                blocks.extend(_iter_children(content, *tags))
+        elif child.tag == f"{W}customXml":
+            blocks.extend(_iter_children(child, *tags))
     return blocks
 
 
-def _is_toc_paragraph(p: ET.Element) -> bool:
-    st = p.find(f"{W}pPr/{W}pStyle")
-    if st is not None:
-        val = st.attrib.get(f"{W}val", "").lower()
-        if val.startswith("toc") or "оглавлен" in val:
-            return True
-    return False
-
-
-def _plain_text(el: ET.Element) -> str:
-    parts: list[str] = []
-    skip_custom_mark = False
-    for node in el.iter():
-        if node.tag == f"{W}footnoteReference" and node.attrib.get(f"{W}customMarkFollows") == "1":
-            skip_custom_mark = True
-            continue
-        if node.tag == f"{W}t":
-            if skip_custom_mark:
-                skip_custom_mark = False
+def _remove_custom_marks(root: ET.Element) -> None:
+    """Only edit the converter's copy. Word can put the following sentence in the same text node."""
+    for run in root.iter(f"{W}r"):
+        for index, ref in enumerate(run):
+            if ref.tag != f"{W}footnoteReference" or ref.get(f"{W}customMarkFollows") not in (
+                "1",
+                "true",
+                "on",
+            ):
                 continue
+            following = run[index + 1] if index + 1 < len(run) else None
+            if following is not None and following.tag == f"{W}t":
+                text = following.text or ""
+                if mark := re.match(r"\*+|[†‡]", text):
+                    following.text = text[mark.end() :]
+                    continue
+                if re.fullmatch(r"[0-9]+", text):
+                    following.text = ""
+                    continue
+            raise ValueError("Ambiguous custom footnote mark in DOCX")
+
+
+def _plain_text(el: ET.Element, *, split_scripts: bool = False, with_math: bool = False) -> str:
+    """The text without formatting. `split_scripts` keeps 10² apart from 102, `with_math` adds Office Math."""
+    parts: list[str] = []
+    script = last_script = ""
+    for node in el.iter():
+        if node.tag == f"{W}r":
+            script = run_script(node)
+        if node.tag == f"{W}footnoteReference":
+            parts.append(" ")
+        if node.tag == f"{W}t":
             if node.text:
+                if split_scripts and script != last_script:
+                    parts.append(" ")
+                last_script = script
                 parts.append(node.text)
         elif node.tag in (f"{W}tab", f"{W}br"):
             parts.append(" ")
         elif node.tag == f"{W}noBreakHyphen":
             parts.append("-")
+        elif with_math and node.tag == f"{M}t":
+            parts.append(node.text or "")
     return _clean_ws("".join(parts))
 
 
 def _words(text: str) -> list[str]:
     return re.findall(r"[^\W_]+", text.casefold().replace("ё", "е"))
+
+
+def _names_document(text: str, titles: Iterable[list[str]], *, partly: bool = False) -> bool:
+    """Whether the text is «к Положению о …» with one of the full titles, given as words, or its start if `partly`.
+
+    Only the first word of the title is declined. Anything beyond the title makes the line content.
+    """
+    words = _words(text)
+    names = (
+        ["к", _TITLE_DATIVES[title[0]], *title[1:]]
+        for title in titles
+        if len(title) > 1 and title[0] in _TITLE_DATIVES
+    )
+    return any(words == (name[: len(words)] if partly else name) for name in names)
+
+
+def _continues_numbering(last: str, number: str) -> bool:
+    """Whether `number` comes right after `last`: its first child, or the next one at any level above."""
+    if not last:
+        return False
+    old, new = ([int(part) for part in value.split(".")] for value in (last, number))
+    depth = len(new) - 1
+    return new == [*old, 1] or (depth < len(old) and new == [*old[:depth], old[depth] + 1])
 
 
 def _has_content(footnote: ET.Element) -> bool:
@@ -286,8 +374,38 @@ def _is_all_bold(p: ET.Element) -> bool:
     for r in p.findall(f".//{W}r"):
         txt = "".join(t.text or "" for t in r.findall(f"{W}t")).strip()
         if txt:
-            flags.append(_is_toggle_on(r.find(f"{W}rPr"), "b"))
+            flags.append(is_on(r.find(f"{W}rPr"), "b"))
     return bool(flags) and all(flags)
+
+
+def _has_scripts(p: ET.Element) -> bool:
+    """Whether some of the text is raised or lowered. A paragraph that is raised as a whole is just small print."""
+    scripts = {run_script(r) for r in p.iter(f"{W}r") if not is_minor_punctuation(_plain_text(r))}
+    return len(scripts) > 1
+
+
+def _settle_scripts(tokens: list[_Token]) -> Iterable[_Token]:
+    """Limit raised and lowered text to its core: spaces around it and lone punctuation stay on the line.
+
+    Word splits an index into runs at will, so its runs are judged together.
+    """
+    for (script, is_raw), run in itertools.groupby(tokens, key=lambda token: (token.script, token.is_raw)):
+        group = list(run)
+        text = "".join(token.text for token in group)
+        if is_raw or not script:
+            yield from group
+            continue
+        start, end = len(text) - len(text.lstrip()), len(text.rstrip())
+        if is_minor_punctuation(text):
+            start = end = len(text)
+        offset = 0
+        for token in group:
+            cuts = [min(max(edge - offset, 0), len(token.text)) for edge in (start, end)]
+            offset += len(token.text)
+            lead, core, trail = token.text[: cuts[0]], token.text[cuts[0] : cuts[1]], token.text[cuts[1] :]
+            for part, tag in ((lead, ""), (core, script), (trail, "")):
+                if part:
+                    yield dataclasses.replace(token, text=part, script=tag)
 
 
 def _alignment(p: ET.Element) -> str:
@@ -338,19 +456,23 @@ class _DocxConverter:
         self,
         data: bytes,
         *,
-        id_prefix: str = "",
-        fn_prefix: str = "fn",
+        appendix_number: int | None = None,
         heading_base_level: int = 2,
         skip_title: str = "",
         document_title: str = "",
+        parent_titles: tuple[str, ...] = (),
     ) -> None:
-        self._id_prefix = id_prefix
-        self._clause_prefix = id_prefix
-        self._fn_prefix = fn_prefix
+        self._appendix_number = appendix_number
+        self._id_prefix = "" if appendix_number is None else f"app_{appendix_number}_"
+        self._clause_prefix = self._id_prefix
+        self._fn_prefix = "fn" if appendix_number is None else f"app{appendix_number}_fn"
         self._heading_base_level = heading_base_level
-        title = re.sub(r"^Приложение\s+\d+\.\s+", "", skip_title, flags=re.IGNORECASE)
+        title = re.sub(r"^Приложение\s+\d+(?:[.:]?\s+|$)", "", skip_title, flags=re.IGNORECASE)
+        # The page prints «Приложение N» of an appendix file itself, so one such label may go.
+        self._own_label_allowed = appendix_number is not None
         self._skip_title = re.sub(r"\s+", " ", title).strip().casefold()
         self._title_words = _words(document_title or title)
+        self._parent_title_words = [_words(parent) for parent in parent_titles]
         self._merged_title_suffix = ""
         self._appendix_title_in_body = False
         self._has_roman_headings = False
@@ -360,16 +482,26 @@ class _DocxConverter:
         self._used_footnotes: list[str] = []
         self._table_footnotes: list[str] = []
         self._footnotes_raw: dict[str, ET.Element] = {}
+        # Paragraphs where a dash at the start is a minus, not the mark of a list item.
+        self._minuses: set[ET.Element] = set()
+        self._footnote_markers: dict[ET.Element, ListMarker | None] = {}
         self._rels: dict[str, tuple[str, str]] = {}
         self._fn_rels: dict[str, tuple[str, str]] = {}
         self._heading_styles: dict[str, int] = {}
         self._in_glossary = False
         self._in_template = False
         self._current_heading = ""
-        self._open_clause: tuple[str, str, list[str]] | None = None  # (id, attr_str, lines)
+        self._open_clause: _OpenClause | None = None
+        self._last_clause_number = ""  # Survives the end of the clause, up to the next heading.
+        # Index of the first line of the open clause that may belong to its parent clause instead.
+        self._parent_text_start: int | None = None
+        # The same text in `_out` after a captioned table closed the clause. The clause is right before it.
+        self._detached_text: slice | None = None
         self._out: list[str] = []
         self._approval_lines: list[str] = []
         self._started_body = False
+        # One stamp may stand before the title. A later one may be content.
+        self._stamp_allowed = True
         self._sec_counter = 0
         self._in_syllabus = False
 
@@ -382,18 +514,15 @@ class _DocxConverter:
             self._numbering = NumberingTracker(numbering_xml, styles_xml)
             self._rels = _load_rels(z, "word/_rels/document.xml.rels")
             self._fn_rels = _load_rels(z, "word/_rels/footnotes.xml.rels")
-            fn_root = None
-            if "word/footnotes.xml" in names:
-                fn_root = ET.fromstring(z.read("word/footnotes.xml"))
-                for fn in fn_root.findall(f"{W}footnote"):
-                    ftype = fn.attrib.get(f"{W}type", "")
-                    fid = fn.attrib.get(f"{W}id", "")
-                    if ftype not in ("separator", "continuationSeparator") and fid and _has_content(fn):
-                        self._footnotes_raw[fid] = fn
-            doc_root = ET.fromstring(z.read("word/document.xml"))
+            doc_root = read_part(z, "document")
+            fn_root = read_part(z, "footnotes") if "word/footnotes.xml" in names else None
             expressions = list(doc_root.iter(f"{M}oMath"))
+            self._find_minuses(doc_root)
             if fn_root is not None:
+                self._find_minuses(fn_root)
                 expressions.extend(fn_root.iter(f"{M}oMath"))
+                self._load_footnotes(fn_root)
+            self._check_references(doc_root, NumberingTracker(numbering_xml, styles_xml))
             self._office_math = _convert_office_math(expressions)
             body = doc_root.find(f"{W}body")
             if body is not None:
@@ -402,6 +531,62 @@ class _DocxConverter:
             self._out.extend(
                 f"[^{self._fn_prefix}_{fid}]: {self._render_footnote(fid)}" for fid in self._used_footnotes
             )
+
+    def _load_footnotes(self, fn_root: ET.Element) -> None:
+        for fn in fn_root.findall(f"{W}footnote"):
+            ftype = fn.attrib.get(f"{W}type", "")
+            fid = fn.attrib.get(f"{W}id", "")
+            if ftype not in ("separator", "continuationSeparator") and fid and _has_content(fn):
+                self._footnotes_raw[fid] = fn
+
+    def _check_references(self, doc_root: ET.Element, numbering: NumberingTracker) -> None:
+        _remove_custom_marks(doc_root)
+        # Word counts the lists of footnotes apart from the body, in the order of the references.
+        references = doc_root.iter(f"{W}footnoteReference")
+        for fid in dict.fromkeys(ref.get(f"{W}id", "") for ref in references):
+            if fid not in self._footnotes_raw:
+                raise ValueError(f"Missing definition for footnote {fid} in DOCX")
+            if self._footnotes_raw[fid].find(f".//{W}tbl") is not None:
+                raise ValueError(f"Unsupported table in footnote {fid} in DOCX")
+            for p in self._footnote_paragraphs(fid):
+                self._footnote_markers[p] = self._next_marker(p, numbering)
+
+    def _find_minuses(self, root: ET.Element) -> None:
+        """A dash may be a minus before a number and on a line that continues a formula."""
+        for container in root.iter():
+            if container.tag not in (f"{W}body", f"{W}tc", f"{W}footnote"):
+                continue
+            in_formula = open_sign = False
+            for block in _iter_children(container, f"{W}p", f"{W}tbl"):
+                if block.tag == f"{W}tbl":
+                    in_formula = open_sign = False
+                    continue
+                if not (text := _plain_text(block, with_math=True)):
+                    continue
+                line = re.sub(r"^[-–—−]\s*", "", text)
+                if _NUMBER_LINE_RE.match(line) or (in_formula and _FORMULA_LINE_RE.match(line)):
+                    self._minuses.add(block)
+                continues = in_formula and (
+                    open_sign or bool(_LEADING_SIGN_RE.match(text)) or self._numbering.is_numbered(block)
+                )
+                starts = _FORMULA_START_RE.search(text) is not None
+                in_formula = (starts or continues) and not _FORMULA_END_RE.search(text)
+                open_sign = _TRAILING_SIGN_RE.search(text) is not None
+
+    def _next_marker(self, p: ET.Element, numbering: NumberingTracker) -> ListMarker | None:
+        marker = numbering.next_marker(p)
+        if marker is not None and marker.is_dash and p in self._minuses:
+            return dataclasses.replace(marker, text="–", is_bullet=False)
+        return marker
+
+    def _count_omitted(self, blocks: list[ET.Element]) -> None:
+        """Advance the lists over blocks that the page leaves out: a level without a visible number still counts."""
+        for block in blocks:
+            for p in block.iter(f"{W}p"):
+                self._next_marker(p, self._numbering)
+
+    def _footnote_paragraphs(self, fid: str) -> list[ET.Element]:
+        return list(self._footnotes_raw[fid].iter(f"{W}p"))
 
     def result(self) -> ConvertedDocx:
         md = "\n\n".join(part for part in self._out if part.strip()).strip()
@@ -472,43 +657,35 @@ class _DocxConverter:
         rels: dict[str, tuple[str, str]],
         as_html: bool,
         allow_footnotes: bool,
-        out: list[tuple[str, str, bool, bool]],
+        out: list[_Token],
     ) -> None:
         rpr = r.find(f"{W}rPr")
-        is_bold = _is_toggle_on(rpr, "b")
-        is_italic = _is_toggle_on(rpr, "i")
+        style = _Token("", bold=is_on(rpr, "b"), italic=is_on(rpr, "i"), script=run_script(r))
 
-        skip_custom_mark = False
         for child in r:
             if child.tag == f"{W}t":
-                if skip_custom_mark:
-                    skip_custom_mark = False
-                    continue
                 if child.text:
-                    out.append(("text", child.text, is_bold, is_italic))
+                    out.append(dataclasses.replace(style, text=child.text))
             elif child.tag == f"{W}tab":
-                out.append(("text", " ", is_bold, is_italic))
+                out.append(dataclasses.replace(style, text=" "))
             elif child.tag == f"{W}br":
-                out.append(("text", "\n", is_bold, is_italic))
+                out.append(dataclasses.replace(style, text="\n"))
             elif child.tag == f"{W}noBreakHyphen":
-                out.append(("text", "-", is_bold, is_italic))
+                out.append(dataclasses.replace(style, text="-"))
             elif child.tag == f"{W}footnoteReference" and allow_footnotes:
-                if child.attrib.get(f"{W}customMarkFollows") == "1":
-                    skip_custom_mark = True
-                fid = child.attrib.get(f"{W}id", "")
-                if fid and fid in self._footnotes_raw:
-                    if as_html:
-                        if fid not in self._table_footnotes:
-                            self._table_footnotes.append(fid)
-                        out.append(("raw", f"<sup>[{html_lib.escape(fid)}]</sup>", False, False))
-                    else:
-                        if fid not in self._used_footnotes:
-                            self._used_footnotes.append(fid)
-                        out.append(("raw", f"[^{self._fn_prefix}_{fid}]", False, False))
+                fid = child.attrib[f"{W}id"]
+                if as_html:
+                    if fid not in self._table_footnotes:
+                        self._table_footnotes.append(fid)
+                    out.append(_Token(f"<sup>[{html_lib.escape(fid)}]</sup>", is_raw=True))
+                else:
+                    if fid not in self._used_footnotes:
+                        self._used_footnotes.append(fid)
+                    out.append(_Token(f"[^{self._fn_prefix}_{fid}]", is_raw=True))
             elif child.tag in (f"{W}drawing", f"{W}pict"):
                 img = self._render_drawing(child, rels=rels, as_html=as_html)
                 if img:
-                    out.append(("raw", img, False, False))
+                    out.append(_Token(img, is_raw=True))
 
     def _collect_inline_tokens(
         self,
@@ -517,26 +694,24 @@ class _DocxConverter:
         rels: dict[str, tuple[str, str]],
         as_html: bool,
         allow_footnotes: bool,
-        out: list[tuple[str, str, bool, bool]],
+        out: list[_Token],
     ) -> None:
         for child in parent:
-            if child.tag in (f"{W}pPr", f"{W}rPr", f"{W}del", f"{W}moveFrom", f"{W}sdtPr", f"{W}sdtEndPr"):
-                continue
             if child.tag == f"{W}r":
                 self._collect_run_tokens(
                     child, rels=rels, as_html=as_html, allow_footnotes=allow_footnotes, out=out
                 )
             elif child.tag == f"{M}oMath":
-                out.append(("raw", self._render_math(child, display=False, as_html=as_html), False, False))
+                out.append(_Token(self._render_math(child, display=False, as_html=as_html), is_raw=True))
             elif child.tag == f"{M}oMathPara":
                 out.extend(
-                    ("raw", self._render_math(expression, display=True, as_html=as_html), False, False)
+                    _Token(self._render_math(expression, display=True, as_html=as_html), is_raw=True)
                     for expression in child.findall(f"{M}oMath")
                 )
             elif child.tag == f"{W}hyperlink":
                 rid = child.attrib.get(f"{R}id", "")
                 target, mode = rels.get(rid, ("", ""))
-                inner_tokens: list[tuple[str, str, bool, bool]] = []
+                inner_tokens: list[_Token] = []
                 self._collect_inline_tokens(
                     child, rels=rels, as_html=as_html, allow_footnotes=allow_footnotes, out=inner_tokens
                 )
@@ -546,12 +721,12 @@ class _DocxConverter:
                     and target.startswith(("http://", "https://", "mailto:"))
                     and inner.strip()
                 ):
-                    link = (
-                        f'<a href="{html_lib.escape(target)}">{inner}</a>'
-                        if as_html
-                        else f"[{inner.strip()}]({target})"
-                    )
-                    out.append(("raw", link, False, False))
+                    if as_html:
+                        link = f'<a href="{html_lib.escape(target)}">{inner}</a>'
+                    else:
+                        lead, trail = inner.split(inner.strip(), 1)
+                        link = f"{lead}[{inner.strip()}]({target}){trail}"
+                    out.append(_Token(link, is_raw=True))
                 else:
                     out.extend(inner_tokens)
             elif child.tag == f"{W}sdt":
@@ -560,7 +735,7 @@ class _DocxConverter:
                     self._collect_inline_tokens(
                         content, rels=rels, as_html=as_html, allow_footnotes=allow_footnotes, out=out
                     )
-            elif child.tag in (f"{W}ins", f"{W}moveTo", f"{W}smartTag", f"{W}fldSimple", f"{W}customXml"):
+            elif child.tag in (f"{W}smartTag", f"{W}fldSimple", f"{W}customXml"):
                 self._collect_inline_tokens(
                     child, rels=rels, as_html=as_html, allow_footnotes=allow_footnotes, out=out
                 )
@@ -583,38 +758,40 @@ class _DocxConverter:
             )
         return markdown
 
-    def _format_tokens(self, tokens: list[tuple[str, str, bool, bool]], *, as_html: bool) -> str:
-        # Merge adjacent text runs with identical (bold, italic) so Word run splits never break words.
-        merged: list[tuple[str, str, bool, bool]] = []
-        for kind, text, bold, italic in tokens:
-            if (
-                kind == "text"
-                and merged
-                and merged[-1][0] == "text"
-                and (merged[-1][2], merged[-1][3]) == (bold, italic)
-            ):
-                prev_k, prev_t, prev_b, prev_i = merged[-1]
-                merged[-1] = (prev_k, prev_t + text, prev_b, prev_i)
+    def _format_tokens(self, tokens: list[_Token], *, as_html: bool) -> str:
+        # Merge adjacent text runs with the same formatting so Word run splits never break words.
+        merged: list[_Token] = []
+        for token in _settle_scripts(tokens):
+            if merged and not token.is_raw and merged[-1].has_format_of(token):
+                merged[-1] = dataclasses.replace(token, text=merged[-1].text + token.text)
             else:
-                merged.append((kind, text, bold, italic))
+                merged.append(token)
         parts: list[str] = []
-        for idx, (kind, text, bold, italic) in enumerate(merged):
-            if kind == "raw":
+        script = ""
+        for idx, token in enumerate(merged):
+            text = token.text
+            if token.script != script:
+                parts.append(
+                    (f"</{script}>" if script else "") + (f"<{token.script}>" if token.script else "")
+                )
+                script = token.script
+            if token.is_raw:
                 parts.append(text)
                 continue
-            prev_ch = merged[idx - 1][1][-1:] if idx > 0 and merged[idx - 1][0] == "text" else ""
-            next_ch = merged[idx + 1][1][:1] if idx + 1 < len(merged) and merged[idx + 1][0] == "text" else ""
-            intraword = (bold or italic) and (
-                (bool(prev_ch) and prev_ch.isalnum() and bool(text) and text[0].isalnum())
-                or (bool(next_ch) and next_ch.isalnum() and bool(text) and text[-1].isalnum())
+            before = merged[idx - 1] if idx > 0 else None
+            after = merged[idx + 1] if idx + 1 < len(merged) else None
+            prev_ch = before.text[-1:] if before is not None and not before.is_raw else ""
+            next_ch = after.text[:1] if after is not None and not after.is_raw else ""
+            intraword = (token.bold or token.italic) and (
+                (prev_ch.isalnum() and text[:1].isalnum()) or (next_ch.isalnum() and text[-1:].isalnum())
             )
-            parts.append(self._format_text_chunks([text], bold, italic, as_html or intraword))
-        return "".join(parts)
+            parts.append(
+                self._format_text(text, token.bold, token.italic, as_html=as_html, intraword=intraword)
+            )
+        return "".join(parts) + (f"</{script}>" if script else "")
 
-    def _format_text_chunks(self, chunks: list[str], bold: bool, italic: bool, as_html: bool) -> str:
-        raw = "".join(chunks).replace("\xa0", " ")
-        if not raw:
-            return ""
+    def _format_text(self, text: str, bold: bool, italic: bool, *, as_html: bool, intraword: bool) -> str:
+        raw = text.replace("\xa0", " ")
         if as_html:
             escaped = html_lib.escape(raw).replace("\n", "<br />")
             if not raw.strip():
@@ -625,13 +802,17 @@ class _DocxConverter:
                 return f"<strong>{escaped}</strong>"
             return f"<em>{escaped}</em>" if italic else escaped
 
-        lead = raw[: len(raw) - len(raw.lstrip(" \t"))]
-        trail = raw[len(raw.rstrip(" \t")) :]
-        core = raw.strip(" \t")
+        # Emphasis that starts or ends with a space or a line break would print literal asterisks.
+        core = raw.strip(" \t\n")
         if not core:
-            return raw.replace("\n", " ")
+            return raw.replace("\n", "  \n")
+        lead, trail = (part.replace("\n", "  \n") for part in raw.split(core, 1))
         escaped = escape_pandoc_text(core).replace("\n", "  \n")
-        if bold and italic:
+        if intraword:
+            # Asterisks inside a word are not emphasis. Pandoc still reads Markdown between the tags.
+            wrapped = f"<em>{escaped}</em>" if italic else escaped
+            wrapped = f"<strong>{wrapped}</strong>" if bold else wrapped
+        elif bold and italic:
             wrapped = f"***{escaped}***"
         elif bold:
             wrapped = f"**{escaped}**"
@@ -650,16 +831,16 @@ class _DocxConverter:
         allow_footnotes: bool = True,
     ) -> str:
         active_rels = self._rels if rels is None else rels
-        tokens: list[tuple[str, str, bool, bool]] = []
+        tokens: list[_Token] = []
         self._collect_inline_tokens(
             p, rels=active_rels, as_html=as_html, allow_footnotes=allow_footnotes, out=tokens
         )
+        if not _has_scripts(p):
+            tokens = [dataclasses.replace(token, script="") for token in tokens]
         rendered = self._format_tokens(tokens, as_html=as_html)
         return re.sub(r"[ \t]{2,}(?![ \t\n])", " ", rendered).strip()
 
     def _check_objects(self, block: ET.Element, where: str) -> None:
-        if block.tag in (f"{W}del", f"{W}moveFrom") or (block.tag == f"{W}p" and _is_toc_paragraph(block)):
-            return
         if block.tag in _OBJECT_TAGS:
             if block not in self._rendered_objects:
                 raise ValueError(f"{where} has an object that cannot be converted: {block.tag}")
@@ -669,10 +850,14 @@ class _DocxConverter:
 
     def _render_footnote(self, fid: str) -> str:
         paras = [
-            self._render_inlines(p, rels=self._fn_rels, as_html=False, allow_footnotes=False)
-            for p in self._footnotes_raw[fid].findall(f".//{W}p")
+            _with_marker(
+                self._footnote_markers.get(p),
+                self._render_inlines(p, rels=self._fn_rels, as_html=False, allow_footnotes=False),
+            )
+            for p in self._footnote_paragraphs(fid)
         ]
-        text = " ".join(p for p in paras if p).strip()
+        # Hard line breaks keep the items of a list apart and the footnote in one paragraph.
+        text = escape_line_start("  \n".join(filter(None, paras)))
         self._check_objects(self._footnotes_raw[fid], f"Footnote {fid}")
         if not text:
             raise ValueError(f"Footnote {fid} has content that cannot be converted")
@@ -680,29 +865,45 @@ class _DocxConverter:
 
     def _render_heading_text(self, p: ET.Element) -> str:
         """Heading text that keeps formulas and images; plain text alone would lose them."""
-        tokens: list[tuple[str, str, bool, bool]] = []
+        tokens: list[_Token] = []
         self._collect_inline_tokens(p, rels=self._rels, as_html=False, allow_footnotes=False, out=tokens)
-        plain_tokens = [(kind, text, False, False) for kind, text, _, _ in tokens]
+        plain_tokens = [dataclasses.replace(token, bold=False, italic=False) for token in tokens]
         return re.sub(r"\s+", " ", self._format_tokens(plain_tokens, as_html=False)).strip()
 
     def _flush_clause(self) -> None:
         if self._open_clause is None:
             return
-        cid, attrs, lines = self._open_clause
-        body = "\n\n".join(line for line in lines if line.strip()).strip()
+        lines = self._open_clause.lines
+        body = "\n\n".join(line for line in lines[: self._parent_text_start] if line.strip()).strip()
         if body:
-            self._out.append(f"::: {{.clause #{cid} {attrs}}}\n{body}\n:::")
+            self._out.append(
+                f"::: {{.clause #{self._open_clause.id} {self._open_clause.attrs}}}\n{body}\n:::"
+            )
+        if self._parent_text_start is not None:
+            start = len(self._out)
+            self._out.extend(lines[self._parent_text_start :])
+            self._detached_text = slice(start, len(self._out))
+        self._parent_text_start = None
         self._open_clause = None
 
-    def _open_new_clause(self, cid: str, attrs: str, first_para: str) -> None:
+    def _open_new_clause(self, cid: str, attrs: str, first_para: str, *, number: str = "") -> None:
+        last = self._last_clause_number
+        if number and last and number.count(".") >= last.count(".") and _continues_numbering(last, number):
+            # The enumeration was not over, so the text before this number belongs to the last item.
+            self._parent_text_start = None
+            if (text := self._detached_text) is not None:
+                clause = self._out[text.start - 1].removesuffix("\n:::")
+                self._out[text.start - 1 : text.stop] = ["\n\n".join([clause, *self._out[text]]) + "\n:::"]
         self._flush_clause()
-        self._open_clause = (cid, attrs, [first_para] if first_para else [])
+        self._detached_text = None
+        self._last_clause_number = number
+        self._open_clause = _OpenClause(cid, attrs, number, [first_para] if first_para else [])
 
     def _append_to_clause_or_body(self, text: str) -> None:
         if not text:
             return
         if self._open_clause is not None:
-            self._open_clause[2].append(text)
+            self._open_clause.lines.append(text)
         else:
             self._out.append(text)
 
@@ -735,20 +936,8 @@ class _DocxConverter:
         return (
             (jc == "center" or (bold and _EXPLICIT_CLAUSE_RE.match(plain) is None))
             and not plain.endswith((";", ".", ","))
-            and (self._started_body or not _STAMP_LINE_RE.fullmatch(plain))
             and len(plain) <= 180
         )
-
-    def _is_preamble_line(self, p: ET.Element, plain: str, marker: ListMarker | None) -> bool:
-        if self._started_body or marker is not None:
-            return False
-        if _GLOSSARY_HEADING_RE.match(plain):
-            return False
-        if _SECTION_PREFIX_RE.match(plain) and not re.match(r"^Приложение(?:\s+\d+)?$", plain, re.IGNORECASE):
-            return False
-        if _EXPLICIT_CLAUSE_RE.match(plain):
-            return False
-        return bool(_STAMP_LINE_RE.fullmatch(plain)) or self._repeats_title(p, plain)
 
     def _is_unknown_preamble(self, p: ET.Element, plain: str, marker: ListMarker | None) -> bool:
         return (
@@ -763,14 +952,11 @@ class _DocxConverter:
             and not re.match(r"^(?:\d+(?:\.\d+)*\.|[IVXLCDM]+\.)", plain)
         )
 
-    def _repeats_title(self, p: ET.Element, plain: str) -> bool:
-        """The page prints the title as its own heading, so a line of it before the body is a repeat."""
-        words = _words(plain)
-        if _alignment(p) != "center":
-            return bool(words) and words == self._title_words
-        size = len(words)
-        return size > 0 and any(
-            self._title_words[i : i + size] == words for i in range(len(self._title_words) - size + 1)
+    def _repeats_title(self, lines: list[str], *, centered: bool) -> bool:
+        """The page prints the title as its own heading. A centered title may leave out its end."""
+        words = _words(" ".join(lines))
+        return bool(words) and (
+            words == self._title_words or (centered and words == self._title_words[: len(words)])
         )
 
     def _emit_heading(
@@ -783,6 +969,8 @@ class _DocxConverter:
         title_markdown: str | None = None,
     ) -> None:
         self._flush_clause()
+        self._detached_text = None
+        self._last_clause_number = ""
         self._started_body = True
         full = (
             f"{marker.text} {title_plain}".strip()
@@ -791,14 +979,14 @@ class _DocxConverter:
         )
         fn_refs = "".join(re.findall(r"\[\^[^\]]+\]", title_rendered))
         normalized = re.sub(r"\s+", " ", full).strip().casefold()
-        if self._skip_title and normalized != "приложение":
+        if self._skip_title and not _APPENDIX_RE.fullmatch(full):
             matches = normalized == self._skip_title
             self._skip_title = ""
             if matches:
                 if not self._out and title_markdown is None:
                     self._sec_counter += 1
                     sid = self._unique_id(f"sec_{self._sec_counter}")
-                    self._merged_title_suffix = f"{fn_refs}[]{{#{sid}}}"
+                    self._merged_title_suffix += f"{fn_refs}[]{{#{sid}}}"
                     self._current_heading = full
                     return
                 self._appendix_title_in_body = True
@@ -826,6 +1014,8 @@ class _DocxConverter:
         self._sec_counter += 1
         if self._in_glossary:
             sid = self._unique_id("sec_glossary")
+            # Links to the ordinary number of this section keep working.
+            fn_refs += f"[]{{#{self._unique_id(f'sec_{self._sec_counter}')}}}"
         else:
             sid = self._unique_id(f"sec_{self._sec_counter}")
         hashes = "#" * level
@@ -833,6 +1023,18 @@ class _DocxConverter:
         if title_markdown is not None:
             prefix = full.removesuffix(title_plain)
             text = f"{escape_pandoc_text(prefix)}{title_markdown}"
+        label = _BARE_APPENDIX_HEADING_RE.fullmatch(self._out[-1]) if self._out else None
+        if (
+            label
+            and label[1].count("#") == level
+            and marker is None
+            and not self._in_glossary
+            and not _SECTION_PREFIX_RE.match(full)
+            and not re.match(r"(?:\d+|[IVXLCDM]+)\.", full)
+        ):
+            # «Приложение N» and its title are one heading. Links to both keep working.
+            self._out[-1] = f"{label[1]}. {text}{fn_refs}[]{{#{sid}}} {{#{label[2]}}}"
+            return
         self._out.append(f"{hashes} {text}{fn_refs} {{#{sid}}}")
 
     def _emit_body_paragraph(
@@ -880,54 +1082,57 @@ class _DocxConverter:
             if count:
                 # The checker must credit only markers that were part of the source paragraph.
                 attrs += f' source-number="{clause_num}"'
-            self._open_new_clause(cid, attrs, escape_line_start(body_md))
+            self._open_new_clause(cid, attrs, escape_line_start(body_md), number=clause_num)
         else:
-            if self._returns_to_parent_clause(plain):
-                self._flush_clause()
+            if self._open_clause is not None and self._returns_to_parent_clause(plain):
+                self._parent_text_start = len(self._open_clause.lines)
             self._append_to_clause_or_body(escape_line_start(rendered))
 
     def _returns_to_parent_clause(self, plain: str) -> bool:
         """Whether an unnumbered paragraph follows a finished enumeration («4.1.4 …; 4.1.5 … .»).
 
         An item of an enumeration starts with a lower-case letter and the last one ends with a full stop.
-        A new sentence after it belongs to the clause above, not to the last item.
+        A new sentence after it belongs to the clause above, not to the last item. The next number may still
+        show that the item was not the last one, see `_open_new_clause`.
         """
-        if self._open_clause is None or not self._open_clause[2]:
+        if self._open_clause is None or not self._open_clause.lines or self._parent_text_start is not None:
             return False
-        _, attrs, lines = self._open_clause
-        number = re.match(r'number="([\d.]+)"', attrs)
+        lines = self._open_clause.lines
         return (
-            number is not None
-            and number[1].count(".") >= 2
+            self._open_clause.number.count(".") >= 2
             and lines[0].lstrip("*")[:1].islower()
             and lines[-1].rstrip("*").endswith(".")
             and plain[:1].isupper()
         )
 
     def _dotless_subclause(self, plain: str) -> str | None:
-        """Number of a clause printed as «4.4.1 текст», if it continues the numbering of the open clause.
+        """Number of a clause printed as «4.4.1 текст», if it comes right after the last clause.
 
         Without that context a line can start with a version or a date.
         """
         match = _DOTLESS_SUBCLAUSE_RE.match(plain)
-        if match is None or self._open_clause is None:
-            return None
-        current = re.match(r'number="([\d.]+)"', self._open_clause[1])
-        if current is None or not f"{current[1]}.".startswith(f"{match[1]}."):
+        if match is None or not _continues_numbering(self._last_clause_number, match[0]):
             return None
         return match[0]
 
     def _handle_paragraph(
         self, p: ET.Element, previous: ET.Element | None, following: ET.Element | None
     ) -> None:
-        if _is_toc_paragraph(p):
-            return
         plain = _plain_text(p)
         rendered = self._render_inlines(p)
         has_objects = any(node.tag in _OBJECT_TAGS for node in p.iter())
+        # Word counts a blank paragraph of a list too and prints its number.
+        marker = self._next_marker(p, self._numbering)
         if not rendered.strip():
-            return
-        marker = self._numbering.next_marker(p)
+            rendered = _with_marker(marker, "")
+            plain = marker.text if marker and rendered else ""
+            # The next paragraph may repeat the number as text.
+            repeated = following is not None and re.match(
+                rf"{re.escape(plain)}(?!\d)", _plain_text(following)
+            )
+            if not plain or repeated:
+                return
+            marker = None
         dotless_clause = None
         if marker is None and following is not None and (match := _DOTLESS_CLAUSE_RE.match(plain)):
             number = match.group(1)
@@ -939,28 +1144,20 @@ class _DocxConverter:
         if (
             marker is None
             and self._open_clause is not None
-            and self._open_clause[2]
+            and self._open_clause.lines
             and re.fullmatch(r"[а-яё]+:", plain)
             and previous is not None
             and _pstyle(p) == _pstyle(previous)
             and _plain_text(previous).endswith(",")
         ):
             # A source paragraph break before the final verb is a wrap within the same sentence.
-            self._open_clause[2][-1] += f" {rendered}"
+            self._open_clause.lines[-1] += f" {rendered}"
             return
         if not plain:
             self._started_body = True
+            if marker is not None:
+                rendered = escape_line_start(_with_marker(marker, rendered))
             self._append_to_clause_or_body(rendered)
-            return
-        if (
-            self._is_preamble_line(p, plain, marker)
-            and not has_objects
-            and _pstyle(p) not in self._heading_styles
-            and dotless_clause is None
-            and p.find(f".//{W}footnoteReference") is None
-            and not re.match(r"^(?:\d+\.|[IVXLCDM]+\.)\s+\S", plain)
-        ):
-            self._approval_lines.append(plain)
             return
         if dotless_clause is None and self._is_unknown_preamble(p, plain, marker):
             # Not a requisite, so the reader must see it. The numbering of sections starts with the body.
@@ -977,14 +1174,17 @@ class _DocxConverter:
                 rendered,
                 marker,
                 level=lvl,
-                title_markdown=self._render_heading_text(p) if has_objects else None,
+                title_markdown=self._render_heading_text(p) if has_objects or _has_scripts(p) else None,
             )
             return
         self._started_body = True
+        if marker is None and p in self._minuses and _EXPLICIT_DASH_RE.match(plain):
+            self._append_to_clause_or_body(escape_line_start(rendered))
+            return
         self._emit_body_paragraph(plain, rendered, marker, dotless_clause)
 
     def _render_table(self, tbl: ET.Element) -> str:
-        rows_el = tbl.findall(f"{W}tr")
+        rows_el = _iter_children(tbl, f"{W}tr")
         if not rows_el:
             return ""
         grid: list[list[dict[str, Any]]] = []
@@ -993,7 +1193,7 @@ class _DocxConverter:
         has_fn = False
         for tr in rows_el:
             row_cells: list[dict[str, Any]] = []
-            for tc in tr.findall(f"{W}tc"):
+            for tc in _iter_children(tr, f"{W}tc"):
                 tcpr = tc.find(f"{W}tcPr")
                 span_el = tcpr.find(f"{W}gridSpan") if tcpr is not None else None
                 colspan = int(span_el.attrib.get(f"{W}val", "1")) if span_el is not None else 1
@@ -1003,13 +1203,15 @@ class _DocxConverter:
                     vmerge = vmerge_el.attrib.get(f"{W}val", "continue")
                 if colspan > 1 or vmerge is not None:
                     has_merge = True
-                ps = tc.findall(f"{W}p")
+                ps = _iter_children(tc, f"{W}p", f"{W}tbl")
+                if any(block.tag == f"{W}tbl" for block in ps):
+                    raise ValueError("Unsupported table inside a table cell in DOCX")
                 if len(ps) > 1 or tc.find(f".//{W}br") is not None:
                     has_multiline = True
                 if tc.find(f".//{W}footnoteReference") is not None:
                     has_fn = True
                 row_cells.append(
-                    {"tc": tc, "colspan": colspan, "vmerge": vmerge, "rowspan": 1, "skip": False}
+                    {"paragraphs": ps, "colspan": colspan, "vmerge": vmerge, "rowspan": 1, "skip": False}
                 )
             grid.append(row_cells)
 
@@ -1039,16 +1241,11 @@ class _DocxConverter:
         for row in grid:
             cells: list[str] = []
             for cell in row:
-                ps = cell["tc"].findall(f"{W}p")
-                parts = []
-                for p in ps:
-                    m = self._numbering.next_marker(p)
-                    txt = self._render_inlines(p)
-                    if m and txt:
-                        txt = f"{escape_pandoc_text(m.text)} {txt}" if not m.is_bullet else f"• {txt}"
-                    if txt:
-                        parts.append(txt)
-                cells.append(" ".join(parts))
+                parts = [
+                    _with_marker(self._next_marker(p, self._numbering), self._render_inlines(p))
+                    for p in cell["paragraphs"]
+                ]
+                cells.append(" ".join(filter(None, parts)))
             md_rows.append(cells)
         if not md_rows:
             return ""
@@ -1069,14 +1266,13 @@ class _DocxConverter:
             for cell in row:
                 if cell["skip"]:
                     continue
-                ps = cell["tc"].findall(f"{W}p")
                 cell_parts: list[str] = []
-                for p in ps:
-                    m = self._numbering.next_marker(p)
-                    txt = self._render_inlines(p, as_html=True, allow_footnotes=allow_fn_notes)
-                    if m and txt:
-                        prefix = "• " if m.is_bullet else f"{html_lib.escape(m.text)} "
-                        txt = prefix + txt
+                for p in cell["paragraphs"]:
+                    rendered = self._render_inlines(p, as_html=True, allow_footnotes=allow_fn_notes)
+                    txt = _with_marker(self._next_marker(p, self._numbering), rendered, as_html=True)
+                    if p in self._minuses and txt[:1] in "-–—" and LIST_PREFIX.match(txt):
+                        # Written as an entity, the minus is not taken for the mark of a list item.
+                        txt = f"&#{ord(txt[0])};{txt[1:]}"
                     if txt:
                         cell_parts.append(txt)
                 cells.append(TableCell(cell_parts, cell["colspan"], cell["rowspan"]))
@@ -1103,33 +1299,139 @@ class _DocxConverter:
             lines.append("<tr>" + "".join(cell.html(tag) for cell in cells) + "</tr>")
         return "\n".join([*lines, "</tbody>", "</table>"])
 
+    @staticmethod
+    def _stamp_table_paragraphs(tbl: ET.Element) -> list[ET.Element]:
+        """Paragraphs of the table with blank ones, or nothing if there are too many of them for a stamp."""
+        paragraphs = list(itertools.islice(tbl.iter(f"{W}p"), _STAMP_BLOCKS + 1))
+        return paragraphs if len(paragraphs) <= _STAMP_BLOCKS else []
+
     def _is_approval_table(self, tbl: ET.Element) -> bool:
-        if any(node.tag in _OBJECT_TAGS or node.tag == f"{W}footnoteReference" for node in tbl.iter()):
+        paragraphs = self._stamp_table_paragraphs(tbl) if self._in_front() else []
+        if not all(map(self._is_text_line, paragraphs)):
             return False
-        lines = [text for p in tbl.iter(f"{W}p") if (text := _plain_text(p))]
-        if not lines:
+        lines = [text for p in paragraphs if (text := _plain_text(p))]
+        if len("\n".join(lines)) > _STAMP_LENGTH:
             return False
-        # A two-line appendix stamp may include the name of its parent document.
-        if (
-            len(lines) == 2
-            and len(tbl.findall(f".//{W}tc")) == 1
-            and re.fullmatch(_APPENDIX, lines[0], re.IGNORECASE)
-        ):
-            return bool(
-                re.fullmatch(
-                    r"к\s+(?:Положению|Порядку|Регламенту|Правилам)(?:\s+(?:[а-яё-]+|об?\s+[^.;:\d]+))?",
-                    lines[1],
-                    re.IGNORECASE,
-                )
-            )
+        if self._is_own_stamp(" ".join(lines)):
+            self._own_label_allowed = False
+            return True
+        if not self._is_approval_stamp("\n".join(lines)):
+            return False
+        self._stamp_allowed = False
+        return True
+
+    def _in_front(self) -> bool:
+        """Whether no text of the document has been kept yet. After it any line may be content."""
+        return not self._started_body and not self._out and self._open_clause is None
+
+    def _is_approval_stamp(self, text: str) -> bool:
+        """Whether the text is the approval of this file. It may start with the number of an appendix to the order."""
+        match = _STAMP_RE.fullmatch(text) if self._stamp_allowed else None
+        return match is not None and (self._appendix_number is None or self._has_own_number(match))
+
+    def _has_own_number(self, match: re.Match[str]) -> bool:
+        return match["number"] is None or int(match["number"]) == self._appendix_number
+
+    def _is_own_stamp(self, text: str) -> bool:
+        """Whether the stamp is the label of this appendix file, not of another appendix inside it."""
+        match = _APPENDIX_STAMP_RE.fullmatch(text)
         return (
-            not self._started_body
-            and re.fullmatch(_APPROVAL, lines[0], re.IGNORECASE) is not None
-            and all(_STAMP_LINE_RE.fullmatch(line) for line in lines[1:])
+            self._own_label_allowed
+            and match is not None
+            and self._has_own_number(match)
+            # A label with the title of this file belongs to an appendix inside it.
+            and _names_document(match["parent"] or "", self._parent_title_words)
         )
 
+    def _appendix_stamp(self, blocks: list[ET.Element], start: int) -> tuple[re.Match[str], int] | None:
+        """The stamp «Приложение N к Положению о …» at `start`: its text and the index after it.
+
+        The stamp is a whole table or paragraphs. Its text may be split into lines in any way.
+        """
+        in_table = blocks[start].tag == f"{W}tbl"
+        if in_table:
+            paragraphs = self._stamp_table_paragraphs(blocks[start])
+            # The whole table goes with the stamp, so a paragraph without text must be really blank.
+            if not all(map(self._is_text_line, paragraphs)):
+                return None
+            candidates = [p for p in paragraphs if _plain_text(p)]
+        else:
+            candidates = blocks[start : start + _STAMP_BLOCKS]
+        text = ""
+        for offset, p in enumerate(candidates):
+            if p.tag != f"{W}p" or not self._is_text_line(p):
+                break
+            # A heading below the label is a part of the stamp only while it spells the title.
+            is_heading = bool(text) and _pstyle(p) in self._heading_styles
+            text = f"{text} {_plain_text(p)}".strip()
+            match = _APPENDIX_STAMP_RE.fullmatch(text)
+            if match is None or len(text) > _STAMP_LENGTH:
+                break
+            parent, titles = match["parent"] or "", (self._title_words, *self._parent_title_words)
+            if _names_document(parent, titles):
+                if not in_table:
+                    return match, start + offset + 1
+                if offset == len(candidates) - 1:
+                    return match, start + 1
+            if is_heading and not _names_document(parent, titles, partly=True):
+                break
+        return None
+
+    def _is_text_line(self, p: ET.Element) -> bool:
+        """Whether the plain text of `p` is all that Word prints for it, so nothing else is lost with it."""
+        return not self._numbering.is_numbered(p) and not any(
+            node.tag in _OBJECT_TAGS or node.tag == f"{W}footnoteReference" for node in p.iter()
+        )
+
+    def _front_end(self, blocks: list[ET.Element], start: int) -> int:
+        """Index after the longest stamp, title or cover line that begins at `start`, or `start` without one."""
+        end = start
+        if not self._in_front():
+            return end
+        lines: list[str] = []
+        centered = True
+        headings = omitted_headings = 0
+        found = ""
+        for i in range(start, min(start + _STAMP_BLOCKS, len(blocks))):
+            block = blocks[i]
+            if block.tag != f"{W}p" or not self._is_text_line(block):
+                break
+            if not (plain := _plain_text(block)):
+                if not lines:
+                    break
+                continue
+            # A stamp may have lines styled as headings. A title or a cover line with that style is a real heading.
+            headings += _pstyle(block) in self._heading_styles
+            lines.append(plain)
+            centered = centered and _alignment(block) == "center"
+            text = "\n".join(lines)
+            if len(text) > _STAMP_LENGTH:
+                break
+            if self._is_own_stamp(" ".join(lines)):
+                end, found, omitted_headings = i + 1, "label", headings
+            elif self._is_approval_stamp(text):
+                end, found, omitted_headings = i + 1, "stamp", headings
+            elif headings:
+                continue
+            elif self._repeats_title(lines, centered=centered):
+                end, found = i + 1, "title"
+            elif _COVER_RE.fullmatch(text):
+                end, found = i + 1, "cover"
+        if found == "label":
+            self._own_label_allowed = False
+        if found in ("stamp", "title", "cover"):
+            self._stamp_allowed = False
+        if found == "title" and self._merged_title_suffix:
+            omitted_headings = 1
+        for _ in range(omitted_headings):
+            # Published links to these headings lead to the heading that the page prints instead of them.
+            self._sec_counter += 1
+            self._merged_title_suffix += f"[]{{#{self._unique_id(f'sec_{self._sec_counter}')}}}"
+        return end
+
     def _table_caption_end(self, blocks: list[ET.Element], start: int) -> int:
-        if not _TABLE_LABEL_RE.fullmatch(_plain_text(blocks[start])):
+        first = blocks[start]
+        if not _TABLE_LABEL_RE.fullmatch(_plain_text(first)) or self._numbering.is_numbered(first):
             return start
         for i in range(start + 1, len(blocks)):
             block = blocks[i]
@@ -1139,6 +1441,8 @@ class _DocxConverter:
                 break
             plain = _plain_text(block)
             if plain and (_alignment(block) != "center" or _EXPLICIT_CLAUSE_RE.match(plain)):
+                break
+            if self._numbering.is_numbered(block):
                 break
             if not plain and any(node.tag in (f"{W}drawing", f"{W}pict") for node in block.iter()):
                 break
@@ -1170,14 +1474,32 @@ class _DocxConverter:
         )
 
     def _process_body(self, body: ET.Element) -> None:
-        blocks = _iter_body_blocks(body)
+        blocks = _iter_children(body, f"{W}p", f"{W}tbl")
         i = 0
         while i < len(blocks):
             block = blocks[i]
             i += 1
+            if (front_end := self._front_end(blocks, i - 1)) >= i:
+                self._count_omitted(blocks[i - 1 : front_end])
+                self._approval_lines += filter(None, map(_plain_text, blocks[i - 1 : front_end]))
+                i = front_end
+                continue
+            if block.tag == f"{W}tbl" and self._is_approval_table(block):
+                self._count_omitted([block])
+                self._approval_lines += filter(None, map(_plain_text, self._stamp_table_paragraphs(block)))
+                continue
+            if (stamp := self._appendix_stamp(blocks, i - 1)) is not None:
+                # The page keeps the label as a heading. Only the title of the whole document goes.
+                text, end = stamp
+                self._count_omitted(blocks[i - 1 : end])
+                i = end
+                self._emit_heading(text["label"], "", None, level=self._heading_base_level)
+                self._approval_lines.append(text["parent"])
+                continue
             if block.tag == f"{W}p":
                 caption_end = self._table_caption_end(blocks, i - 1)
                 if caption_end >= i:
+                    self._count_omitted(blocks[i - 1 : caption_end])
                     self._emit_captioned_table(blocks[i - 1 : caption_end], blocks[caption_end])
                     i = caption_end + 1
                     continue
@@ -1185,12 +1507,6 @@ class _DocxConverter:
                 following = blocks[i] if i < len(blocks) and blocks[i].tag == f"{W}p" else None
                 self._handle_paragraph(block, previous, following)
             elif block.tag == f"{W}tbl":
-                if self._is_approval_table(block):
-                    for p in block.iter(f"{W}p"):
-                        t = _plain_text(p)
-                        if t:
-                            self._approval_lines.append(t)
-                    continue
                 self._started_body = True
                 tbl_md = self._render_table(block)
                 if tbl_md:
@@ -1203,22 +1519,24 @@ class _DocxConverter:
 def convert_docx_bytes(
     data: bytes,
     *,
-    id_prefix: str = "",
-    fn_prefix: str = "fn",
+    appendix_number: int | None = None,
     heading_base_level: int = 2,
     skip_title: str = "",
     document_title: str = "",
+    parent_titles: tuple[str, ...] = (),
 ) -> ConvertedDocx:
     """Convert raw .docx bytes deterministically into Pandoc Markdown + extracted assets.
 
     `approval_lines` of the result lists what was left out before the body: requisites and lines that repeat
-    `document_title` (or `skip_title` of an appendix). Everything else stays in the Markdown.
+    `document_title` (or `skip_title` of an appendix). An appendix stamp may also name one of
+    `parent_titles`, the forms of the title of the document it belongs to. Everything else stays in the Markdown.
+    `appendix_number` marks the file of an appendix. It sets the prefix of the IDs and the label that may go.
     """
     return _DocxConverter(
         data,
-        id_prefix=id_prefix,
-        fn_prefix=fn_prefix,
+        appendix_number=appendix_number,
         heading_base_level=heading_base_level,
         skip_title=skip_title,
         document_title=document_title,
+        parent_titles=parent_titles,
     ).result()

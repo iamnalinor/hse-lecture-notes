@@ -3,6 +3,7 @@ course: discrete
 lecture: 28
 date: 2027-04-16
 title: Последовательности и линейные операторы. Сдвиг, разность и сумма
+topic: sequences-sums
 ---
 
 # Контекст

@@ -30,6 +30,7 @@ _ROMAN_PAIRS = (
     (1, "I"),
 )
 _PLACEHOLDER_RE = re.compile(r"%(\d)")
+_DASH_BULLETS = frozenset("-–—−⎯\uf02d")  # The last one is the dash of the Symbol font.
 
 
 @dataclasses.dataclass(frozen=True)
@@ -47,6 +48,7 @@ class ListMarker:
     is_bullet: bool
     ilvl: int
     num_fmt: str
+    is_dash: bool = False  # Word turns a typed «- » into a bullet that looks like a dash.
 
 
 def _to_roman(n: int) -> str:
@@ -195,7 +197,8 @@ class NumberingTracker:
             if overrides:
                 self._start_overrides[nid] = overrides
 
-    def _resolve_numpr(self, p: ET.Element) -> tuple[str | None, int]:
+    def _list_level(self, p: ET.Element) -> tuple[str, int] | None:
+        """numId and level of the list of `p`, by its own properties or its style, if the list is defined."""
         ppr = p.find(f"{W}pPr")
         nid: str | None = None
         ilvl: int | None = None
@@ -213,19 +216,35 @@ class NumberingTracker:
                     nid = s_nid
                     if ilvl is None:
                         ilvl = s_ilv
-        if nid == "0":
-            return None, 0
-        return nid, ilvl or 0
+        level = ilvl or 0
+        # numId 0 takes the paragraph out of the list of its style.
+        if nid is None or nid == "0" or level not in self._num_levels.get(nid, {}):
+            return None
+        return nid, level
+
+    def is_numbered(self, p: ET.Element) -> bool:
+        """Whether Word prints a marker for `p`. Counters do not move."""
+        position = self._list_level(p)
+        return position is not None and self._is_visible(*position)
+
+    def _is_visible(self, nid: str, ilvl: int) -> bool:
+        """Whether the level prints anything. Without a counter Word still prints literal text, such as «4.1.»."""
+        levels = self._num_levels[nid]
+
+        def is_counted(m: re.Match[str]) -> str:
+            ref_spec = levels.get(int(m.group(1)) - 1)
+            return format_counter(1, ref_spec.num_fmt if ref_spec else "decimal")
+
+        spec = levels[ilvl]
+        return spec.num_fmt == "bullet" or bool(_PLACEHOLDER_RE.sub(is_counted, spec.lvl_text).strip())
 
     def next_marker(self, p: ET.Element) -> ListMarker | None:
         """Advance numbering state for paragraph `p` and return its rendered marker, if any."""
-        nid, ilvl = self._resolve_numpr(p)
-        if not nid or nid not in self._num_levels:
+        if (position := self._list_level(p)) is None:
             return None
+        nid, ilvl = position
         levels = self._num_levels[nid]
-        spec = levels.get(ilvl)
-        if spec is None:
-            return None
+        spec = levels[ilvl]
         if nid not in self._counters:
             state: list[int | None] = [None] * 9
             if self._last_numbered is not None:
@@ -260,10 +279,9 @@ class NumberingTracker:
             if ilvl <= trigger:
                 state[deeper] = None
 
-        if spec.num_fmt == "none":
-            return None
         if spec.num_fmt == "bullet":
-            return ListMarker(text="•", is_bullet=True, ilvl=ilvl, num_fmt="bullet")
+            is_dash = spec.lvl_text.strip() in _DASH_BULLETS
+            return ListMarker(text="•", is_bullet=True, ilvl=ilvl, num_fmt="bullet", is_dash=is_dash)
 
         def _replace(m: re.Match[str]) -> str:
             ref_lvl = int(m.group(1)) - 1
@@ -276,4 +294,6 @@ class NumberingTracker:
             return format_counter(val, fmt)
 
         rendered = _PLACEHOLDER_RE.sub(_replace, spec.lvl_text).strip()
+        if not rendered:
+            return None
         return ListMarker(text=rendered, is_bullet=False, ilvl=ilvl, num_fmt=spec.num_fmt)

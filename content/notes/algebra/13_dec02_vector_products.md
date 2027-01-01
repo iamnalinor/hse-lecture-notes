@@ -3,6 +3,7 @@ course: algebra
 lecture: 13
 date: 2026-12-02
 title: Ориентация, векторное и смешанное произведения
+topic: complex-polynomials-vectors
 synced: [lecture]
 ---
 

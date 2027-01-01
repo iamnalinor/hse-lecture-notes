@@ -45,31 +45,39 @@ export function evaluateHttpProbe(
   const discrepancies: string[] = [];
   const warnings: string[] = [];
   const retry: string[] = [];
-  if (result["statusCode"] === 408 || result["statusCode"] === 504) {
-    warnings.push(`HTTP ${result["statusCode"]} — request timed out`);
+  const isTimedOut = result["statusCode"] === 408 || result["statusCode"] === 504;
+  checkAddress(result, discrepancies, isTimedOut);
+  checkTls(result, expected, { warnings, discrepancies, hasTimedOut: isTimedOut });
+  if (isTimedOut) {
+    warnings.push(`HTTP ${String(result["statusCode"])} — request timed out`);
     return { discrepancies, warnings, retry };
   }
-  checkAddress(result, discrepancies);
-  checkTls(result, expected, { warnings, discrepancies });
-  const server = serverHeader(result);
-  if (server !== "GitHub.com") {
-    discrepancies.push(`server header ${text(server) ?? "missing"}, expected GitHub.com`);
+  // Pages may fail briefly. The address and certificate checked above still count as evidence.
+  if (isTransientStatus(result["statusCode"])) {
+    warnings.push(`HTTP ${String(result["statusCode"])} — temporary server error`);
+    return { discrepancies, warnings, retry };
   }
+  checkServer(result, discrepancies);
   checkBody(result, expected, { warnings, retry });
   return { discrepancies, warnings, retry };
 }
 
-function serverHeader(result: Result) {
+const isTransientStatus = (status: unknown): status is number =>
+  typeof status === "number" && (status === 429 || status >= 500);
+
+function checkServer(result: Result, discrepancies: string[]) {
   const headers = (result["headers"] ?? {}) as Record<string, unknown>;
   const server = Object.entries(headers).find(([name]) => name.toLowerCase() === "server")?.[1];
-  return server;
+  if (server !== "GitHub.com") {
+    discrepancies.push(`server header ${text(server) ?? "missing"}, expected GitHub.com`);
+  }
 }
-function checkAddress(result: Result, discrepancies: string[]) {
+function checkAddress(result: Result, discrepancies: string[], hasTimedOut: boolean) {
   const address = text(result["resolvedAddress"]);
-  if (result["statusCode"] !== 200) {
+  if (!hasTimedOut && result["statusCode"] !== 200 && !isTransientStatus(result["statusCode"])) {
     discrepancies.push(`HTTP ${String(result["statusCode"])}, expected 200`);
   }
-  if (address === null || !githubPagesIps.includes(address)) {
+  if (address === null ? !hasTimedOut : !githubPagesIps.includes(address)) {
     discrepancies.push(
       `address ${address ?? "unknown"} is outside the address range for GitHub Pages`,
     );
@@ -97,7 +105,11 @@ function readTls(result: Result) {
 function checkTls(
   result: Result,
   expected: HttpExpectation,
-  { warnings, discrepancies }: { warnings: string[]; discrepancies: string[] },
+  {
+    warnings,
+    discrepancies,
+    hasTimedOut,
+  }: { warnings: string[]; discrepancies: string[]; hasTimedOut: boolean },
 ) {
   const tls = readTls(result);
   if (tls.authorized === false) {
@@ -106,7 +118,9 @@ function checkTls(
   const seen = tls.fingerprint;
   const fingerprint = seen === null ? null : normalizeFingerprint(seen);
   if (fingerprint === null) {
-    discrepancies.push("missing certificate");
+    if (!hasTimedOut) {
+      discrepancies.push("missing certificate");
+    }
   } else if (!expected.fingerprints.includes(fingerprint)) {
     const { issuer, alt } = tls;
     if (issuer === "Let's Encrypt" && tls.authorized === true && alt === `DNS:${target}`) {

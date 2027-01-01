@@ -42,6 +42,26 @@ function isValidStudents(students: unknown): boolean {
   );
 }
 
+// The grades API emits a four-digit year in Moscow time.
+const lastDeadline = Date.parse("9999-12-31T23:59:59.999+03:00");
+
+function isValidDeadlines(deadlines: unknown): boolean {
+  return (
+    deadlines === undefined ||
+    (typeof deadlines === "object" &&
+      deadlines !== null &&
+      !Array.isArray(deadlines) &&
+      Object.entries(deadlines).every(
+        ([id, at]) =>
+          isHomeworkId(id) &&
+          typeof at === "number" &&
+          Number.isSafeInteger(at) &&
+          at > 0 &&
+          at <= lastDeadline,
+      ))
+  );
+}
+
 export function isValidGroup(g: unknown): boolean {
   return (
     isRecord(g) &&
@@ -49,6 +69,7 @@ export function isValidGroup(g: unknown): boolean {
     Number.isSafeInteger(g.retrieved_at) &&
     g.retrieved_at > 0 &&
     g.retrieved_at <= 8_640_000_000_000_000 &&
+    isValidDeadlines(g.deadlines) &&
     isRecord(g.contests) &&
     Object.entries(g.contests).every(
       ([id, students]) => isHomeworkId(id) && isValidStudents(students),
@@ -72,7 +93,8 @@ export async function readSnapshot(db: TrackedD1): Promise<Snapshot> {
     throw new Error("Invalid AIYA snapshot");
   }
   for (const group of Object.values(groups)) {
-    group.etag = safeEtag(group.etag);
+    // A snapshot made before deadlines were read needs the whole page, not a 304.
+    group.etag = group.deadlines === undefined ? null : safeEtag(group.etag);
   }
   return { revision: row.revision, groups, size: result.meta.size_after };
 }
@@ -120,9 +142,9 @@ function isNewer(key: string, old: Group | undefined, page: Group): boolean {
     });
   }
   return (
-    delta > 0 ||
-    (page.retrieved_at >= old.retrieved_at &&
-      (page.retrieved_at !== old.retrieved_at || page.etag !== old.etag))
+    page.retrieved_at > old.retrieved_at ||
+    (page.retrieved_at === old.retrieved_at &&
+      (page.etag !== old.etag || (old.deadlines === undefined && page.deadlines !== undefined)))
   );
 }
 
@@ -148,7 +170,8 @@ function merge(snapshot: Snapshot, pages: Groups) {
     if (old !== undefined) {
       events.push(...changes(key, old, page));
     }
-    groups[key] = page;
+    // A deadline that is gone from the page or cannot be read keeps its last known value.
+    groups[key] = { ...page, deadlines: { ...old?.deadlines, ...page.deadlines } };
     isDirty = true;
   }
   return { groups, events, isDirty };

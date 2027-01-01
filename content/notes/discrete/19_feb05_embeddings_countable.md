@@ -3,6 +3,7 @@ course: discrete
 lecture: 19
 date: 2027-02-05
 title: Индикаторы. Вложения. Теорема Кантора — Шрёдера — Бернштейна
+topic: relations-functions
 ---
 
 # Контекст

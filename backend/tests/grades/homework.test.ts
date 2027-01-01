@@ -7,12 +7,22 @@ import { readHomework, type SolvedEvent } from "../../src/grades/homework";
 const NAME = "примеров а. б.";
 const at = (time: string) => Date.parse(`${time}+03:00`);
 
+const DEADLINES = {
+  2401: at("2026-12-12T10:00:00"),
+  2402: at("2026-12-19T10:00:00"),
+  2403: at("2027-01-16T10:00:00"),
+};
+const [FIRST, SECOND, THIRD] = ["2026-12-12", "2026-12-19", "2027-01-16"].map(
+  (day) => `${day}T10:00:00+03:00`,
+);
+
 function homework(contests: Record<string, Problems>, events: Partial<SolvedEvent>[] = []) {
   const [student] = readHomework(
     {
       261: {
         etag: null,
         retrieved_at: 1,
+        deadlines: DEADLINES,
         contests: Object.fromEntries(
           Object.entries(contests).map(([id, problems]) => [id, { [NAME]: problems }]),
         ),
@@ -45,13 +55,14 @@ test("solved before the first snapshot: on time when the due date was ahead, oth
         // The first snapshot came six hours after the due date: no solution in it is a week late.
         { mark: 1.5, when: "Если сдал со штрафом 0.75x" },
       ],
+      deadline: FIRST,
       high: 2,
       low: 1.5,
       max: 7,
       name: "ДЗ-1",
     },
-    { high: 1, low: 1, max: 7, name: "ДЗ-2" },
-    { name: "ДЗ-3" },
+    { deadline: SECOND, high: 1, low: 1, max: 7, name: "ДЗ-2" },
+    { deadline: THIRD, name: "ДЗ-3" },
     {
       cases: [
         { mark: 1, when: "Если сдал до дедлайна" },
@@ -90,6 +101,7 @@ test("a range names only the delays a solution could have had", () => {
       { mark: 0.75, when: "Если сдал со штрафом 0.75x" },
       { mark: 0.5, when: "Если сдал со штрафом 0.5x" },
     ],
+    deadline: SECOND,
     high: 0.75,
     low: 0.5,
     max: 7,
@@ -111,16 +123,19 @@ test("a page made at the deadline itself leaves no on-time solution", () => {
 test("a dash or a dot for a missing patronymic is dropped, and the times are still found", () => {
   for (const name of ["примеров ё. -.", "примеров ё. .", "примеров ё."]) {
     const contests = { 2402: { [name]: { 1: "AC" as const } } };
-    const [student] = readHomework({ 261: { contests, etag: null, retrieved_at: 1 } }, [
-      {
-        contest_id: 2402,
-        group_id: 261,
-        previous_at: null,
-        problem_id: 1,
-        retrieved_at: at("2026-12-27T10:00:00"),
-        student_name: name,
-      },
-    ]);
+    const [student] = readHomework(
+      { 261: { contests, deadlines: DEADLINES, etag: null, retrieved_at: 1 } },
+      [
+        {
+          contest_id: 2402,
+          group_id: 261,
+          previous_at: null,
+          problem_id: 1,
+          retrieved_at: at("2026-12-27T10:00:00"),
+          student_name: name,
+        },
+      ],
+    );
     expect(student?.name).toBe("примеров е.");
     expect(student?.marks?.ДЗ?.parts?.[1]).toMatchObject({ high: 0.5, low: 0.5 });
   }

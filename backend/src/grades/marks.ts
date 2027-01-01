@@ -15,6 +15,8 @@ export type PartMark = Partial<Range> & {
   */
   readonly earned?: Range;
   readonly worth?: number;
+  /** When it is due, in Moscow time: «2027-01-16T10:00:00+03:00». Agents read it, the site does not show it yet. */
+  readonly deadline?: string;
 };
 
 /** An element of a syllabus, out of 10. */

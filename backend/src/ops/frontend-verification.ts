@@ -2,7 +2,8 @@ import type { Env, FetchLike } from "../types";
 
 import { TrackedD1 } from "../db";
 import { logEvent } from "../logger";
-import { didSendOwnerAlert } from "./telegram-alerts";
+import { githubGet, githubHeaders } from "./github-api";
+import { type AlertKey, didSendOwnerAlert } from "./telegram-alerts";
 
 // The public frontend verification (`.github/workflows/verify-frontend-deploy.yml`) runs every
 // five minutes: GitHub's own `schedule` fires hours late, so the Worker cron dispatches it.
@@ -22,33 +23,13 @@ type Run = {
   created_at: string;
   updated_at: string;
   id: number;
+  run_attempt: number;
 };
 type Runs = { workflow_runs: Run[] };
 type AlertEnv = Pick<
   Env,
   "DB" | "FRONTEND_VERIFY_GITHUB_TOKEN" | "OWNER_TELEGRAM_ID" | "TELEGRAM_BOT_TOKEN"
 >;
-
-function githubHeaders(token: string): Headers {
-  const headers = new Headers({
-    Accept: "application/vnd.github+json",
-    "User-Agent": "hse-lecture-notes-api",
-    "X-GitHub-Api-Version": "2022-11-28",
-  });
-  headers.set("Authorization", `Bearer ${token}`);
-  return headers;
-}
-
-async function githubGet<T>(url: string, token: string, fetcher: FetchLike): Promise<T> {
-  const response = await fetcher(url, {
-    headers: githubHeaders(token),
-    signal: AbortSignal.timeout(15_000),
-  });
-  if (!response.ok) {
-    throw new Error(`GitHub runs: HTTP ${String(response.status)}`);
-  }
-  return await response.json<T>();
-}
 
 async function listRuns(token: string, fetcher: FetchLike) {
   return await githubGet<Runs>(
@@ -86,40 +67,48 @@ export async function dispatchFrontendVerification(
 
 type GitHub = { token: string; fetcher: FetchLike };
 
-// GitHub can report job-level timeouts as cancellations. Queue time is not execution time.
-async function hasHitJobLimit(run: Run, { token, fetcher }: GitHub) {
-  type Job = { conclusion: string; started_at: string; completed_at: string };
-  const limitMs = 15 * 60_000;
-  const { jobs } = await githubGet<{ jobs: Job[] }>(
-    `${ACTIONS}/runs/${run.id}/jobs`,
-    token,
-    fetcher,
-  );
-  return jobs.some(
-    (job) =>
-      job.conclusion === "cancelled" &&
-      Date.parse(job.completed_at) - Date.parse(job.started_at) >= limitMs,
-  );
+type Reason = "mismatch" | "unknown" | "unverified";
+
+type Artifacts = { artifacts: { name: string }[]; total_count: number };
+
+function reportReason(run: Run, reports: Artifacts): Reason {
+  // Artifacts from older attempts of a rerun can share the same run ID.
+  const prefix = `frontend-verification-${run.id}-${run.run_attempt}-`;
+  const current = reports.artifacts.filter(({ name }) => name.startsWith(prefix));
+  if (current.some(({ name }) => name === `${prefix}mismatch`)) {
+    return "mismatch";
+  }
+  if (current.length !== 1 || reports.total_count > reports.artifacts.length) {
+    return "unknown";
+  }
+  return current[0]?.name === `${prefix}unverified` ? "unverified" : "unknown";
 }
 
-const failures = new Set(["failure", "startup_failure", "timed_out"]);
-function recentOutcomes(history: Runs) {
-  let latest: Run | undefined;
-  let recoveryMs = 0;
-  for (const run of history.workflow_runs) {
-    if (run.status !== "completed") {
-      continue;
-    }
-    if (run.conclusion === "success") {
-      recoveryMs = Math.max(recoveryMs, Date.parse(run.updated_at));
-    } else if (
-      failures.has(run.conclusion ?? "") &&
-      (latest === undefined || run.updated_at > latest.updated_at)
-    ) {
-      latest = run;
-    }
+type Finding = { reason: Reason; isLookupFailed?: true };
+
+const isInterrupted = ({ conclusion }: Run) =>
+  conclusion === "cancelled" || conclusion === "timed_out";
+
+async function failureReason(run: Run, { token, fetcher }: GitHub): Promise<Finding> {
+  if (!isInterrupted(run) && run.conclusion !== "failure") {
+    return { reason: "unknown" };
   }
-  return { latest, recoveryMs };
+  // Cancellation can happen after the verifier has already published a mismatch.
+  const fallback = isInterrupted(run) ? "unverified" : "unknown";
+  if (!Number.isSafeInteger(run.run_attempt) || run.run_attempt < 1) {
+    return { reason: fallback };
+  }
+  try {
+    const reports = await githubGet<Artifacts>(
+      `${ACTIONS}/runs/${run.id}/artifacts?per_page=100`,
+      token,
+      fetcher,
+    );
+    const reason = reportReason(run, reports);
+    return { reason: reason === "unknown" ? fallback : reason };
+  } catch {
+    return { reason: fallback, isLookupFailed: true };
+  }
 }
 
 async function lastSuccess(history: Runs, github: GitHub, recentMs: number) {
@@ -132,46 +121,85 @@ async function lastSuccess(history: Runs, github: GitHub, recentMs: number) {
   return success === undefined ? 0 : Date.parse(success.updated_at);
 }
 
-async function incidentHistory(history: Runs, github: GitHub) {
-  const recent = recentOutcomes(history);
-  const recoveryMs = await lastSuccess(history, github, recent.recoveryMs);
-  // An ordinary failure is enough evidence even if the jobs API is unavailable.
-  if (recent.latest !== undefined && Date.parse(recent.latest.updated_at) > recoveryMs) {
-    return { latest: recent.latest, recoveryMs };
-  }
-  for (const run of history.workflow_runs) {
-    if (
-      run.status === "completed" &&
-      run.conclusion === "cancelled" &&
-      Date.parse(run.updated_at) > recoveryMs &&
-      (await hasHitJobLimit(run, github))
-    ) {
-      return { latest: { ...run, conclusion: "timed_out" }, recoveryMs };
+/** The most certain reason among the failures since the last success, newest first. */
+async function selectIncident(
+  failures: Run[],
+  github: GitHub,
+): Promise<undefined | { run: Run; reason: Reason }> {
+  // Polling the same run twice never counts as two failures. A later run must
+  // not hide a mismatch that finished between polls or whose delivery failed.
+  const examined: { run: Run; reason: Reason }[] = [];
+  let canRead = true;
+  for (const run of failures) {
+    // GitHub is limiting or failing reads: the next poll looks at the older reports.
+    // The conclusion of an interrupted run is already known without one.
+    if (!canRead && !isInterrupted(run)) {
+      break;
     }
+    const { reason, isLookupFailed }: Finding = canRead
+      ? await failureReason(run, github)
+      : { reason: "unverified" };
+    if (reason === "mismatch") {
+      return { run, reason };
+    }
+    examined.push({ run, reason });
+    canRead &&= isLookupFailed !== true;
   }
-  return { latest: undefined, recoveryMs };
+  const unknown = examined.find(({ reason }) => reason === "unknown");
+  return unknown ?? (examined.length < 2 ? undefined : examined[0]);
 }
 
+async function incidentHistory(history: Runs, github: GitHub) {
+  const completed = history.workflow_runs.filter(({ status }) => status === "completed");
+  const recent = completed.filter(({ conclusion }) => conclusion === "success");
+  const recoveryMs = await lastSuccess(
+    history,
+    github,
+    Math.max(0, ...recent.map((run) => Date.parse(run.updated_at))),
+  );
+  const failures = completed
+    .filter(
+      (run) =>
+        run.conclusion !== "skipped" &&
+        run.conclusion !== "neutral" &&
+        Date.parse(run.updated_at) > recoveryMs,
+    )
+    .toSorted((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at));
+
+  const incident = await selectIncident(failures, github);
+  return incident === undefined ? undefined : { ...incident, recoveryMs };
+}
+
+const alertKeys: Record<Reason, AlertKey> = {
+  mismatch: "lastFrontendMismatchAt",
+  unknown: "lastFrontendUnknownAt",
+  unverified: "lastFrontendUnverifiedAt",
+};
+
+const messages = {
+  mismatch: "Проверка сайта выявила расхождение.",
+  unknown: "Не прошла проверка сайта. Причину установить не удалось.",
+  unverified: "Не удалось проверить сайт два раза подряд.",
+};
+
 async function reportFailure(env: AlertEnv, github: GitHub, history: Runs) {
-  const { fetcher } = github;
-  const { latest, recoveryMs } = await incidentHistory(history, github);
-  if (latest === undefined) {
+  const incident = await incidentHistory(history, github);
+  if (incident === undefined) {
     return;
   }
-  const reason =
-    latest.conclusion === "timed_out" ? "Истекло время выполнения" : "Ошибка выполнения";
+  const { run, recoveryMs, reason } = incident;
   await didSendOwnerAlert(
     env,
     new TrackedD1(env.DB),
     {
-      key: "lastFrontendFailureAt",
+      key: alertKeys[reason],
       lastSuccessMs: recoveryMs,
-      failureMs: Date.parse(latest.updated_at),
+      failureMs: Date.parse(run.updated_at),
     },
-    `Не прошла проверка сайта. ${reason}.
-https://github.com/iamnalinor/hse-lecture-notes/actions/runs/${latest.id}`,
+    `${messages[reason]}
+https://github.com/iamnalinor/hse-lecture-notes/actions/runs/${run.id}`,
     Date.now(),
-    fetcher,
+    github.fetcher,
   );
 }
 
@@ -226,6 +254,33 @@ async function monitor(env: AlertEnv, fetcher: FetchLike, recent: Runs) {
   }
 }
 
+const DISPATCH_UNAVAILABLE = "Dispatch unavailable";
+
+/** The cron ticks every five minutes, so a run this recent means the previous dispatch worked. */
+const PREVIOUS_DISPATCH_MS = 9 * 60_000;
+
+/** One transient failure costs a single check. Only the next one in a row is worth an alert. */
+const isFirstTransientFailure = (message: string, recent: Runs | undefined) =>
+  (message === DISPATCH_UNAVAILABLE || /HTTP (?:408|429|5\d{2})$/u.test(message)) &&
+  recent?.workflow_runs.some(
+    ({ created_at }) => Date.now() - Date.parse(created_at) < PREVIOUS_DISPATCH_MS,
+  ) === true;
+
+async function reportDispatchError(env: AlertEnv, fetcher: FetchLike, message: string) {
+  try {
+    await didSendOwnerAlert(
+      env,
+      new TrackedD1(env.DB),
+      "lastFrontendDispatchErrorAt",
+      `Не удалось запустить проверку сайта. ${message}. Следующая попытка через 5 минут.\nhttps://github.com/iamnalinor/hse-lecture-notes/actions/workflows/verify-frontend-deploy.yml`,
+      Date.now(),
+      fetcher,
+    );
+  } catch {
+    logEvent("error", "frontend_verify_alert", { message: "Alert storage unavailable" });
+  }
+}
+
 export async function scheduleVerification(env: AlertEnv, fetcher: FetchLike): Promise<void> {
   const token = env.FRONTEND_VERIFY_GITHUB_TOKEN?.trim();
   let recent: Runs | undefined;
@@ -235,19 +290,10 @@ export async function scheduleVerification(env: AlertEnv, fetcher: FetchLike): P
     }
     await dispatchFrontendVerification(token, fetcher, recent);
   } catch (error) {
-    const message = safeGitHubError(error, "Dispatch unavailable");
+    const message = safeGitHubError(error, DISPATCH_UNAVAILABLE);
     logEvent("error", "frontend_verify_dispatch", { message });
-    try {
-      await didSendOwnerAlert(
-        env,
-        new TrackedD1(env.DB),
-        "lastFrontendDispatchErrorAt",
-        `Не удалось запустить проверку сайта. ${message}. Следующая попытка через 5 минут.\nhttps://github.com/iamnalinor/hse-lecture-notes/actions/workflows/verify-frontend-deploy.yml`,
-        Date.now(),
-        fetcher,
-      );
-    } catch {
-      logEvent("error", "frontend_verify_alert", { message: "Alert storage unavailable" });
+    if (!isFirstTransientFailure(message, recent)) {
+      await reportDispatchError(env, fetcher, message);
     }
   }
   if (recent !== undefined) {

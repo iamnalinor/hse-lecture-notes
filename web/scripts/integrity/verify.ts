@@ -3,6 +3,8 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
+import type { HttpExpectation } from "./probe-checks.ts";
+
 import { betterJudgeBundle, buildInfo, bundle, manifest } from "../integrity-paths.ts";
 import { parseChecksums, siteChecks } from "./checksums.ts";
 import {
@@ -15,6 +17,8 @@ import {
   verifyPagesSettings,
 } from "./deployment.ts";
 import { checkDomain, type DomainReport } from "./dns-checks.ts";
+import { host } from "./dns-records.ts";
+import { resolveRecords } from "./dns-transport.ts";
 import { globalpingChecks } from "./globalping.ts";
 import {
   confirmInvocation,
@@ -23,7 +27,8 @@ import {
   verifyAttestation,
   verifyPublicPackage,
 } from "./provenance.ts";
-import { IntegrityMismatch, networkReason } from "./site-fetch.ts";
+import { pause, remainingMs, retryNetwork, timeout, Unavailable } from "./retry.ts";
+import { IntegrityMismatch } from "./site-fetch.ts";
 import {
   args,
   cachedEntries,
@@ -35,6 +40,7 @@ import {
   mark,
   readFiles,
   readProof,
+  recordProbes,
   report,
   state,
   summary,
@@ -44,16 +50,14 @@ import {
 
 const { join } = path;
 
-const regional = new AbortController();
-async function evidence(release: Release, temp: string) {
+async function evidence(release: Release, temp: string, isReread: boolean) {
+  const list = await readProof(`/${manifest}`, 4 * 1024 ** 2, isReread);
+  report.observedManifest = list.digest;
+  const attestation = await readProof(`/${bundle}`, 4 * 1024 ** 2, isReread);
+  const listPath = join(temp, manifest);
+  const bundlePath = join(temp, bundle);
+  await Promise.all([Bun.write(listPath, list.bytes), Bun.write(bundlePath, attestation.bytes)]);
   try {
-    const list = await readProof(`/${manifest}`, 4 * 1024 ** 2);
-    report.observedManifest = list.digest;
-    const attestation = await readProof(`/${bundle}`, 4 * 1024 ** 2);
-    const listPath = join(temp, manifest);
-    const bundlePath = join(temp, bundle);
-    await Bun.write(listPath, list.bytes);
-    await Bun.write(bundlePath, attestation.bytes);
     const records = await verifyAttestation(listPath, bundlePath, {
       repo: hln,
       workflow: pagesWorkflow,
@@ -63,26 +67,29 @@ async function evidence(release: Release, temp: string) {
     report.expectedManifest = list.digest;
     return list;
   } catch (error) {
+    if (error instanceof Unavailable) {
+      throw error;
+    }
     const message = error instanceof Error ? error.message : "unknown failure";
-    throw new Error(`Deployment freshness not confirmed. ${message}`, { cause: error });
+    throw new IntegrityMismatch(`Deployment freshness not confirmed. ${message}`, { cause: error });
   }
 }
 
 async function loadEvidence(release: Release, temp: string) {
+  let mismatch: IntegrityMismatch | undefined;
   for (let attempt = 0; ; attempt++) {
     try {
-      return await evidence(release, temp);
+      if (attempt > 0) {
+        await confirmStillActive(release);
+        await pause(5000 * attempt);
+      }
+      return await evidence(release, temp, attempt > 0);
     } catch (error) {
-      if (!isCi || attempt === 2) {
-        throw error;
+      if (!isCi || attempt === 2 || !(error instanceof IntegrityMismatch)) {
+        throw mismatch ?? error;
       }
-      const message = (error as Error).message;
-      report.warnings.push(message);
-      if (!isJson) {
-        console.error(message);
-      }
-      await confirmStillActive(release);
-      await Bun.sleep(5000 * (attempt + 1));
+      mismatch ??= error;
+      warn([error.message]);
     }
   }
 }
@@ -160,22 +167,9 @@ async function initialize() {
   return await verifyDomain();
 }
 async function verifyAlias() {
-  let aliases: string[];
-  let dnsTimer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    aliases = await Promise.race([
-      resolveCname("hse.nalinor.dev"),
-      new Promise<never>((_resolve, reject) => {
-        dnsTimer = setTimeout(() => {
-          reject(new DOMException("", "TimeoutError"));
-        }, 5000);
-      }),
-    ]);
-  } catch (error) {
-    throw new Error(`CNAME check for hse.nalinor.dev — ${networkReason(error)}`, { cause: error });
-  } finally {
-    clearTimeout(dnsTimer);
-  }
+  const aliases = await retryNetwork(
+    async () => await resolveRecords(host, async () => await resolveCname(host)),
+  );
   report.dns = confirmCname(aliases);
   line(`${mark} GitHub Pages      CNAME hse.nalinor.dev → ${report.dns}`);
 }
@@ -191,7 +185,7 @@ async function verifyDomain() {
     `${mark} DNS               NS, DS, TTL ${domain.authoritative.map(({ ttl }) => ttl ?? "?").join("/")} · DoH responses: ${domain.views.length}, including ECS`,
   );
   if (domain.tlsStatus === "unverified") {
-    throw new Error("TLS — could not verify any of the five addresses");
+    throw new Unavailable("TLS — could not verify any of the five addresses");
   }
   line(
     `${mark} TLS               Let's Encrypt · ${domain.fingerprints.join(", ")} · server ${domain.server}`,
@@ -219,38 +213,55 @@ async function verifyContents(
   const checks = siteChecks(entries);
   const { version, info } = await verifyMetadata(entries, release);
   const { previous, previousVersionDigest } = cachedEntries(release, list.digest);
-  // Probes run concurrently. A main check failure cancels their fetches and timers.
-  const probing = isGlobalping
-    ? globalpingChecks(
-        {
-          fingerprints: domain.fingerprints,
-          version: version.bytes,
-          previousVersionDigest,
-          deployedAt: Date.parse(release.utc),
-          now: Date.now(),
-        },
-        { signal: regional.signal },
-      )
-    : null;
-  await verifyBundle({ entries, temp }, info, release);
-  line(`Checking ${checks.length} URLs.`);
-  const next = await readFiles(checks, previous, release);
-  // Validators of files that matched stay useful even if a later check fails.
-  state.nextCache = {
-    deployment: release.id,
-    digest: list.digest,
-    entries: next,
-    versionDigest: version.digest,
-    previousVersionDigest,
-  };
-  await finish(release, list.digest, probing);
+  await withProbes(
+    {
+      fingerprints: domain.fingerprints,
+      version: version.bytes,
+      previousVersionDigest,
+      deployedAt: Date.parse(release.utc),
+      now: Date.now(),
+    },
+    async () => {
+      await verifyBundle({ entries, temp }, info, release);
+      line(`Checking ${checks.length} URLs.`);
+      const next = await readFiles(checks, previous, release);
+      // Validators of files that matched stay useful even if a later check fails.
+      state.nextCache = {
+        deployment: release.id,
+        digest: list.digest,
+        entries: next,
+        versionDigest: version.digest,
+        previousVersionDigest,
+      };
+      await finish(release, list.digest);
+    },
+  );
   summary(checks);
 }
-async function finish(
-  release: Release,
-  digest: string,
-  probing: null | ReturnType<typeof globalpingChecks>,
-) {
+
+// Preserve evidence that the probes have already collected even if a file times out.
+async function withProbes(expected: HttpExpectation, check: () => Promise<void>) {
+  if (!isGlobalping) {
+    await check();
+    return;
+  }
+  const regional = new AbortController();
+  const signal = AbortSignal.any([regional.signal, timeout()]);
+  const probing = globalpingChecks(expected, { signal });
+  try {
+    await check();
+  } catch (error) {
+    regional.abort();
+    throw error;
+  } finally {
+    recordProbes(await probing, signal.aborted);
+  }
+  if (report.discrepancies.length > 0) {
+    throw new IntegrityMismatch(report.discrepancies.join("\n"));
+  }
+}
+
+async function finish(release: Release, digest: string) {
   await confirmStillActive(release);
   const finalManifest = await readProof(`/${manifest}`, 4 * 1024 ** 2);
   report.observedManifest = finalManifest.digest;
@@ -259,30 +270,17 @@ async function finish(
       `SHA-256 ${origin}/${manifest} — deployment freshness not confirmed: expected ${digest}, got ${finalManifest.digest}`,
     );
   }
-  if (probing === null) {
-    return;
-  }
-  const probes = await probing;
-  report.globalping = probes;
-  warn(probes.warnings);
-  if (probes.discrepancies.length > 0) {
-    report.discrepancies.push(...probes.discrepancies);
-    throw new IntegrityMismatch(probes.discrepancies.join("\n"));
-  }
-  const places = probes.probes.map(({ city, asn }) => `${city ?? "?"} AS${asn ?? "?"}`);
-  line(
-    `${mark} Globalping        ${places.length === 0 ? "no probes" : [...new Set(places)].join(", ")}`,
-  );
 }
 const started = performance.now();
 const temp = await mkdtemp(join(tmpdir(), "hln-verify-"));
 try {
   await run(temp);
+  remainingMs();
   report.status = "verified";
   report.lastSuccessfulCheck = new Date().toISOString();
 } catch (error) {
-  regional.abort();
-  report.status = error instanceof IntegrityMismatch ? "mismatch" : "unverified";
+  report.status =
+    error instanceof Unavailable && report.discrepancies.length === 0 ? "unverified" : "mismatch";
   report.failed =
     error instanceof Error ? error.message : "Verification failed without further details";
   if (report.status === "mismatch" && report.discrepancies.length === 0) {

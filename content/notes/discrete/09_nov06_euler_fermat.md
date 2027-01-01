@@ -3,6 +3,7 @@ course: discrete
 lecture: 9
 date: 2026-11-06
 title: Обратный элемент по модулю. Теоремы Эйлера и Ферма
+topic: number-theory
 synced: [lecture]
 ---
 

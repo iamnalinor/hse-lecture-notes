@@ -2,7 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
 
 import { pageSeoQuery } from "#web/api/queries.ts";
-import { markdownUrl, pageUrl, routeOf, type SitePage } from "#web/domain/seo.ts";
+import { currentMarkdownUrl } from "#web/domain/paths.ts";
+import { pageUrl, routeOf, type SitePage } from "#web/domain/seo.ts";
 
 type PageMetadata = Pick<SitePage, "created" | "keywords" | "modified">;
 
@@ -64,7 +65,12 @@ const createAddressTags = (): void => {
 const setAddress = (route: string): void => {
   const url = pageUrl(route);
   document.querySelector(CANONICAL_LINK)?.setAttribute("href", url);
-  document.querySelector(MARKDOWN_LINK)?.setAttribute("href", markdownUrl(route));
+  document
+    .querySelector(MARKDOWN_LINK)
+    ?.setAttribute(
+      "href",
+      currentMarkdownUrl(globalThis.location.origin, import.meta.env.BASE_URL, route),
+    );
   document.querySelector(OG_URL)?.setAttribute("content", url);
 };
 

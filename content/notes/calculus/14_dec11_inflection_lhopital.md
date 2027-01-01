@@ -3,6 +3,7 @@ course: calculus
 lecture: 14
 date: 2026-12-11
 title: Точки перегиба. Исследование функции. Правило Лопиталя
+topic: derivatives
 synced: [lecture]
 ---
 

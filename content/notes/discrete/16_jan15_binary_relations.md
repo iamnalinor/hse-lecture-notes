@@ -3,6 +3,7 @@ course: discrete
 lecture: 16
 date: 2027-01-15
 title: Бинарные отношения
+topic: relations-functions
 ---
 
 # Контекст

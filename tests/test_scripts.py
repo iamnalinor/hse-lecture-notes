@@ -16,9 +16,9 @@ def stub(directory, name, body):
     path.chmod(0o755)
 
 
-def run(directory, script, **env):
+def run(directory, script, *args, **env):
     return subprocess.run(
-        ["bash", str(script), "report"],
+        ["bash", str(script), *args],
         cwd=directory,
         env={**os.environ, "PATH": f"{directory}:/usr/bin:/bin", **env},
         capture_output=True,
@@ -66,7 +66,8 @@ def test_failed_fetch(tmp_path, script):
 def test_a_commit_of_anyone_but_the_sync_stops_it(tmp_path, line):
     stub(tmp_path, "gh", f'if [[ $1 == api ]]; then echo "{line}"; fi')
     stub(tmp_path, "git", "if [[ $1 == ls-remote ]]; then echo abc; else touch modified; fi")
-    result = run(tmp_path, ROOT / ".github/scripts/publish-legal-sync.sh", GITHUB_REPOSITORY="test/repo")
+    script = ROOT / ".github/scripts/publish-legal-sync.sh"
+    result = run(tmp_path, script, "report.md", "failed.txt", GITHUB_REPOSITORY="test/repo")
     assert result.returncode and "abc" in result.stdout and not (tmp_path / "modified").exists()
 
 

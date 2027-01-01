@@ -24,6 +24,7 @@ import yaml
 from notes_build import pud, pud_text
 from notes_build.legal import load_legal_manifest
 
+from .scripts import script_to_text
 from .stemmer import tokenize_and_stem
 
 VECTORIZE_FREE_MAX_VECTORS = 4800  # hard Free cap is 4882 @ 1024 dim (5M stored dimensions)
@@ -514,11 +515,22 @@ def _legal_clause_label(attrs: str, anchor: str, appendix_number: str | None) ->
 
 
 _LEGAL_HTML_TABLE_RE = re.compile(r"<table\b.*?</table>", re.DOTALL | re.IGNORECASE)
+_FOOTNOTE_DEFINITION_RE = re.compile(r"^\[\^[^\]]+\]:.*(?:\n.*\S.*)*", re.MULTILINE)
+_LEGAL_SCRIPT_RE = re.compile(r"<(su[pb])>(.*?)</\1>", re.DOTALL)
+_MARKDOWN_MARK_RE = re.compile(r"\\(.)|<[^>]+>|\*")
 _LEGAL_HTML_INLINE_TAG_RE = re.compile(r"</?(?:strong|em|sup|sub|br)\b[^>]*>", re.IGNORECASE)
 
 
+def _text_before(match: re.Match[str]) -> str:
+    return match.string[max(0, match.start() - 20) : match.start()]
+
+
 def _html_table_to_text(match: re.Match[str]) -> str:
-    raw = match.group(0)
+    # A cell is HTML, so an asterisk or a backslash in it is ordinary text.
+    raw = _LEGAL_SCRIPT_RE.sub(
+        lambda m: script_to_text(m[1], re.sub(r"<[^>]+>", "", m[2]), _text_before(m)),
+        match.group(0),
+    )
     rows: list[str] = []
     for row_html in re.findall(r"<tr\b[^>]*>(.*?)</tr>", raw, flags=re.DOTALL | re.IGNORECASE):
         cells = [
@@ -537,8 +549,14 @@ def _html_table_to_text(match: re.Match[str]) -> str:
 
 def _clean_legal_text(text: str) -> str:
     cleaned = _LEGAL_HTML_TABLE_RE.sub(_html_table_to_text, text)
+    cleaned = _LEGAL_SCRIPT_RE.sub(
+        lambda m: script_to_text(
+            m[1], _MARKDOWN_MARK_RE.sub(lambda mark: mark[1] or "", m[2]), _text_before(m)
+        ),
+        cleaned,
+    )
     cleaned = _LEGAL_HTML_INLINE_TAG_RE.sub("", cleaned)
-    return cleaned.strip()
+    return html.unescape(cleaned).strip()
 
 
 def missing_sources(root: Path) -> list[str]:
@@ -576,7 +594,8 @@ def parse_legal_document(
     date = str(meta["date"]) if meta.get("date") is not None else None
     aliases_text = " ".join(str(a) for a in (entry.get("aliases") or []))
 
-    lines = body.splitlines()
+    # Definitions of footnotes stand at the end of the file and are not a part of its last section.
+    lines = _FOOTNOTE_DEFINITION_RE.sub("", body).splitlines()
     heading_ids = iter(_heading_ids(lines, _LEGAL_HEADING_RE))
     outline: list[dict[str, Any]] = []
     blocks: list[IndexedBlock] = []
@@ -671,11 +690,11 @@ def parse_legal_document(
             hid = next(heading_ids)
             flush_section()
             sec_id = hid
-            sec_title = re.sub(r"(?:\[\^[^\]]+\])*\[\]\{#[\w:-]+\}$", "", heading_m.group(2)).strip()
+            sec_title = re.sub(r"(?:\[\^[^\]]+\])*(?:\[\]\{#[\w:-]+\})+$", "", heading_m.group(2)).strip()
             if appendix := _APPENDIX_HEADING_RE.match(sec_title):
                 appendix_number = appendix[1]
             outline.append({"id": hid, "title": sec_title, "level": len(heading_m.group(1))})
-        elif line.strip() and not line.startswith("[^"):
+        elif line.strip():
             sec_chunks.append(line)
 
     flush_clause()

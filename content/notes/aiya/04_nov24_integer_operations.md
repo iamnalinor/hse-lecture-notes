@@ -3,6 +3,7 @@ course: aiya
 lecture: 4
 date: 2026-11-24
 title: Переменные, литералы, операции над целыми
+topic: c-basics
 synced: [lecture, seminars]
 ---
 

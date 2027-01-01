@@ -15,7 +15,7 @@ from legal_sync.fidelity import verify_word_fidelity
 from legal_sync.hse_page import encode_url, fetch_bytes, parse_hse_page
 from legal_sync.ooxml_numbering import format_counter
 from legal_sync.table_layout import TableCell, cell_content, scoring_table
-from notes_build.legal import legal_asset_problems, legal_catalog_data
+from notes_build.legal import legal_asset_problems, legal_catalog_data, stored_legal_images
 from notes_build.site_data import search_index
 from search_index.corpus import parse_legal_document
 from search_index.site import legal_search_entries
@@ -59,6 +59,28 @@ def test_ooxml_multilevel_numbering_and_style_inheritance() -> None:
     rendered = _render_pandoc_html(first.markdown)
     assert verify_word_fidelity([raw], rendered) == []
     assert "$100" in rendered and "@user" in rendered
+
+
+def test_literal_numbering_without_a_counter_is_printed() -> None:
+    def level(num: int, text: str) -> str:
+        return (
+            f'<w:abstractNum w:abstractNumId="{num}"><w:lvl w:ilvl="0"><w:numFmt w:val="none"/>'
+            f'<w:lvlText w:val="{text}"/></w:lvl></w:abstractNum>'
+        )
+
+    raw = make_docx(
+        "".join(
+            f'<w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="{num}"/></w:numPr></w:pPr>'
+            f"<w:r><w:t>{text}</w:t></w:r></w:p>"
+            for num, text in ((1, "Пункт с номером."), (2, "Абзац без номера."))
+        ),
+        numbering_xml=level(1, "4.1.")
+        + level(2, "%1")
+        + "".join(f'<w:num w:numId="{n}"><w:abstractNumId w:val="{n}"/></w:num>' for n in (1, 2)),
+    )
+    markdown = convert_docx_bytes(raw).markdown
+    assert '::: {.clause #p_4_1 number="4.1"}\nПункт с номером.' in markdown
+    assert markdown.count("{.clause") == 1
 
 
 def test_footnotes_in_table_custom_mark_and_dead_links() -> None:
@@ -155,7 +177,7 @@ def test_committed_legal_docs_match_lock_and_have_unique_anchors() -> None:
             lock["documents"][slug]["official_title"] or entry["short_title"]
         )
         assert "about:blank" not in md
-        assert legal_asset_problems(sync_legal.LEGAL_DIR, slug, md) == []
+        assert legal_asset_problems(slug, md, stored_legal_images(sync_legal.LEGAL_DIR, slug)) == []
         flat_ids = re.findall(r"\{(?:\.[\w-]+ )*#([a-zA-Z0-9_]+)\b", md)
         assert len(flat_ids) == len(set(flat_ids)), f"Duplicate anchor IDs in content/legal/{slug}.md"
 
@@ -306,7 +328,7 @@ def test_office_math_keeps_display_and_inline_expressions() -> None:
 def test_tracked_move_and_inline_appendix_prefix() -> None:
     raw = make_docx(
         """
-        <w:p><w:r><w:t>УТВЕРЖДЕНО</w:t></w:r></w:p>
+        <w:p><w:r><w:t>УТВЕРЖДЕНО ректором 01.02.2025</w:t></w:r></w:p>
         <w:p><w:r><w:t>Используемые обозначения и сокращения</w:t></w:r></w:p>
         <w:p><w:r><w:t>ПУД – программа учебной дисциплины.</w:t></w:r></w:p>
         <w:p><w:r><w:t>МООК (или МООС - Massive Open Online Courses) – массовый курс.</w:t></w:r></w:p>
@@ -318,8 +340,8 @@ def test_tracked_move_and_inline_appendix_prefix() -> None:
         """
     )
     conv = convert_docx_bytes(raw)
-    assert conv.approval_lines == ["УТВЕРЖДЕНО"]
-    assert "## Используемые обозначения и сокращения {#sec_glossary}" in conv.markdown
+    assert conv.approval_lines == ["УТВЕРЖДЕНО ректором 01.02.2025"]
+    assert "## Используемые обозначения и сокращения[]{#sec_1} {#sec_glossary}" in conv.markdown
     assert '::: {.clause #term_pud term="ПУД"}' in conv.markdown
     assert 'term="МООК (или МООС - Massive Open Online Courses)"' in conv.markdown
     assert "Перенесенный пункт" in conv.markdown and "Старый пункт" not in conv.markdown
@@ -365,16 +387,16 @@ def test_appendix_stamp_tables_duplicate_title_and_template_form() -> None:
     )
     conv = convert_docx_bytes(
         raw,
-        id_prefix="app_1_",
-        fn_prefix="app1_fn",
+        appendix_number=1,
         heading_base_level=3,
         skip_title="Приложение 1. Порядок действий",
+        parent_titles=("Положение о контроле",),
     )
     assert "<table>" not in conv.markdown
     assert "### Порядок действий" not in conv.markdown
     assert conv.merged_title_suffix == "[^app1_fn_1][]{#app_1_sec_1}"
     assert "[^app1_fn_1]: Уточнение." in conv.markdown
-    assert "### Образец заявления {#app_1_sec_2}" in conv.markdown
+    assert "### Приложение. Образец заявления[]{#app_1_sec_3} {#app_1_sec_2}" in conv.markdown
     assert "### Заявление" not in conv.markdown
     assert "**Заявление**" in conv.markdown
     assert any("к Положению" in line for line in conv.approval_lines)
@@ -397,7 +419,7 @@ def test_appendix_title_stays_after_source_preamble() -> None:
         styles_xml='<w:style w:styleId="Heading1"><w:name w:val="heading 1"/></w:style>',
     )
     conv = convert_docx_bytes(
-        raw, id_prefix="app_1_", heading_base_level=3, skip_title="Приложение 1. Категории мест"
+        raw, appendix_number=1, heading_base_level=3, skip_title="Приложение 1. Категории мест"
     )
     assert conv.appendix_title_in_body
     assert not conv.merged_title_suffix

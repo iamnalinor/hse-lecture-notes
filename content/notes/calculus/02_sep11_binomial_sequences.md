@@ -3,6 +3,7 @@ course: calculus
 lecture: 2
 date: 2026-09-11
 title: Комбинаторика и бином Ньютона. Последовательности, монотонность, ограниченность
+topic: logic-combinatorics
 synced: [lecture, seminars]
 ---
 
