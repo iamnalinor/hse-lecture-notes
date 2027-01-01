@@ -34,15 +34,6 @@ const SKIPPED = new Set([
 ]);
 const encode = (text: string): Uint8Array<ArrayBuffer> => new TextEncoder().encode(text);
 
-/**
-Of the Markdown files only the one at the address of a page (`<path>.md`) is kept: not its second copy
-(`<path>/index.md`), the parts of a long page or the syllabi in `data/`.
-*/
-const isPageMarkdown = (file: string, files: readonly string[]): boolean =>
-  !file.endsWith(".md") ||
-  file === "index.md" ||
-  files.includes(file.replace(/\.md$/u, "/index.html"));
-
 const allFiles = async (): Promise<string[]> => {
   const entries = await readdir(DIST, { recursive: true, withFileTypes: true });
   return entries
@@ -51,12 +42,13 @@ const allFiles = async (): Promise<string[]> => {
       path.relative(DIST, path.join(entry.parentPath, entry.name)).split(path.sep).join("/"),
     )
     .filter(
-      (file, _at, files) =>
+      (file) =>
         !SKIPPED.has(file) &&
         !file.startsWith("bj/") &&
         !file.startsWith("pdf/") &&
         !file.startsWith("og/") &&
-        isPageMarkdown(file, files),
+        // For agents: the site only links to it, so its hash would only make a text edit a new version.
+        !file.endsWith(".md"),
     )
     .toSorted((a, b) => a.localeCompare(b));
 };
