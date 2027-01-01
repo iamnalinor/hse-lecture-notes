@@ -5,7 +5,7 @@ import { applyInterruption, settleRun } from "./agent/settle";
 import { type AgentLoopParams, createTurnState, type RoundContext } from "./agent/state";
 import { turnTools } from "./agent/tool-calls";
 import { insertAutoSearch, logAutoSearchOutcome } from "./auto-search";
-import { type PreparedTurnContext, prepareTurnContext } from "./history";
+import { prepareTurnContext } from "./history";
 import { metadataPrompt, SYSTEM_PROMPT } from "./system-prompt";
 import { AgentToolRunner } from "./tools/runner";
 
@@ -37,7 +37,7 @@ export async function executeAgentRun(p: AgentLoopParams): Promise<void> {
     p.signal.addEventListener("abort", forwardAbort, { once: true });
   }
 
-  let prepared: PreparedTurnContext | undefined = p.preparedContext;
+  let prepared = p.preparedContext;
   let autoRefs: string[] = [];
   try {
     prepared ??= await prepareTurnContext(p.db, {

@@ -5,7 +5,6 @@ One flat config for the Workers backend. Principle: as strict as possible, excep
 makes code worse — every such exception is disabled here WITH a reason.
 Modeled on `web/eslint.config.ts`; the React, Tailwind and vitest parts do not apply here.
 */
-// eslint-disable-next-line import-x/default -- a CommonJS module; the default import is its exports object
 import comments from "@eslint-community/eslint-plugin-eslint-comments/configs";
 import eslint from "@eslint/js";
 import prettier from "eslint-config-prettier";

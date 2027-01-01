@@ -2,7 +2,7 @@ import type { Duplex } from "node:stream";
 
 import { createHash } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import { createConnection, type Socket } from "node:net";
+import { createConnection } from "node:net";
 
 const WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
 const RELAY_PREFIX = "/v1/ejudge/ws/";
@@ -163,7 +163,7 @@ export const startLocalRelay = async (options: LocalRelayOptions = {}): Promise<
     );
 
     openSockets.add(socket);
-    const upstream: Socket = createConnection({ host: target.host, port: target.port });
+    const upstream = createConnection({ host: target.host, port: target.port });
     openSockets.add(upstream);
 
     let buffer: Buffer = head.length > 0 ? Buffer.from(head) : Buffer.alloc(0);

@@ -259,7 +259,8 @@ export type ReplayProvenance = {
 export type AgentReplayEnvelope = {
   version: 1;
   complete: boolean;
-  provenance: null | ReplayProvenance;
+  /** Parsed from stored rows, where the field may be missing. */
+  provenance?: null | ReplayProvenance;
   items: LlmInputItem[];
 };
 export type LlmRoundResult = {
