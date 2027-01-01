@@ -57,6 +57,18 @@ test("folding and unfolding a proof never narrows the paragraphs after it", asyn
   // Materialize the paragraphs before sampling. WebKit otherwise reports the
   // offscreen content-visibility placeholder until the first fold.
   await page.locator("#section > p").last().scrollIntoViewIfNeeded();
+  // The scroll only asks for them: until WebKit renders a paragraph, its box is the placeholder.
+  await expect
+    .poll(() =>
+      page
+        .locator("#section > p")
+        .evaluateAll((paragraphs) =>
+          paragraphs.every((paragraph) =>
+            paragraph.checkVisibility({ contentVisibilityAuto: true }),
+          ),
+        ),
+    )
+    .toBe(true);
   // A web font that arrives later re-wraps the paragraphs by itself.
   await page.evaluate(async () => await globalThis.document.fonts.ready);
   await page.locator("details").evaluate((proof) => {

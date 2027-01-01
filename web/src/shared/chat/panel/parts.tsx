@@ -8,12 +8,11 @@ import { RotateCwIcon } from "#web/shared/ui/icons.tsx";
 import { OverflowFade } from "#web/shared/ui/overflow-fade.tsx";
 import { Text } from "#web/shared/ui/skeleton.tsx";
 
+import { CopyButton } from "../copy-button.tsx";
 import { useCopyFeedback } from "../copy-feedback.tsx";
 import {
   ArrowRightIcon,
-  CheckIcon,
   CloseIcon,
-  CopyIcon,
   HistoryIcon,
   NewChatIcon,
   SparklesIcon,
@@ -197,7 +196,7 @@ export const ChatEmptyView = (): JSX.Element => {
     <div className="ai-empty ai-enter">
       <h2>{title}</h2>
       {canQuotePage(docContext) && (
-        <p>Выдели текст в материале, чтобы спросить о нём: он попадет в чат цитатой.</p>
+        <p>Выдели текст в материале, чтобы спросить о нем: он попадет в чат цитатой.</p>
       )}
       {/* A suggestion is sent in place of what is in the composer, so it is offered only while that is empty. */}
       {quote === null && draft === "" && (
@@ -232,7 +231,7 @@ const AgentLinkCard = (): JSX.Element => {
   const { pathname } = useLocation();
   const url = currentMarkdownUrl(globalThis.location.origin, import.meta.env.BASE_URL, pathname);
   const linkRef = useRef<HTMLSpanElement>(null);
-  const { copyText, isCopied } = useCopyFeedback(url, "Ссылка для агента");
+  const feedback = useCopyFeedback(url, "Ссылка для агента");
 
   return (
     <section className="ai-agent">
@@ -241,25 +240,18 @@ const AgentLinkCard = (): JSX.Element => {
       </span>
       <div aria-labelledby="ai-agent-label" className="ai-agent-field" role="group">
         {/* The feedback takes the address's place: a tip over the button would be cut by the field. */}
-        <span className={isCopied ? "ai-agent-url is-done" : "ai-agent-url"} ref={linkRef}>
-          <OverflowFade title={url}>{isCopied ? "Скопировано" : url}</OverflowFade>
+        <span className={feedback.isCopied ? "ai-agent-url is-done" : "ai-agent-url"} ref={linkRef}>
+          <OverflowFade title={url}>{feedback.isCopied ? "Скопировано" : url}</OverflowFade>
         </span>
-        <button
-          aria-label={isCopied ? "Ссылка скопирована" : "Копировать ссылку"}
+        <CopyButton
+          ariaLabel="Копировать ссылку"
           className="ai-agent-copy"
-          onClick={() => {
-            void copyText(linkRef.current);
-          }}
+          copiedAnnouncement="Ссылка скопирована"
+          copiedAriaLabel="Ссылка скопирована"
+          feedback={feedback}
+          getSource={() => linkRef.current}
           title="Копировать ссылку"
-          type="button"
-        >
-          <span className={isCopied ? "ai-copy is-done" : "ai-copy"}>
-            <span className="ai-ico-swap">
-              <CopyIcon />
-              <CheckIcon />
-            </span>
-          </span>
-        </button>
+        />
       </div>
     </section>
   );

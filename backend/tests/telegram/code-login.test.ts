@@ -1,0 +1,446 @@
+import { describe, expect, mock, spyOn, test } from "bun:test";
+
+import type { FetchLike } from "../../src/types";
+
+import { verifyActiveSession } from "../../src/auth/session";
+import { mintBrowserToken, verifyBrowserToken } from "../../src/crypto";
+import { DbTelemetry, TrackedD1 } from "../../src/db";
+import { admitRunAtomic } from "../../src/quotas/admit";
+import { loadPolicy } from "../../src/quotas/policy";
+import {
+  LOGIN_CODE_RESERVE_MS,
+  LOGIN_CODE_TTL_MS,
+  purgeExpiredTelegramLoginRows,
+} from "../../src/telegram/code-repo";
+import { formatLoginNotificationHtml } from "../../src/telegram/login-notify";
+import { handleTelegramCodeLogin } from "../../src/telegram/login-route";
+import { deriveWebhookSecret } from "../../src/telegram/webhook-auth";
+import { SqliteD1Shim } from "../support/d1";
+import { makeTestEnv } from "../support/env";
+import { codeLoginRequest, giveCode, noopFetch } from "../support/telegram-login";
+
+void mock.module("cloudflare:workers", () => ({
+  DurableObject: class {
+    constructor(
+      readonly ctx: unknown,
+      readonly env: unknown,
+    ) {}
+  },
+}));
+void mock.module("cloudflare:sockets", () => ({ connect: mock() }));
+const { default: worker } = await import("../../src/index");
+
+function parseInitJson(init: RequestInit | undefined): Record<string, unknown> {
+  return JSON.parse(typeof init?.body === "string" ? init.body : "{}") as Record<string, unknown>;
+}
+
+describe("Telegram code login", () => {
+  test("rejects malformed codes without any D1 write and enforces TTL boundary", async () => {
+    const shim = new SqliteD1Shim();
+    const env = makeTestEnv(shim.asD1());
+    const browser = await mintBrowserToken(env.BROWSER_TOKEN_SECRET);
+
+    for (const badCode of ["", "12345", "1234567", "123 456", "abcdef", 123_456, null, undefined]) {
+      const telemetry = new DbTelemetry();
+      const db = new TrackedD1(shim.asD1(), telemetry);
+      const res = await handleTelegramCodeLogin({
+        env,
+        db,
+        request: codeLoginRequest(browser.browserToken),
+        body: { code: badCode },
+      });
+      expect(res.status).toBe(400);
+      expect(res.body.code).toBe("invalid_login_code");
+      expect(telemetry.snapshot().rows_written).toBe(0);
+      expect(telemetry.snapshot().db_calls).toBe(0);
+    }
+
+    const db = new TrackedD1(shim.asD1());
+    const issuedAt = 1_700_000_000_000;
+    await giveCode(db, env.ALLOWANCE_JWT_SECRET, {
+      telegramId: 42,
+      telegramName: "Алиса",
+      nowMs: issuedAt,
+      generateCode: () => "007123",
+    });
+
+    // Exact TTL expiry boundary: expires_at === issuedAt + 5 min is rejected.
+    const expired = await handleTelegramCodeLogin(
+      {
+        env,
+        db,
+        request: codeLoginRequest(browser.browserToken),
+        body: { code: "007123" },
+      },
+      { nowMs: issuedAt + LOGIN_CODE_TTL_MS },
+    );
+    expect(expired.status).toBe(401);
+    expect(expired.body.code).toBe("invalid_login_code");
+
+    // 1 ms before expiry succeeds.
+    await giveCode(db, env.ALLOWANCE_JWT_SECRET, {
+      telegramId: 42,
+      telegramName: "Алиса",
+      nowMs: issuedAt,
+      generateCode: () => "007124",
+    });
+    const ok = await handleTelegramCodeLogin(
+      {
+        env,
+        db,
+        request: codeLoginRequest(browser.browserToken),
+        body: { code: "007124" },
+      },
+      {
+        nowMs: issuedAt + LOGIN_CODE_TTL_MS - 1,
+        fetchImpl: async () => {
+          await Promise.resolve();
+          return Response.json({ ok: true, result: {} });
+        },
+      },
+    );
+    expect(ok.status).toBe(200);
+    expect(ok.body.user).toEqual({ id: 42, name: "Алиса" });
+  });
+
+  test.each([undefined, "forged.signature_of_another_secret"])(
+    "gives a browser without a valid token its own one after a right code (%p)",
+    async (sent) => {
+      const shim = new SqliteD1Shim();
+      const db = new TrackedD1(shim.asD1());
+      const env = makeTestEnv(shim.asD1());
+      await giveCode(db, env.ALLOWANCE_JWT_SECRET, {
+        telegramId: 77,
+        telegramName: "Борис",
+        nowMs: Date.now(),
+        generateCode: () => "482915",
+      });
+      const submit = async (code: string) =>
+        await handleTelegramCodeLogin(
+          { env, db, request: codeLoginRequest(sent), body: { code } },
+          { fetchImpl: noopFetch },
+        );
+
+      const wrong = await submit("111111");
+      expect(wrong.status).toBe(401);
+      expect(wrong.body.browserToken).toBeUndefined();
+
+      const right = await submit("482915");
+      expect(right.status).toBe(200);
+      const token = String(right.body.browserToken);
+      const browser = await verifyBrowserToken(env.BROWSER_TOKEN_SECRET, token);
+      expect(browser).not.toBeNull();
+      expect(
+        await verifyActiveSession(env, String(right.body.sessionToken), browser?.browserId ?? ""),
+      ).toMatchObject({ telegramId: 77 });
+    },
+  );
+
+  test("consumes a code atomically across parallel requests and rejects reuse with 401", async () => {
+    const shim = new SqliteD1Shim();
+    const db = new TrackedD1(shim.asD1());
+    const env = makeTestEnv(shim.asD1());
+    const browserA = await mintBrowserToken(env.BROWSER_TOKEN_SECRET);
+    const browserB = await mintBrowserToken(env.BROWSER_TOKEN_SECRET);
+    const now = 1_700_000_000_000;
+
+    await giveCode(db, env.ALLOWANCE_JWT_SECRET, {
+      telegramId: 77,
+      telegramName: "Борис",
+      nowMs: now,
+      generateCode: () => "482915",
+    });
+
+    const [first, second] = await Promise.all([
+      handleTelegramCodeLogin(
+        { env, db, request: codeLoginRequest(browserA.browserToken), body: { code: "482915" } },
+        { nowMs: now + 1000, fetchImpl: noopFetch },
+      ),
+      handleTelegramCodeLogin(
+        { env, db, request: codeLoginRequest(browserB.browserToken), body: { code: "482915" } },
+        { nowMs: now + 1000, fetchImpl: noopFetch },
+      ),
+    ]);
+    const statuses = [first.status, second.status].toSorted((a, b) => a - b);
+    expect(statuses).toEqual([200, 401]);
+
+    // A later reuse also returns 401 invalid_login_code.
+    const reuse = await handleTelegramCodeLogin(
+      { env, db, request: codeLoginRequest(browserA.browserToken), body: { code: "482915" } },
+      { nowMs: now + 2000, fetchImpl: noopFetch },
+    );
+    expect(reuse.status).toBe(401);
+    expect(reuse.body.code).toBe("invalid_login_code");
+
+    // The used number is not handed to another account while the first message can still be tried,
+    // even after the code has expired: a slow request with it must not open the other account.
+    const queue = ["482915", "482916"];
+    const other = await giveCode(db, env.ALLOWANCE_JWT_SECRET, {
+      telegramId: 78,
+      telegramName: "Вера",
+      nowMs: now + LOGIN_CODE_TTL_MS,
+      generateCode: () => queue.shift() ?? "000000",
+    });
+    expect(other).toBe("482916");
+  });
+
+  test("a failure while preparing the session leaves the code usable", async () => {
+    const shim = new SqliteD1Shim();
+    const db = new TrackedD1(shim.asD1());
+    const env = makeTestEnv(shim.asD1());
+    const browser = await mintBrowserToken(env.BROWSER_TOKEN_SECRET);
+    await giveCode(db, env.ALLOWANCE_JWT_SECRET, {
+      telegramId: 77,
+      telegramName: "Борис",
+      nowMs: Date.now(),
+      generateCode: () => "482915",
+    });
+    const login = async () =>
+      await handleTelegramCodeLogin(
+        { env, db, request: codeLoginRequest(browser.browserToken), body: { code: "482915" } },
+        { fetchImpl: noopFetch },
+      );
+
+    shim.sqlite.run("ALTER TABLE telegram_account_tiers RENAME TO broken");
+    await expect(login()).rejects.toThrow();
+    shim.sqlite.run("ALTER TABLE broken RENAME TO telegram_account_tiers");
+    expect((await login()).status).toBe(200);
+    expect((await login()).status).toBe(401);
+  });
+
+  test("migrates guest threads/runs and sends notification via defer without failing on delivery error", async () => {
+    const shim = new SqliteD1Shim();
+    const db = new TrackedD1(shim.asD1());
+    const env = makeTestEnv(shim.asD1());
+    const now = Date.UTC(2026, 11, 29, 15, 12); // 29 декабря, 18:12 МСК
+    const browser = await mintBrowserToken(env.BROWSER_TOKEN_SECRET);
+
+    await db.run(
+      db
+        .prepare(
+          "INSERT INTO telegram_account_tiers (telegram_id, tier, note, added_at) VALUES (888123, 'student', 'roster', ?)",
+        )
+        .bind(now),
+    );
+    const policy = await loadPolicy(db);
+    const guest = await admitRunAtomic(db, policy, {
+      env,
+      axes: {
+        tier: "guest",
+        telegramId: null,
+        browserId: browser.browserId,
+        ipAddress: "198.51.100.5",
+        fingerprint: "fp_code",
+      },
+      clientRequestId: "guest-req-1",
+      payloadHash: "hash-code-1",
+      threadId: null,
+      course: "algebra",
+      docId: "01_sep01",
+      questionText: "Что такое группа?",
+      quote: null,
+      nowMs: now,
+    });
+    expect(guest.kind).toBe("admitted");
+    if (guest.kind !== "admitted") {
+      throw new Error("Expected admitted");
+    }
+
+    await giveCode(db, env.ALLOWANCE_JWT_SECRET, {
+      telegramId: 888_123,
+      telegramName: "Мария Соколова",
+      nowMs: now,
+      generateCode: () => "654321",
+    });
+
+    const deferred: Promise<unknown>[] = [];
+    const notifications: Record<string, unknown>[] = [];
+    const failingNotify: FetchLike = async (_input, init) => {
+      await Promise.resolve();
+      notifications.push(parseInitJson(init));
+      throw new Error(
+        "Network failure https://api.telegram.org/bot123456:test_bot_token/sendMessage",
+      );
+    };
+
+    const res = await handleTelegramCodeLogin(
+      {
+        env,
+        db,
+        request: codeLoginRequest(browser.browserToken),
+        body: { code: "654321" },
+      },
+      {
+        nowMs: now + 5000,
+        fetchImpl: failingNotify,
+        defer: (work) => {
+          deferred.push(work);
+        },
+      },
+    );
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({
+      browserToken: browser.browserToken,
+      tier: "student",
+      user: { id: 888_123, name: "Мария Соколова" },
+    });
+    expect(deferred).toHaveLength(1);
+    await Promise.all(deferred);
+    expect(notifications).toHaveLength(1);
+    expect(notifications[0]).toMatchObject({
+      chat_id: 888_123,
+      parse_mode: "HTML",
+      text: "Выполнен вход на hse.nalinor.dev\n29 декабря, 18:12 МСК. Chrome, Windows\nIP: <code>198.51.100.10</code>",
+    });
+    expect(notifications[0]?.reply_markup).toBeUndefined();
+
+    // Thread and active run are migrated to the Telegram account.
+    expect(
+      shim.sqlite
+        .query("SELECT telegram_id, browser_id FROM chat_threads WHERE id = ?")
+        .get(guest.threadId),
+    ).toEqual({ telegram_id: 888_123, browser_id: null });
+    expect(
+      shim.sqlite.query("SELECT owner_key FROM usage_runs WHERE id = ?").get(guest.runId),
+    ).toEqual({ owner_key: "tg:888123" });
+  });
+
+  test("formats notification without unknown device parts and escapes HTML", () => {
+    const ts = Date.UTC(2026, 11, 29, 15, 12);
+    expect(formatLoginNotificationHtml(ts, { ip: null, userAgent: null })).toBe(
+      "Выполнен вход на hse.nalinor.dev\n29 декабря, 18:12 МСК",
+    );
+    expect(
+      formatLoginNotificationHtml(ts, { ip: "2001:db8::1", userAgent: "CustomAgent/1.0" }),
+    ).toBe("Выполнен вход на hse.nalinor.dev\n29 декабря, 18:12 МСК\nIP: <code>2001:db8::1</code>");
+    expect(
+      formatLoginNotificationHtml(ts, {
+        ip: null,
+        userAgent:
+          "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 Version/17.5 Mobile/15E148 Safari/604.1",
+      }),
+    ).toBe("Выполнен вход на hse.nalinor.dev\n29 декабря, 18:12 МСК. Safari, iOS");
+  });
+
+  test("daily cleanup deletes expired rows and preserves active ones", async () => {
+    const shim = new SqliteD1Shim();
+    const db = new TrackedD1(shim.asD1());
+    const now = 1_700_000_000_000;
+
+    shim.sqlite
+      .query(
+        "INSERT INTO telegram_login_codes (code_hash, telegram_id, telegram_name, created_at, expires_at) VALUES ('old', 1, 'A', ?, ?), ('reserved', 2, 'B', ?, ?)",
+      )
+      .run(0, now - LOGIN_CODE_RESERVE_MS, 0, now - LOGIN_CODE_RESERVE_MS + 1);
+    shim.sqlite
+      .query(
+        "INSERT INTO telegram_code_accounts (telegram_id, last_message_id, claim_code_hash, count, window_expires_at) VALUES (1, 1, 'a', 1, ?), (2, 1, 'b', 1, ?)",
+      )
+      .run(now - 48 * 3_600_000, now - 24 * 3_600_000);
+
+    await purgeExpiredTelegramLoginRows(db, now);
+
+    expect(shim.sqlite.query("SELECT code_hash FROM telegram_login_codes").all()).toEqual([
+      { code_hash: "reserved" },
+    ]);
+    expect(shim.sqlite.query("SELECT telegram_id FROM telegram_code_accounts").all()).toEqual([
+      { telegram_id: 2 },
+    ]);
+  });
+
+  test("never logs codes, bot tokens, message texts, or names across HTTP routes", async () => {
+    const shim = new SqliteD1Shim();
+    const env = makeTestEnv(shim.asD1());
+    const botToken = env.TELEGRAM_BOT_TOKEN ?? "";
+    const secret = await deriveWebhookSecret(botToken);
+    const browser = await mintBrowserToken(env.BROWSER_TOKEN_SECRET);
+
+    const logs: string[] = [];
+    const spies = [
+      spyOn(console, "log").mockImplementation((...args: unknown[]) => {
+        logs.push(args.map(String).join(" "));
+      }),
+      spyOn(console, "warn").mockImplementation((...args: unknown[]) => {
+        logs.push(args.map(String).join(" "));
+      }),
+      spyOn(console, "error").mockImplementation((...args: unknown[]) => {
+        logs.push(args.map(String).join(" "));
+      }),
+    ];
+    const fetchSpy = spyOn(globalThis, "fetch").mockImplementation((async () => {
+      await Promise.resolve();
+      throw new Error(`Fetch failed for https://api.telegram.org/bot${botToken}/sendMessage`);
+    }) as unknown as typeof fetch);
+
+    const pending: Promise<unknown>[] = [];
+    const ctx = {
+      waitUntil: (promise: Promise<unknown>) => {
+        pending.push(promise);
+      },
+      passThroughOnException: () => undefined,
+    } as unknown as ExecutionContext;
+
+    try {
+      await worker.fetch(
+        new Request("https://hse-api.nalinor.dev/v1/telegram/webhook", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            // eslint-disable-next-line sonarjs/no-hardcoded-ip -- Telegram webhook IPv4 test address inside 149.154.160.0/20
+            "CF-Connecting-IP": "149.154.160.10",
+            "X-Telegram-Bot-Api-Secret-Token": secret,
+          },
+          body: JSON.stringify({
+            update_id: 99,
+            message: {
+              message_id: 1,
+              chat: { id: 321, type: "private" },
+              from: { id: 321, is_bot: false, first_name: "SecretNameXYZ" },
+              text: "/start secret_payload_abc",
+            },
+          }),
+        }),
+        env,
+        ctx,
+      );
+
+      await giveCode(new TrackedD1(shim.asD1()), env.ALLOWANCE_JWT_SECRET, {
+        telegramId: 321,
+        telegramName: "SecretNameXYZ",
+        nowMs: Date.now(),
+        generateCode: () => "739104",
+      });
+      await worker.fetch(
+        new Request("https://hse-api.nalinor.dev/v1/auth/telegram-code", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Browser-Token": browser.browserToken,
+            "CF-Connecting-IP": "198.51.100.1",
+          },
+          body: JSON.stringify({ code: "739104" }),
+        }),
+        env,
+        ctx,
+      );
+      await Promise.all(pending);
+    } finally {
+      fetchSpy.mockRestore();
+      for (const spy of spies) {
+        spy.mockRestore();
+      }
+    }
+
+    const joined = logs.join("\n");
+    for (const sensitive of [
+      botToken,
+      "test_bot_token",
+      "739104",
+      "SecretNameXYZ",
+      "secret_payload_abc",
+      "api.telegram.org/bot",
+    ]) {
+      expect(joined).not.toContain(sensitive);
+    }
+  });
+});

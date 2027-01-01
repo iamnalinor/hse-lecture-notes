@@ -244,6 +244,44 @@ test.describe("first frames with the app modules held", () => {
   });
 });
 
+test.describe("the chat opened before the app starts", () => {
+  test.use({ serviceWorkers: "block" });
+
+  test("stays in place while React takes it over", async ({ page }) => {
+    // A width the reader chose earlier: the panel must open with it, not take it later.
+    await page.addInitScript(() => {
+      globalThis.localStorage.setItem("hse_chat_width", "560px");
+    });
+    const release = await holdEntry(page);
+    try {
+      await page.goto("./", { waitUntil: "commit" });
+      await page.getByTitle("Чат с ИИ").click();
+      const panel = page.locator("#ai-panel");
+      await expect(panel).toBeVisible();
+      await expect(panel).toHaveCSS("width", "560px");
+      await panel.evaluate(async (node) => {
+        await Promise.all(node.getAnimations().map((animation) => animation.finished));
+        const { left } = node.getBoundingClientRect();
+        const root = globalThis.document.documentElement;
+        const sample = (): void => {
+          const current = globalThis.document.querySelector("#ai-panel");
+          if (current === null || Math.abs(current.getBoundingClientRect().left - left) > 1) {
+            root.dataset["testChatMoved"] = "";
+          }
+          globalThis.requestAnimationFrame(sample);
+        };
+        sample();
+      });
+      release();
+      await expect(page.getByRole("textbox", { name: "Сообщение в чат" })).toBeVisible();
+      await expect(panel).toHaveCount(1);
+      await expect(page.locator("html")).not.toHaveAttribute("data-test-chat-moved", "");
+    } finally {
+      release();
+    }
+  });
+});
+
 test("the service worker serves the catalog entry HTML on reload", async ({ page }) => {
   await page.goto(CATALOG);
   await page.waitForFunction(() => navigator.serviceWorker.controller !== null);

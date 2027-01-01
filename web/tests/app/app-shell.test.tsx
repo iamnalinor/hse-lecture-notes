@@ -16,6 +16,42 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
+it("starts the page with a hidden link to its Markdown, which follows the navigation", async () => {
+  const router = createMemoryRouter(
+    [
+      {
+        element: <AppShell />,
+        children: [
+          { path: "/", element: <h1>home</h1> },
+          { path: "/legal/:docId/", element: <h1>document</h1> },
+          { path: "/grades/", element: <h1>grades</h1> },
+        ],
+      },
+    ],
+    { initialEntries: ["/legal/popatkus/"] },
+  );
+  const view = render(
+    <QueryClientProvider client={new QueryClient()}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+  const hint = () => view.container.querySelector("main")?.firstElementChild;
+  expect(hint()).toHaveClass("sr-only");
+  expect(hint()).toHaveTextContent(
+    /^ИИ-агентам лучше читать.* в Markdown.*: \/legal\/popatkus\.md$/u,
+  );
+  const link = view.getByRole("link", {
+    name: /Эта страница: \/legal\/popatkus\.md$/u,
+  });
+  expect(link).toHaveAttribute("href", "/legal/popatkus.md");
+  expect(link).toHaveAttribute("tabindex", "-1");
+
+  await act(() => router.navigate("/grades/"));
+  expect(hint()).toHaveTextContent(/^Как получить оценки студента через API.*: \/grades\.md$/u);
+  await act(() => router.navigate("/"));
+  expect(hint()).toHaveTextContent(/^На сайте есть конспекты.*: \/index\.md.*: \/grades\.md$/u);
+});
+
 it("does not fade in the entry page, which is already on screen, but fades in the next one", async () => {
   const router = createMemoryRouter(
     [

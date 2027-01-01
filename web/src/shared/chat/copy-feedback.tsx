@@ -2,7 +2,12 @@ import { useEffect, useRef, useState } from "react";
 
 import { alertCopyFailure, selectCopyText, writeClipboard } from "#web/api/write-clipboard.ts";
 
-export const useCopyFeedback = (text: string, resource: string) => {
+export type CopyFeedback = {
+  readonly copyText: (source?: HTMLElement | null, shownText?: string) => Promise<void>;
+  readonly isCopied: boolean;
+};
+
+export const useCopyFeedback = (text: string, resource: string): CopyFeedback => {
   const [state, setState] = useState({ text, isCopied: false });
   if (state.text !== text) {
     setState({ text, isCopied: false });

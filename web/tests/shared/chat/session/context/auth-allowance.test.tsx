@@ -20,6 +20,7 @@ import { forgetDraftsInMemory } from "#web/shared/chat/session/draft-storage.ts"
 import { makeAssistantMsg, makeUserMsg } from "#web/shared/chat/stream/helpers.ts";
 
 import { seedChatAuth } from "../../../../support/chat-auth.ts";
+import { sessionTokens } from "../../../../support/session-tokens.ts";
 
 const { allowance, chatWrapper, mockLogin, mount, noHistory, refuseLatestSend, thread } =
   await vi.hoisted(async () => await import("../../../../support/chat-session.tsx"));
@@ -459,6 +460,67 @@ it("sends a guest's question with an explicit null session", async () => {
   });
 });
 
+it("keeps checking the browser after the login token is renewed by another tab", async () => {
+  const tokens = sessionTokens();
+  const account = { tier: "default", user: { id: 1, name: "Albert" } } as const;
+  vi.mocked(loginViaTelegram).mockImplementationOnce(() => {
+    seedChatAuth({ ...account, sessionToken: tokens.original });
+    return Promise.resolve(account);
+  });
+  const checking = Promise.withResolvers<typeof allowance>();
+  vi.mocked(ensureChatAllowance).mockReturnValueOnce(checking.promise);
+  const chat = mount();
+  act(() => {
+    chat.current.toggle();
+  });
+  await waitFor(() => {
+    expect(chat.current.isLoginBusy).toBe(false);
+  });
+  let login: Promise<void> | undefined;
+  await act(async () => {
+    login = chat.current.login();
+    await Promise.resolve();
+  });
+  act(() => {
+    seedChatAuth({ sessionToken: tokens.renewed });
+    globalThis.dispatchEvent(new StorageEvent("storage", { key: "hse_chat_auth" }));
+  });
+  expect(chat.current.checkingLogin).toBe(true);
+  expect(vi.mocked(ensureChatAllowance).mock.calls[0]?.[1]?.signal?.aborted).toBe(false);
+  await act(async () => {
+    checking.reject(new Error("offline"));
+    await login;
+  });
+  expect(chat.current.verificationError).toContain("offline");
+});
+
+it("keeps a login running when another tab renews the current session", async () => {
+  const tokens = sessionTokens();
+  const user = { id: 1, name: "Albert" };
+  seedChatAuth({ sessionToken: tokens.original, tier: "default", user });
+  const pending = Promise.withResolvers<never>();
+  vi.mocked(loginViaTelegram).mockReturnValueOnce(pending.promise);
+  const chat = mount();
+  act(() => {
+    chat.current.toggle();
+  });
+  let login: Promise<void> | undefined;
+  act(() => {
+    login = chat.current.switchAccount();
+  });
+  act(() => {
+    seedChatAuth({ sessionToken: tokens.renewed, tier: "default", user });
+    globalThis.dispatchEvent(new StorageEvent("storage", { key: "hse_chat_auth" }));
+  });
+  expect(chat.current.isLoginBusy).toBe(true);
+  expect(vi.mocked(loginViaTelegram).mock.calls[0]?.[1]?.aborted).toBe(false);
+  await act(async () => {
+    pending.reject(new Error("offline"));
+    await login;
+  });
+  expect(chat.current.loginError).toContain("offline");
+});
+
 it("releases login on a session change and ignores the old attempt during a new login", async () => {
   const first = Promise.withResolvers<never>();
   const second = Promise.withResolvers<never>();
@@ -545,8 +607,8 @@ it("does not send an old draft using credentials another tab already replaced", 
 });
 
 it.each([
-  ["blocked", "CSP"],
   ["popup_blocked", "Разреши всплывающие окна"],
+  ["activation_expired", "Нажми еще раз"],
   ["timeout", "3 минуты"],
   ["missing_token", "не вернул токен"],
 ] as const)("unlocks login and explains the Telegram failure: %s", async (reason, detail) => {

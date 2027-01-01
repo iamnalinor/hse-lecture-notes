@@ -26,7 +26,7 @@ const view = () =>
       <ChatEmptyView />
     </MemoryRouter>,
   );
-const HINT = "Выдели текст в материале, чтобы спросить о нём: он попадет в чат цитатой.";
+const HINT = "Выдели текст в материале, чтобы спросить о нем: он попадет в чат цитатой.";
 const suggestions = () => document.querySelectorAll(".ai-sugg button");
 
 it("tells that selected text goes into the chat as a quote", () => {

@@ -9,7 +9,7 @@ deep links (`/algebra/04_sep23_determinant_properties/`) work properly:
   their rendered text and formulas for clients that do not run scripts.
 
 The same list of pages becomes `sitemap.xml` and `llms.txt` (with `robots.txt` beside them), and every
-page gets its Markdown at `<path>.md`. Dates come from git: the first and the last commit of a page's
+page gets its Markdown at `<path>.md` and again at `<path>/index.md`, where agents look for it. Dates come from git: the first and the last commit of a page's
 source (a shallow clone has no history, then the pages carry no dates rather than wrong ones).
 */
 import { fileURLToPath } from "node:url";
@@ -21,11 +21,12 @@ import {
   escapeHtml,
   fallbackBody,
   headTags,
+  hubMarkdown,
   type LlmsSection,
   llmsTxt,
-  markdownUrl,
+  markdownComment,
+  markdownList,
   pageTitle,
-  pageUrl,
   robotsTxt,
   SITE_DESCRIPTION,
   SITE_KEYWORDS,
@@ -51,7 +52,7 @@ import {
 
 const dist = new URL("../dist/", import.meta.url);
 const repo = new URL("../../", import.meta.url);
-const imageBase = process.env["PREVIEW_URL"];
+const deployBase = process.env["PREVIEW_URL"];
 
 const git = (...args: string[]): string =>
   Bun.spawnSync(["git", ...args], { cwd: fileURLToPath(repo) }).stdout.toString();
@@ -149,17 +150,18 @@ const render = async (
   const steps: [RegExp | string, (open: string, close: string) => string][] = [
     ['<html lang="ru">', () => `<html lang="ru"${prerenderRoute}>`],
     ['<template id="entry-panels"></template>', () => (markup === undefined ? "" : entryMarkup)],
+    ["<head>", () => `<head>\n    ${markdownComment(page.route, deployBase)}`],
     [TITLE, () => `<title>${fullTitle}</title>`],
     [DESCRIPTION, (open, close) => `${open}${text}${close}`],
     [OG_DESCRIPTION, (open, close) => `${open}${text}${close}`],
     [OG_TITLE, (open, close) => `${open}${isHome ? SITE_NAME : title}${close}`],
-    ["</head>", () => `  ${headTags(page, imageBase)}\n  </head>`],
+    ["</head>", () => `  ${headTags(page, deployBase)}\n  </head>`],
     [
       EMPTY_ROOT,
       () =>
         markup === undefined
-          ? `${ROOT}${fallbackBody(page, { children, neighbours })}</div>`
-          : `<div id="root" data-route="${escapeHtml(page.route)}">${markup}</div>${fallbackBody(page, { children, neighbours, linksOnly: true })}`,
+          ? `${ROOT}${fallbackBody(page, { base: deployBase, children, neighbours })}</div>`
+          : `<div id="root" data-route="${escapeHtml(page.route)}">${markup}</div>${fallbackBody(page, { base: deployBase, children, neighbours, linksOnly: true })}`,
     ],
   ];
   let html = shell;
@@ -269,27 +271,28 @@ const lectureNeighbours = (
   ...(at < lectures.length - 1 && { next: lectures[at + 1] }),
 });
 
-/** A page as Markdown: its source with front matter, or for a course page the list of its pages. */
+/** A page as Markdown: its source with front matter, or the list of the pages under it, or both. */
 const markdownOf = async (page: SitePage, children: readonly SitePage[]): Promise<string> => {
   if (page.source?.startsWith("pud/") === true) {
     // A syllabus is written as data: the build has made its Markdown.
     return await Bun.file(new URL(`data/${page.source.replace(/yaml$/u, "md")}`, dist)).text();
   }
   if (page.source !== undefined) {
-    return await Bun.file(new URL(`content/${page.source}`, repo)).text();
+    const source = await Bun.file(new URL(`content/${page.source}`, repo)).text();
+    return children.length === 0
+      ? source
+      : `${source.trimEnd()}\n\n## Страницы раздела\n\n${markdownList(children, deployBase)}\n`;
   }
-  return [
-    `# ${page.name}`,
-    "",
-    `> ${page.description}`,
-    "",
-    `Страница: ${pageUrl(page.route)}`,
-    "",
-    ...children.map(
-      (child) => `- [${child.name}](${markdownUrl(child.route)}): ${child.description}`,
-    ),
-    "",
-  ].join("\n");
+  return hubMarkdown(page, children, deployBase);
+};
+
+/** The shell of a page and its Markdown, at both addresses a client may guess. */
+const writePage = async (page: SitePage, html: string, markdown: string): Promise<void> => {
+  await Promise.all([
+    Bun.write(new URL(`${page.route}/index.html`, dist), html),
+    Bun.write(new URL(`${page.route}.md`, dist), markdown),
+    Bun.write(new URL(`${page.route}/index.md`, dist), markdown),
+  ]);
 };
 
 const extra = extraPages(await readExtraDocs(dist), sourceDates);
@@ -316,28 +319,23 @@ await Promise.all([
     await Bun.write(new URL("index.html", dist), await render(site, { children: courses }));
   })(),
   Bun.write(new URL("index.md", dist), llms),
-  // The course page comes first in its section and lists the Markdown of the rest.
+  // The course page comes first in its section and lists the Markdown of the rest; the calculator, of its courses.
   ...sections.map(async (section) => {
     const [coursePage, ...children] = section.pages;
     const lectures = children.filter((page) => page.source?.startsWith("notes/") === true);
     for (const page of section.pages) {
       const at = lectures.indexOf(page);
-      const html = await render(
-        page,
+      const under =
         page === coursePage
-          ? { children }
-          : { neighbours: at === -1 ? {} : lectureNeighbours(lectures, at) },
-      );
-      await Bun.write(new URL(`${page.route}/index.html`, dist), html);
-      await Bun.write(
-        new URL(`${page.route}.md`, dist),
-        await markdownOf(page, page === coursePage ? children : []),
-      );
+          ? children
+          : children.filter((child) => child.crumbs.at(-1)?.route === page.route);
+      const neighbours = at === -1 ? {} : lectureNeighbours(lectures, at);
+      const html = await render(page, { children: under, neighbours });
+      await writePage(page, html, await markdownOf(page, under));
     }
   }),
   ...extra.map(async (page) => {
-    await Bun.write(new URL(`${page.route}/index.html`, dist), await render(page));
-    await Bun.write(new URL(`${page.route}.md`, dist), await markdownOf(page, []));
+    await writePage(page, await render(page), await markdownOf(page, []));
   }),
   Bun.write(new URL("sitemap.xml", dist), sitemapXml([site, ...pages])),
   Bun.write(new URL("robots.txt", dist), robotsTxt()),

@@ -12,6 +12,7 @@ export function makeTestEnv(db: D1Database): Env {
     TURNSTILE_EXPECTED_HOSTNAMES: "hse.nalinor.dev,localhost",
     TELEGRAM_JWKS_URL: "https://oauth.telegram.org/.well-known/jwks.json",
     TELEGRAM_ISSUER: "https://oauth.telegram.org",
+    TELEGRAM_WEBHOOK_URL: "https://hse-api.nalinor.dev/v1/telegram/webhook",
     ALLOWANCE_JWT_SECRET: "test_allowance_secret_32_bytes_minimum_ok",
     BROWSER_TOKEN_SECRET: "test_browser_secret_32_bytes_minimum_ok",
     TURNSTILE_SECRET_KEY: "test_turnstile_secret",

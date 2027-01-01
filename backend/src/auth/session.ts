@@ -1,26 +1,23 @@
 import type { TrackedD1 } from "../db";
 import type { Env, SessionJwtPayload } from "../types";
 
-import { claimGuestThreadsStatement } from "../chat/thread-repo";
 import {
   bytesToBase64Url,
   decodeJwtUnverified,
   type JwksDocument,
-  signHs256Jwt,
   verifyBrowserToken,
   verifyHs256Jwt,
   verifyRs256JwtWithJwks,
 } from "../crypto";
 import { BROWSER_TOKEN_MESSAGE } from "../http/public-error";
 import { MAX_CHAT_BODY_BYTES } from "../http/request-json";
-import { loadPolicy } from "../quotas/policy";
-import { claimRunningGuestRunsStatement, moveRecentRunOwnerStatement } from "../quotas/usage-repo";
 import { isNonEmpty } from "../text";
+import { completeTelegramLogin, formatTelegramDisplayName, issueSession } from "./complete-login";
 import { telegramKeysFor } from "./telegram-jwks";
-import { loadAccountTier } from "./tiers";
+
+export { issueSession } from "./complete-login";
 
 const LOGIN_FAILED_MESSAGE = "Telegram не подтвердил вход. Попробуй войти еще раз.";
-const MIGRATION_IDEMPOTENCY_WINDOW_MS = 10 * 60_000;
 
 const TURNSTILE_TIMEOUT_MS = 10_000;
 
@@ -37,6 +34,9 @@ export async function resolveBrowserToken(
 }
 
 export type VerifiedSession = {
+  browserId: string;
+  loginId: string;
+  issuedAt: number;
   expiresAt: number;
   telegramId: number;
   telegramName: string;
@@ -56,6 +56,10 @@ export async function verifyActiveSession(
   if (
     payload?.typ !== "session_v2" ||
     payload.browserId !== expectedBrowserId ||
+    (payload.sid !== undefined && !isNonEmpty(payload.sid)) ||
+    !Number.isSafeInteger(payload.iat) ||
+    payload.iat < 0 ||
+    payload.iat >= payload.exp ||
     !Number.isSafeInteger(payload.exp) ||
     !Number.isSafeInteger(payload.tgId) ||
     payload.tgId <= 0 ||
@@ -65,10 +69,32 @@ export async function verifyActiveSession(
     return null;
   }
   return {
+    browserId: payload.browserId,
+    loginId: payload.sid ?? String(payload.iat),
+    issuedAt: payload.iat * 1000,
     telegramId: payload.tgId,
     telegramName: payload.tgName,
     expiresAt: payload.exp * 1000,
   };
+}
+
+export async function sessionRenewal(
+  env: Pick<Env, "ALLOWANCE_JWT_SECRET">,
+  session: null | VerifiedSession,
+  sessionTtlMs: number,
+): Promise<{ renewedSessionToken?: string }> {
+  // The token may have expired while reading D1.
+  const nowMs = Date.now();
+  if (session === null || session.expiresAt <= nowMs || nowMs - session.issuedAt < 86_400_000) {
+    return {};
+  }
+  try {
+    const { sessionToken } = await issueSession(env, session, { nowMs, sessionTtlMs });
+    return { renewedSessionToken: sessionToken };
+  } catch {
+    // A failed refresh must not hide an otherwise valid page of history.
+    return {};
+  }
 }
 
 export function policyQuestionLimit(configured: number): number {
@@ -201,11 +227,11 @@ export async function verifyTelegramIdToken(
     return null;
   }
 
-  const name = typeof claims.name === "string" ? claims.name.trim() : "";
-  const username =
-    typeof claims.preferred_username === "string" ? claims.preferred_username.trim() : "";
-  const fallbackName = isNonEmpty(username) ? username : `Пользователь ${telegramId}`;
-  const telegramName = isNonEmpty(name) ? name : fallbackName;
+  const telegramName = formatTelegramDisplayName({
+    telegramId,
+    name: typeof claims.name === "string" ? claims.name : null,
+    username: typeof claims.preferred_username === "string" ? claims.preferred_username : null,
+  });
 
   return { telegramId, telegramName, expiresAt: claims.exp * 1000 };
 }
@@ -254,56 +280,19 @@ export async function handleTelegramLogin(
     };
   }
 
-  const policy = await loadPolicy(db);
-  const tier = await loadAccountTier(db, verified.telegramId);
-
-  const exp = Math.floor((nowMs + policy.sessionTtlMs) / 1000);
-
-  const sessionToken = await signHs256Jwt(env.ALLOWANCE_JWT_SECRET, {
-    typ: "session_v2",
-    tgId: verified.telegramId,
-    tgName: verified.telegramName,
-    browserId: btCheck.browserId,
-    iat: Math.floor(nowMs / 1000),
-    exp,
-  } satisfies SessionJwtPayload);
-
-  if (verified.expiresAt <= Date.now()) {
-    return {
+  const completed = await completeTelegramLogin(
+    { env, db },
+    {
+      browser: btCheck,
+      account: verified,
+      nowMs,
+      didAcceptCredential: () => verified.expiresAt > Date.now(),
+    },
+  );
+  return (
+    completed ?? {
       status: 401,
       body: { code: "invalid_telegram_token", message: LOGIN_FAILED_MESSAGE },
-    };
-  }
-  // Claim guest threads, running requests and recent retry keys in one transaction.
-  const tgOwnerKey = `tg:${verified.telegramId}`;
-  const brOwnerKey = `br:${btCheck.browserId}`;
-  await db.batch([
-    claimGuestThreadsStatement(db, {
-      telegramId: verified.telegramId,
-      browserId: btCheck.browserId,
-      nowMs,
-    }),
-    claimRunningGuestRunsStatement(db, {
-      telegramId: verified.telegramId,
-      browserId: btCheck.browserId,
-      nowMs,
-    }),
-    moveRecentRunOwnerStatement(db, {
-      fromOwnerKey: brOwnerKey,
-      toOwnerKey: tgOwnerKey,
-      createdSince: nowMs - MIGRATION_IDEMPOTENCY_WINDOW_MS,
-      nowMs,
-    }),
-  ]);
-
-  return {
-    status: 200,
-    body: {
-      sessionToken,
-      browserToken: btCheck.browserToken,
-      tier,
-      user: { id: verified.telegramId, name: verified.telegramName },
-      expiresAt: exp * 1000,
-    },
-  };
+    }
+  );
 }

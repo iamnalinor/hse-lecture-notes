@@ -6,6 +6,7 @@ import {
   fallbackBody,
   headTags,
   llmsTxt,
+  markdownComment,
   markdownUrl,
   pageUrl,
   robotsTxt,
@@ -136,6 +137,31 @@ describe("seo", () => {
     );
   });
 
+  it("tells agents where the Markdown is at the top of the HTML, and on the home page what the site has", () => {
+    expect(markdownComment(lecture.route)).toBe(
+      "<!-- ИИ-агентам лучше читать эту и другие страницы в Markdown (адрес страницы + .md): он в разы короче HTML, а формулы в нем в LaTeX. Эта страница: https://hse.nalinor.dev/algebra/01_sep03_matrices.md -->",
+    );
+    for (const text of [markdownComment(""), fallbackBody(home)]) {
+      expect(text).toContain("На сайте есть конспекты, подготовка");
+      expect(text).toContain("https://hse.nalinor.dev/index.md");
+      expect(text).toContain("https://hse.nalinor.dev/grades.md");
+    }
+    // A PR preview sends agents to its own Markdown: production does not have it yet.
+    const base = "https://hse-preview.nalinor.dev/pr-1/";
+    for (const text of [
+      markdownComment(lecture.route, base),
+      fallbackBody(lecture, { base }),
+      fallbackBody(home, { base, children: [lecture] }),
+    ]) {
+      expect(text).toContain(`${base}algebra/01_sep03_matrices.md`);
+      expect(text).not.toContain("https://hse.nalinor.dev/algebra/01_sep03_matrices.md");
+    }
+    // The start of the list: an agent may not read hundreds of lines down to the section.
+    expect(llmsTxt("Конспекты", []).split("\n").slice(0, 7).join("\n")).toContain(
+      "https://hse.nalinor.dev/grades.md",
+    );
+  });
+
   it("hides the text fallback from browsers that run scripts", () => {
     expect(fallbackBody(home)).toContain(`<div class="${FALLBACK_CLASS}">`);
     expect(shell).toContain(`html[data-theme] .${FALLBACK_CLASS} {`);
@@ -224,6 +250,7 @@ describe("seo", () => {
       "## Алгебра\n\n- [Алгебра, лекция 1: матрицы](https://hse.nalinor.dev/algebra/01_sep03_matrices.md)",
     );
     expect(llms).toContain("https://github.com/iamnalinor/hse-lecture-notes");
+    expect(llms).toContain("`/algebra/theory/index.md`");
   });
 
   it("dates pages from git in the sitemap and structured data, and skips unknown dates", () => {

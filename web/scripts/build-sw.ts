@@ -48,7 +48,9 @@ const allFiles = async (): Promise<string[]> => {
         !file.startsWith("pdf/") &&
         !file.startsWith("og/") &&
         // Copied to the addresses of the pages by spa-fallback.ts.
-        !/^data\/pud\/.+\.md$/u.test(file),
+        !/^data\/pud\/.+\.md$/u.test(file) &&
+        // The second copy of the Markdown of a page (`<path>.md`).
+        !file.endsWith("/index.md"),
     )
     .toSorted((a, b) => a.localeCompare(b));
 };

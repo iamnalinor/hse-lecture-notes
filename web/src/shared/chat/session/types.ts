@@ -9,6 +9,8 @@ import type {
   ChatUser,
 } from "#web/domain/chat/model.ts";
 
+import type { CodeLoginDialogState } from "./use-code-login.ts";
+
 export type ChatContextValue = {
   readonly contextLimited?: boolean;
   readonly activeThreadId: null | string;
@@ -30,6 +32,11 @@ export type ChatContextValue = {
   readonly verificationError?: null | string;
   readonly isLoginBusy: boolean;
   readonly loginError: null | string;
+  readonly codeLogin?: CodeLoginDialogState | null;
+  readonly clearCodeLoginStatus?: () => void;
+  readonly closeCodeLogin?: () => void;
+  readonly retryCodeBot?: () => Promise<void>;
+  readonly submitLoginCode?: (code: string) => Promise<void>;
   readonly maxQuestionChars: number;
   readonly isOpen: boolean;
   readonly isStreaming: boolean;

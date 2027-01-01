@@ -46,14 +46,18 @@ export const useLoginResume = ({
 export const canResumeLogin = (
   {
     auth,
+    isCodeDialogOpen,
     isOpen,
   }: {
     readonly auth: ReturnType<typeof useChatAuthState>;
+    /** Sending may raise the browser check, which must not cover the accepted code. */
+    readonly isCodeDialogOpen: boolean;
     readonly isOpen: boolean;
   },
   thr: ReturnType<typeof useThreadState>,
 ): boolean =>
   isOpen &&
+  !isCodeDialogOpen &&
   auth.user !== null &&
   auth.block === null &&
   !thr.isThreadLoading &&

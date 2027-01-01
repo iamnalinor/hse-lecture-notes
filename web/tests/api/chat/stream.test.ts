@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { openChatMessageStream, type SendChatParams } from "#web/api/chat/stream.ts";
 
 import { seedChatAuth } from "../../support/chat-auth.ts";
+import { sessionTokens } from "../../support/session-tokens.ts";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -146,6 +147,49 @@ it("queues stop before meta, authenticates it once, and keeps reading until stop
     localStorage.removeItem("hse_chat_auth");
   }
 });
+
+it.each(["renewed", "nextLogin", "stopped"] as const)(
+  "retries only an unadmitted question from the same login after a late expiry (%s)",
+  async (change) => {
+    const tokens = sessionTokens();
+    const sent = { ...params, browserToken: "browser-e2e", sessionToken: tokens.original };
+    const delayed = Promise.withResolvers<Response>();
+    const post = vi
+      .fn<typeof fetch>()
+      .mockReturnValueOnce(delayed.promise)
+      .mockResolvedValueOnce(new Response(lines(meta, done)));
+    vi.stubGlobal("fetch", post);
+    seedChatAuth({ browserToken: sent.browserToken, sessionToken: tokens.original });
+    const listeners = callbacks();
+    try {
+      const active = openChatMessageStream(api, sent, listeners);
+      if (change === "stopped") {
+        active.stop();
+      }
+      seedChatAuth({ sessionToken: change === "nextLogin" ? tokens.nextLogin : tokens.renewed });
+      delayed.resolve(
+        Response.json(
+          { type: "error", code: "session_expired", message: "Истекла" },
+          { status: 401 },
+        ),
+      );
+      const shouldRetry = change === "renewed";
+      const outcome = shouldRetry ? listeners.onDone : listeners.onError;
+      await vi.waitFor(() => {
+        expect(outcome).toHaveBeenCalledOnce();
+      });
+      const expected = { ...sent, type: "send" };
+      const requests = post.mock.calls.map(
+        ([, init]) => JSON.parse(init?.body as string) as unknown,
+      );
+      expect(requests).toEqual(
+        shouldRetry ? [expected, { ...expected, sessionToken: tokens.renewed }] : [expected],
+      );
+    } finally {
+      localStorage.clear();
+    }
+  },
+);
 
 it("detaches without sending stop or delivering later callbacks", async () => {
   const { listeners, post, stream, write } = start();

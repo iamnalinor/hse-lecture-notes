@@ -5,12 +5,15 @@ import type { TurnstileHooks } from "./widgets.ts";
 import { type BrowserAccess, ensureBrowserAllowance } from "./access.ts";
 import { apiJson, isExpiredSession } from "./http.ts";
 import { accountHints } from "./response-schemas.ts";
+import { loginKey } from "./session-key.ts";
 import {
   announceLogin,
   assertSameSession,
   expireSession,
-  readStoredAuth,
+  readLoginKey,
   replaceChatAuth,
+  type StoredChatAuth,
+  storeRenewal,
 } from "./storage.ts";
 
 export type ChatAccess = BrowserAccess & {
@@ -20,14 +23,18 @@ export type ChatAccess = BrowserAccess & {
 };
 
 /** Only a verified session refusal ends a sign-in. Account lookup failures leave admission to the server. */
-const readAccount = async (access: BrowserAccess, signal?: AbortSignal) => {
+const readAccount = async (access: BrowserAccess, auth: StoredChatAuth, signal?: AbortSignal) => {
   const timeout = AbortSignal.timeout(1500);
   try {
-    const response = await apiJson("/v1/account", {
-      method: "GET",
-      headers: { "X-Allowance-Token": access.allowanceToken },
-      signal: signal === undefined ? timeout : AbortSignal.any([signal, timeout]),
-    });
+    const response = await apiJson(
+      "/v1/account",
+      {
+        method: "GET",
+        headers: { "X-Allowance-Token": access.allowanceToken },
+        signal: signal === undefined ? timeout : AbortSignal.any([signal, timeout]),
+      },
+      { auth },
+    );
     if (isExpiredSession(response)) {
       return "expired" as const;
     }
@@ -37,23 +44,28 @@ const readAccount = async (access: BrowserAccess, signal?: AbortSignal) => {
   }
 };
 
-const currentAccess = (proof: BrowserAccess, sessionToken: null | string): ChatAccess => {
-  assertSameSession(sessionToken);
-  const { user, tier, maxQuestionChars } = readStoredAuth();
+const currentAccess = (proof: BrowserAccess, auth: StoredChatAuth): ChatAccess => {
+  const { user, tier, maxQuestionChars } = auth;
   return { ...proof, user, tier, maxQuestionChars };
 };
 
+const isSameAccount = (auth: StoredChatAuth, user: ChatUser | null): boolean =>
+  (user === null) === (auth.sessionToken === null) &&
+  (auth.user === null || auth.user.id === user?.id);
+
 const saveAccount = async (
   access: ChatAccess,
-  sessionToken: null | string,
-  account: ReturnType<typeof accountHints.parse>,
+  auth: StoredChatAuth,
+  { renewedSessionToken, ...account }: ReturnType<typeof accountHints.parse>,
 ): Promise<ChatAccess> => {
-  await replaceChatAuth(sessionToken, (current) =>
+  const expectedLogin = loginKey(auth.sessionToken);
+  await storeRenewal(auth, renewedSessionToken);
+  await replaceChatAuth(expectedLogin, (current) =>
     current.allowanceToken === access.allowanceToken && current.maxQuestionChars === undefined
       ? { ...current, ...account }
       : current,
   );
-  const updated = currentAccess(access, sessionToken);
+  const updated = currentAccess(access, assertSameSession(expectedLogin));
   if (updated.tier !== access.tier || updated.user?.name !== access.user?.name) {
     announceLogin();
   }
@@ -65,23 +77,25 @@ export const ensureChatAllowance = async (
   hooks: TurnstileHooks,
   options: { readonly signal?: AbortSignal; readonly onChecking?: () => void } = {},
 ): Promise<ChatAccess> => {
-  const { sessionToken } = readStoredAuth();
+  const expectedLogin = readLoginKey();
   const proof = await ensureBrowserAllowance(hooks, options);
-  const access = currentAccess(proof, sessionToken);
+  const auth = assertSameSession(expectedLogin);
+  const access = currentAccess(proof, auth);
   if (access.maxQuestionChars !== undefined) {
     return access;
   }
-  const account = await readAccount(access, options.signal);
+  const account = await readAccount(access, auth, options.signal);
   options.signal?.throwIfAborted();
-  assertSameSession(sessionToken);
-  if (account === "expired" && sessionToken !== null) {
-    await expireSession(sessionToken);
-    // Do not silently submit the pending question as a guest.
-    throw new Error("Chat session changed");
+  if (account === "expired" && auth.sessionToken !== null) {
+    await expireSession(auth.sessionToken);
   }
-  return account === undefined ||
-    account === "expired" ||
-    (account.user === null) !== (sessionToken === null)
-    ? { ...access, maxQuestionChars: resolveQuestionLimit() }
-    : await saveAccount(access, sessionToken, account);
+  // Only an expiry of the current credential ends the login. Never fall back to a guest send.
+  if (account === undefined || account === "expired" || !isSameAccount(auth, account.user)) {
+    const current = assertSameSession(expectedLogin);
+    return {
+      ...currentAccess(proof, current),
+      maxQuestionChars: resolveQuestionLimit(current.maxQuestionChars),
+    };
+  }
+  return await saveAccount(access, auth, account);
 };

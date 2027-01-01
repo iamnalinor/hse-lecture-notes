@@ -11,6 +11,10 @@ export const TelegramSessionSchema = z.object({
   user: UserSchema,
 });
 
+export const TelegramCodeAvailabilitySchema = z.object({
+  botUsername: z.string().min(1),
+});
+
 export const degraded = z.object({
   active: z.boolean(),
   restoresAt: z.number().nullable().exactOptional(),
@@ -45,12 +49,14 @@ export const step = z.object({
 export const messageStatus = z.enum(["done", "error", "incomplete", "running", "stopped"]);
 export const suggestion = z.unknown().transform(parseChatSuggestion).default(null);
 
+const renewedSessionToken = z.string().optional().catch(undefined);
+
 export const accountHints = z
   .union([
     z.object({ tier: z.literal("guest"), user: z.null() }),
     z.object({ tier: TierSchema, user: UserSchema }),
   ])
-  .and(z.object({ maxQuestionChars: z.number().int().positive() }));
+  .and(z.object({ maxQuestionChars: z.number().int().positive(), renewedSessionToken }));
 
 // Ignore the guest account returned by older Workers: this request never sends a session.
 const allowance = z.object({
@@ -99,6 +105,7 @@ const summary = z.object({
   contextLimited: z.boolean().default(false),
 });
 export const threadResponse = z.object({
+  renewedSessionToken,
   threads: z.array(summary),
   thread: summary
     .extend({

@@ -67,12 +67,15 @@ export const mockChat = async (
     hasAllowance = true,
     isContextLimited = false,
     isEmptyThread = false,
+    sessionToken = "session-e2e",
     shouldHoldMeta = false,
     visitor: initialVisitor,
   }: {
     readonly hasAllowance?: boolean;
     readonly isContextLimited?: boolean;
     readonly isEmptyThread?: boolean;
+    /** A second tab shares the first tab's storage instead of seeding it again. */
+    readonly sessionToken?: null | string;
     readonly shouldHoldMeta?: boolean;
     readonly visitor?: "guest";
   } = {},
@@ -89,15 +92,15 @@ export const mockChat = async (
     });
   });
   await page.addInitScript(
-    ({ seedAccount, seedAllowance }) => {
-      if (!seedAccount || globalThis.top !== globalThis.self) {
+    ({ seedSession, seedAllowance }) => {
+      if (seedSession === null || globalThis.top !== globalThis.self) {
         return;
       }
       localStorage.setItem(
         "hse_chat_auth",
         JSON.stringify({
           browserToken: "browser-e2e",
-          sessionToken: "session-e2e",
+          sessionToken: seedSession,
           tier: "default",
           user: { id: 1, name: "Albert" },
           allowanceToken: seedAllowance ? "allowance-e2e" : null,
@@ -105,7 +108,7 @@ export const mockChat = async (
         }),
       );
     },
-    { seedAccount: hasAccount, seedAllowance: hasAllowance },
+    { seedSession: hasAccount ? sessionToken : null, seedAllowance: hasAllowance },
   );
   await page.route("http://127.0.0.1:8787/**", async (route) => {
     const request = route.request();

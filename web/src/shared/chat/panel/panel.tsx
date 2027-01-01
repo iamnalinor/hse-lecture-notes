@@ -38,6 +38,7 @@ const highlightTargetBlock = (target: Element): void => {
 
 type EscHandlerDeps = {
   readonly closeHistory: () => void;
+  readonly codeLoginOpen: boolean;
   readonly handleClose: () => void;
   readonly historyOpen: boolean;
   readonly isOpen: boolean;
@@ -49,6 +50,7 @@ const usePanelEscapeKey = (deps: EscHandlerDeps): void => {
     if (
       event.key !== "Escape" ||
       deps.turnstileOpen ||
+      deps.codeLoginOpen ||
       document.querySelector("dialog[open]") !== null
     ) {
       return;
@@ -227,6 +229,7 @@ export const ChatPanel = ({
     closeHistory: () => {
       setHistoryOpen(false);
     },
+    codeLoginOpen: chat.codeLogin !== null && chat.codeLogin !== undefined,
     handleClose,
     historyOpen,
     isOpen: chat.isOpen,

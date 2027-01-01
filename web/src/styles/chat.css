@@ -15,6 +15,28 @@
     transform: scale(0.6);
   }
 }
+@keyframes ai-otp-digit {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.9);
+  }
+}
+@keyframes ai-otp-shake {
+  20% {
+    transform: translateX(-6px);
+  }
+  45% {
+    transform: translateX(5px);
+  }
+  70% {
+    transform: translateX(-3px);
+  }
+}
+@keyframes ai-otp-accept {
+  40% {
+    transform: translateY(-5px) scale(1.06);
+  }
+}
 @keyframes ai-step-in {
   from {
     opacity: 0;
@@ -264,6 +286,9 @@
   cursor: pointer;
   transition: background-color 150ms ease-out;
 }
+.ai-code-bot-field .ai-agent-copy {
+  min-height: 44px;
+}
 .ai-agent-copy:hover {
   background: var(--wash);
 }
@@ -274,6 +299,156 @@
 .ai-agent-copy .ai-ico-swap svg {
   width: 18px;
   height: 18px;
+}
+
+/* Telegram code login dialog (matches build/look/login-code.html screen 3) */
+.ai-code-card h2 {
+  margin-bottom: 14px;
+}
+.ai-code-steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 12px;
+  font-size: 15px;
+  line-height: 21px;
+}
+.ai-code-steps li {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  gap: 8px;
+}
+.ai-code-steps li > span:first-child {
+  color: var(--faint);
+}
+.ai-code-bot-field {
+  /* The copy button and the borders: the card keeps its height when the name arrives. */
+  min-height: 46px;
+  margin-top: 6px;
+}
+.ai-code-bot-field .ai-agent-url {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.ai-otp {
+  position: relative;
+  margin-top: 18px;
+}
+.ai-otp input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  font-size: 16px;
+  cursor: text;
+}
+.ai-otp input:disabled {
+  cursor: default;
+}
+.ai-otp-cells {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) 8px repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.ai-otp-cell {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  height: 52px;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  background: var(--paper);
+  font-family: inherit;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  transition:
+    background-color 150ms ease-out,
+    border-color 150ms ease-out,
+    color 150ms ease-out,
+    opacity 150ms ease-out;
+}
+.ai-otp-digit {
+  animation: ai-otp-digit 140ms ease-out both;
+}
+.ai-code-otp.is-rejected .ai-otp-cells {
+  animation: ai-otp-shake 280ms ease-out;
+}
+.ai-otp-cell.is-on {
+  border-color: var(--def);
+  box-shadow: 0 0 0 1px var(--def);
+}
+.ai-code-otp.is-bad .ai-otp-cell {
+  border-color: var(--red);
+}
+.ai-code-otp.is-bad .ai-otp:focus-within .ai-otp-cell {
+  box-shadow: 0 0 0 1px var(--red);
+}
+/* An accepted code turns green in a wave from the first digit to the last. */
+.ai-code-otp.is-ok .ai-otp-cell {
+  border-color: var(--ex);
+  background: color-mix(in srgb, var(--ex) 10%, var(--paper));
+  color: var(--ex);
+  transition-delay: calc(var(--ai-otp-index) * 55ms);
+  animation: ai-otp-accept 280ms ease-out calc(var(--ai-otp-index) * 55ms);
+}
+.ai-code-otp.is-busy .ai-otp-cell {
+  opacity: 0.7;
+}
+.ai-code-msg {
+  min-height: 38px;
+  margin: 10px 0 0;
+  font-size: 13px;
+  line-height: 19px;
+  color: var(--muted);
+}
+.ai-code-otp.is-bad .ai-code-msg {
+  color: var(--red);
+}
+.ai-code-otp.is-ok .ai-code-msg {
+  color: var(--ex);
+}
+.ai-code-ok svg {
+  width: 16px;
+  height: 16px;
+  animation: ai-pop 260ms var(--ai-ease) 280ms both;
+}
+.ai-code-ok,
+.ai-code-checking {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.ai-code-retry {
+  position: relative;
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  color: var(--def);
+  cursor: pointer;
+}
+.ai-code-retry:hover {
+  text-decoration: underline;
+}
+.ai-code-retry::after {
+  content: "";
+  position: absolute;
+  inset: -13px -8px;
+}
+@media (max-width: 360px) {
+  .ai-otp-cells {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) 6px repeat(3, minmax(0, 1fr));
+    gap: 4px;
+  }
+  .ai-otp-cell {
+    height: 48px;
+    font-size: 22px;
+  }
 }
 
 .ai-msg {
@@ -1200,11 +1375,16 @@
   .ai-steps-body,
   .ai-steps-toggle svg,
   .ai-tip,
+  .ai-otp-cell,
   .ai-ico-swap > svg {
     transition: none !important;
   }
   .ai-enter,
   .ai-fade,
+  .ai-otp-digit,
+  .ai-code-otp.is-rejected .ai-otp-cells,
+  .ai-code-otp.is-ok .ai-otp-cell,
+  .ai-code-ok svg,
   .ai-step-enter,
   .ai-step-ic > *,
   .ai-step-res,

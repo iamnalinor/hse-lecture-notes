@@ -18,6 +18,7 @@ import type { ChatContextValue } from "./types.ts";
 
 import { useChatLaunch } from "../launch-store.ts";
 import { setChatOpen, useIsChatOpen } from "../open-state.ts";
+import { CodeLoginDialog } from "../panel/code-login-dialog.tsx";
 import { useChatStream } from "../stream/use-stream.ts";
 import { useRootOpenClassSync } from "../use-root-open-class.ts";
 import { buildContextValue } from "./context-value.ts";
@@ -27,6 +28,7 @@ import { useAnswerQuote } from "./use-answer-quote.ts";
 import { useComposerDrafts } from "./use-composer-drafts.ts";
 import { canResumeLogin, useLoginResume } from "./use-login-resume.ts";
 import { chatSendActions } from "./use-send-actions.ts";
+import { useShownLogin } from "./use-shown-login.ts";
 import { useSourceReturn } from "./use-source-return.ts";
 import { useChatAuthState, useTelegramAuthActions } from "./use-state.ts";
 import { useThreadState } from "./use-thread-state.ts";
@@ -43,6 +45,8 @@ type SessionProps = {
   readonly source: ReturnType<typeof useSourceReturn>;
   readonly drafts: ReturnType<typeof useComposerDrafts>;
   readonly tgAuth: ReturnType<typeof useTelegramAuthActions>;
+  /** Stays true until the code dialog has faded out. */
+  readonly isCodeDialogOpen: boolean;
   readonly turnstileHooks: TurnstileHooks;
   readonly turnstileOpen: boolean;
   readonly auth: ReturnType<typeof useChatAuthState>;
@@ -62,6 +66,7 @@ const useChatSessionValue = ({
   auth,
   docContext,
   drafts,
+  isCodeDialogOpen,
   pageKey,
   questionContext,
   source,
@@ -101,7 +106,7 @@ const useChatSessionValue = ({
   });
   useLoginResume({
     pending: drafts.migration?.resume ?? null,
-    ready: canResumeLogin({ isOpen, auth }, thr),
+    ready: canResumeLogin({ auth, isCodeDialogOpen, isOpen }, thr),
     draft,
     quote,
     activeThreadId: thr.activeThreadId,
@@ -174,23 +179,29 @@ export const ChatProvider = ({
     isOpen,
     setQuestionLimit: auth.setQuestionLimit,
   });
+  const shownLogin = useShownLogin(tgAuth.codeLogin, widgets.turnstileOpen);
   return (
-    <ChatDocSessionProvider
-      auth={auth}
-      docContext={parseDocContext(general ? "/" : location.pathname)}
-      drafts={drafts}
-      isOpen={isOpen}
-      key={owner}
-      pageKey={owner}
-      questionContext={parseDocContext(general ? "/" : source.askedFrom)}
-      setIsOpen={setIsOpen}
-      source={source}
-      tgAuth={tgAuth}
-      turnstileHooks={widgets.turnstileHooks}
-      turnstileOpen={widgets.turnstileOpen}
-    >
-      {children}
-    </ChatDocSessionProvider>
+    <>
+      <ChatDocSessionProvider
+        auth={auth}
+        docContext={parseDocContext(general ? "/" : location.pathname)}
+        drafts={drafts}
+        isCodeDialogOpen={tgAuth.codeLogin !== null || shownLogin.content !== null}
+        isOpen={isOpen}
+        key={owner}
+        pageKey={owner}
+        questionContext={parseDocContext(general ? "/" : source.askedFrom)}
+        setIsOpen={setIsOpen}
+        source={source}
+        tgAuth={tgAuth}
+        turnstileHooks={widgets.turnstileHooks}
+        turnstileOpen={widgets.turnstileOpen}
+      >
+        {children}
+      </ChatDocSessionProvider>
+      {/* Outside the keyed session: the login that replaces it must not remount the open dialog. */}
+      <CodeLoginDialog login={tgAuth} shown={shownLogin} turnstileOpen={widgets.turnstileOpen} />
+    </>
   );
 };
 

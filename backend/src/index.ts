@@ -27,6 +27,7 @@ import { readBoundedJson } from "./http/request-json";
 import { logEvent } from "./logger";
 import { scheduleVerification } from "./ops/frontend-verification";
 import { settled } from "./promises";
+import { routeTelegramEndpoints } from "./telegram/routes";
 import { isNonEmpty } from "./text";
 
 function extractSessionToken(request: Request): null | string {
@@ -209,6 +210,19 @@ export default {
         }
         const res = await handleTelegramLogin(env, database(), request, body);
         return finish(res.status, res.body);
+      }
+
+      const telegramRes = await routeTelegramEndpoints({
+        env,
+        database,
+        request,
+        pathname: url.pathname,
+        defer: (work) => {
+          ctx.waitUntil(work);
+        },
+      });
+      if (telegramRes !== null) {
+        return finish(telegramRes.status, telegramRes.body, telegramRes.headers);
       }
 
       if (url.pathname === "/v1/allowance" && request.method === "POST") {

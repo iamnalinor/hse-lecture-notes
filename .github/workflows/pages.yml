@@ -226,9 +226,11 @@ jobs:
           curl --fail --silent "${URL}sitemap.xml" | grep -q '<loc>https://hse.nalinor.dev/calculus/kr1/</loc>'
           curl --fail --silent "${URL}robots.txt" | grep -q 'Sitemap: https://hse.nalinor.dev/sitemap.xml'
           curl --fail --silent "${URL}llms.txt" | grep -q '(https://hse.nalinor.dev/algebra/theory.md)'
-          # Every page has its Markdown at <path>.md; the home page at index.md
+          # Every page has its Markdown at <path>.md and <path>/index.md; the home page at index.md
           curl --fail --silent "${URL}algebra/theory.md" | grep -q '^course: algebra'
           curl --fail --silent "${URL}calculus.md" | grep -q 'https://hse.nalinor.dev/calculus/kr1.md'
+          curl --fail --silent "${URL}algebra/index.md" | grep -q 'https://hse.nalinor.dev/algebra/theory.md'
+          curl --fail --silent "${URL}algebra/theory/index.md" | grep -q '^course: algebra'
           curl --fail --silent "${URL}index.md" | grep -q '^# Конспекты ПИ ФКН'
           # Dates from git history: a shallow checkout would leave the sitemap without lastmod
           curl --fail --silent "${URL}sitemap.xml" | grep -q '<loc>https://hse.nalinor.dev/calculus/kr1/</loc><lastmod>'

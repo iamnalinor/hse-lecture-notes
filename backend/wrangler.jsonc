@@ -56,6 +56,12 @@
       "name": "GRADES_RATE_LIMIT_PER_NETWORK",
       "namespace_id": "2070005",
       "simple": { "limit": 10, "period": 60 }
+    },
+    {
+      // POST /v1/telegram/webhook/install: idempotent deploy trigger, one counter for all callers.
+      "name": "TELEGRAM_WEBHOOK_INSTALL_RATE_LIMIT",
+      "namespace_id": "2070006",
+      "simple": { "limit": 6, "period": 60 }
     }
   ],
   "durable_objects": {
@@ -109,6 +115,7 @@
     "ALLOWED_ORIGINS": "https://hse.nalinor.dev,https://hse-preview.nalinor.dev,http://localhost:5173,http://127.0.0.1:5173",
     "TURNSTILE_EXPECTED_HOSTNAMES": "hse.nalinor.dev,hse-preview.nalinor.dev,localhost,127.0.0.1",
     "TELEGRAM_JWKS_URL": "https://oauth.telegram.org/.well-known/jwks.json",
-    "TELEGRAM_ISSUER": "https://oauth.telegram.org"
+    "TELEGRAM_ISSUER": "https://oauth.telegram.org",
+    "TELEGRAM_WEBHOOK_URL": "https://hse-api.nalinor.dev/v1/telegram/webhook"
   }
 }

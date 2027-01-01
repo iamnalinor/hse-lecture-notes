@@ -35,7 +35,8 @@ export const gradesPages = (pud: readonly PudIndexEntry[]): SitePage[] => [
     name: GRADES_TITLE,
     pdf: undefined,
     route: GRADES_SCOPE,
-    source: undefined,
+    // The page itself is a form: agents get the description of the API behind it.
+    source: "agents/grades.md",
   },
   {
     crumbs: [{ name: GRADES_TITLE, route: GRADES_SCOPE }],

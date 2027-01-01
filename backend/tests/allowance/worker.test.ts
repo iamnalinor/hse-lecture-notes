@@ -1,8 +1,9 @@
 import { expect, mock, spyOn, test } from "bun:test";
 
-import type { Env } from "../../src/types";
+import type { Env, SessionJwtPayload } from "../../src/types";
 
-import { mintBrowserToken, signHs256Jwt } from "../../src/crypto";
+import { issueSession } from "../../src/auth/session";
+import { mintBrowserToken, signHs256Jwt, verifyHs256Jwt } from "../../src/crypto";
 import { SqliteD1Shim } from "../support/d1";
 import { makeTestEnv } from "../support/env";
 import { fakeRateLimit } from "../support/rate-limit";
@@ -137,4 +138,111 @@ test("serves old pages and verifies the browser and session before reading accou
   const refused = await call(limited, "account", { headers });
   expect(refused.status).toBe(429);
   expect(refused.headers.get("Retry-After")).toBe("60");
+});
+
+const day = 86_400;
+
+test("a renewal keeps a login id, but signing in twice in the same second does not", async () => {
+  const shim = new SqliteD1Shim();
+  const env = makeTestEnv(shim.asD1());
+  const { browserId, browserToken } = await mintBrowserToken(env.BROWSER_TOKEN_SECRET);
+  const user = { browserId, telegramId: 42, telegramName: "Иван" };
+  const timing = { nowMs: Date.now() - day * 1000, sessionTtlMs: 30 * day * 1000 };
+  const first = await issueSession(env, user, timing);
+  const second = await issueSession(env, user, timing);
+  expect(second.sessionToken).not.toBe(first.sessionToken);
+  const verify = async (token: string) =>
+    await verifyHs256Jwt<SessionJwtPayload>(env.ALLOWANCE_JWT_SECRET, token);
+  const original = await verify(first.sessionToken);
+  expect(original?.sid).toBeString();
+  shim.sqlite.run(
+    "UPDATE service_config SET value_json = json_set(value_json, '$.sessionTtlMs', 172800000) WHERE key = 'policy'",
+  );
+  const response = await call(env, "thread", {
+    headers: { "X-Browser-Token": browserToken, "X-Session-Token": first.sessionToken },
+  });
+  const { renewedSessionToken } = await response.json<{ renewedSessionToken: string }>();
+  const renewed = await verify(renewedSessionToken);
+  expect(renewed?.sid).toBe(original?.sid);
+  expect(renewed?.exp).toBe(Number(renewed?.iat) + 2 * day);
+});
+
+const sessionFixture = async (env: Env) => {
+  const { browserId, browserToken } = await mintBrowserToken(env.BROWSER_TOKEN_SECRET);
+  const proof = await issue(env, { browserOnly: true, browserToken });
+  const { allowanceToken } = await proof.json<{ allowanceToken: string }>();
+  const now = Math.floor(Date.now() / 1000);
+  // The original session_v2 format has no login id.
+  const claims: SessionJwtPayload = {
+    typ: "session_v2",
+    browserId,
+    tgId: 42,
+    tgName: "Иван",
+    iat: now - day,
+    exp: now + 29 * day,
+  };
+  const headers = {
+    "X-Browser-Token": browserToken,
+    "X-Allowance-Token": allowanceToken,
+    "X-Session-Token": await signHs256Jwt(env.ALLOWANCE_JWT_SECRET, claims),
+  };
+  return { claims, headers, now };
+};
+
+test.each(["account", "thread"])(
+  "renews an old session on %s once it is a day old",
+  async (path) => {
+    const clock = spyOn(Date, "now").mockReturnValue(1_800_000_000_000);
+    try {
+      const shim = new SqliteD1Shim();
+      const env = makeTestEnv(shim.asD1());
+      const { claims, headers, now } = await sessionFixture(env);
+      shim.sqlite.run("PRAGMA query_only = ON");
+      const read = async (token: string) => {
+        const response = await call(env, path, {
+          headers: { ...headers, "X-Session-Token": token },
+        });
+        expect(response.status).toBe(200);
+        return await response.json<{ renewedSessionToken?: string }>();
+      };
+      const newer = await signHs256Jwt(env.ALLOWANCE_JWT_SECRET, {
+        ...claims,
+        iat: claims.iat + 1,
+      });
+      expect(await read(newer)).not.toHaveProperty("renewedSessionToken");
+      const renewed = await read(headers["X-Session-Token"]);
+      const token = renewed.renewedSessionToken ?? "";
+      const payload = await verifyHs256Jwt<SessionJwtPayload>(env.ALLOWANCE_JWT_SECRET, token);
+      expect(payload).toEqual({
+        ...claims,
+        iat: now,
+        exp: now + 30 * day,
+        sid: String(claims.iat),
+      });
+      expect(await read(token)).not.toHaveProperty("renewedSessionToken");
+    } finally {
+      clock.mockRestore();
+    }
+  },
+);
+
+test.each(["account", "thread"])("never renews invalid or foreign sessions on %s", async (path) => {
+  const env = makeTestEnv({} as D1Database);
+  const { claims, headers, now } = await sessionFixture(env);
+  for (const change of [
+    { exp: now },
+    { iat: undefined },
+    { iat: 1.5 },
+    { iat: -1 },
+    { sid: "" },
+    { browserId: "another-browser" },
+    { tgName: "" },
+  ]) {
+    const invalid = await signHs256Jwt(env.ALLOWANCE_JWT_SECRET, { ...claims, ...change });
+    const response = await call(env, path, { headers: { ...headers, "X-Session-Token": invalid } });
+    expect(response.status).toBe(401);
+    const data = await response.json();
+    expect(data).toMatchObject({ code: "session_expired" });
+    expect(data).not.toHaveProperty("renewedSessionToken");
+  }
 });

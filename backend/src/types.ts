@@ -28,6 +28,7 @@ export type Env = {
   GRADES_RATE_LIMIT_PER_NETWORK: RateLimit;
   RELAY_RATE_LIMIT_PER_BROWSER: RateLimit;
   RELAY_RATE_LIMIT_PER_NETWORK: RateLimit;
+  TELEGRAM_WEBHOOK_INSTALL_RATE_LIMIT: RateLimit;
 
   // Vars
   LLM_PROVIDER?: string;
@@ -38,6 +39,7 @@ export type Env = {
   TURNSTILE_EXPECTED_HOSTNAMES: string;
   TELEGRAM_JWKS_URL: string;
   TELEGRAM_ISSUER: string;
+  TELEGRAM_WEBHOOK_URL?: string;
 
   // Secrets
   OPENAI_API_KEY?: string;
@@ -149,6 +151,8 @@ export type BlockInfo = {
 
 export type SessionJwtPayload = {
   typ: "session_v2";
+  /** Stable across renewals. Tokens issued before sliding sessions have only iat. */
+  sid?: string;
   tgId: number;
   tgName: string;
   browserId: string;

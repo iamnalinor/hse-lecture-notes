@@ -10,7 +10,13 @@ import {
 } from "./allowance-rate-limit.ts";
 import { apiJson, getChatEnvConfig } from "./http.ts";
 import { parseAllowanceResponse } from "./response-schemas.ts";
-import { assertSameSession, readStoredAuth, replaceChatAuth, withChatLock } from "./storage.ts";
+import {
+  assertSameSession,
+  readLoginKey,
+  readStoredAuth,
+  replaceChatAuth,
+  withChatLock,
+} from "./storage.ts";
 import {
   getBrowserFingerprint,
   requestSilentTurnstileToken,
@@ -72,13 +78,13 @@ type AccessContext = {
   readonly refreshFor: string | undefined;
   readonly proactiveFor: string | undefined;
   readonly hooks: TurnstileHooks;
-  readonly sessionToken: null | string;
+  readonly loginKey: null | string;
   readonly signal: AbortSignal;
 };
 
 const assertAccessSession = (context: AccessContext): void => {
   if (context.scope.apiOrigin === undefined) {
-    assertSameSession(context.sessionToken);
+    assertSameSession(context.loginKey);
   }
 };
 
@@ -160,12 +166,12 @@ const refreshAllowance = async (context: AccessContext): Promise<BrowserAccess> 
         state.cachedAccess = data;
         return data;
       }
-      await replaceChatAuth(context.sessionToken, (current) => ({
+      await replaceChatAuth(context.loginKey, (current) => ({
         ...current,
         ...data,
         maxQuestionChars: undefined,
       }));
-      assertSameSession(context.sessionToken);
+      assertSameSession(context.loginKey);
       return data;
     },
     context.signal,
@@ -174,7 +180,7 @@ const refreshAllowance = async (context: AccessContext): Promise<BrowserAccess> 
 type PendingAllowance = {
   readonly controller: AbortController;
   readonly promise: Promise<BrowserAccess>;
-  readonly sessionToken: null | string;
+  readonly loginKey: null | string;
   readonly refreshFor: string | undefined;
   readonly isProactive: boolean;
   readonly consumers: Set<symbol>;
@@ -195,7 +201,7 @@ const startAllowance = (context: Omit<AccessContext, "signal">): PendingAllowanc
   return {
     controller,
     promise,
-    sessionToken: context.sessionToken,
+    loginKey: context.loginKey,
     refreshFor: context.refreshFor,
     isProactive: context.proactiveFor !== undefined && context.refreshFor === undefined,
     consumers: new Set(),
@@ -218,19 +224,19 @@ const acquireAllowance = (
   hooks: TurnstileHooks,
   options: { readonly proactiveFor?: string; readonly refreshFor?: string } = {},
 ): PendingAllowance => {
-  const sessionToken = scope.apiOrigin === undefined ? readStoredAuth().sessionToken : null;
+  const loginKey = scope.apiOrigin === undefined ? readLoginKey() : null;
   const { state } = scope;
   const isProactive = options.proactiveFor !== undefined && options.refreshFor === undefined;
   const shared = canReusePendingAllowance(state.pending, {
     isProactive,
     refreshFor: options.refreshFor,
-    sessionToken,
+    loginKey,
   })
     ? state.pending
     : startAllowance({
         scope,
         hooks,
-        sessionToken,
+        loginKey,
         refreshFor: options.refreshFor,
         proactiveFor: options.proactiveFor,
       });

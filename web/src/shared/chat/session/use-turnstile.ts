@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 
 import { getChatEnvConfig, isChatConfigured } from "#web/api/chat/client.ts";
-import { loadTelegramSdk, warmupChatWidgets } from "#web/api/chat/widgets.ts";
+import { preloadTelegramSdk, warmupChatWidgets } from "#web/api/chat/widgets.ts";
 import { captchaHooks, useIsCaptchaOpen } from "#web/shared/captcha/captcha-hooks.ts";
 
 export const useTurnstile = (isOpen: boolean) => {
@@ -11,7 +11,7 @@ export const useTurnstile = (isOpen: boolean) => {
       return;
     }
 
-    void loadTelegramSdk("preload");
+    preloadTelegramSdk();
     warmupChatWidgets(getChatEnvConfig().turnstileSiteKey, captchaHooks);
   }, [isOpen]);
   return {
