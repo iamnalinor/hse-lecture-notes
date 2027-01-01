@@ -66,6 +66,22 @@ test("a deadline keeps its last known value, and a snapshot without deadlines as
     .run(JSON.stringify({ 261: { ...group(1, null), deadlines: undefined } }));
   expect((await readSnapshot(db)).groups["261"]?.etag).toBeNull();
 });
+test("a full page without an ETag backfills a legacy snapshot once, even at the same time", async () => {
+  const { db, shim, write, events } = fixture();
+  const page = { ...group(1, "AC"), etag: null, deadlines: { 2401: generated } };
+  shim.sqlite
+    .query("UPDATE aiya_homework_snapshot SET revision=1, groups_json=?")
+    .run(JSON.stringify({ 261: { ...page, deadlines: undefined } }));
+  await write({ ...page, retrieved_at: page.retrieved_at - 1 });
+  await write({ ...page, contests: group(1, "OK").contests });
+  expect((await readSnapshot(db)).revision).toBe(1);
+  await write(page);
+  await write(page);
+  const saved = await readSnapshot(db);
+  expect(saved.groups["261"]?.deadlines).toEqual(page.deadlines);
+  expect(saved.revision).toBe(2);
+  expect(events()).toEqual([]);
+});
 test("reject ambiguous identity, corrupt markup, unknown statuses and disagreeing minutes", () => {
   for (const body of [
     html("262"),
@@ -250,6 +266,9 @@ test("corrupt snapshot keys and clocks cannot seed fabricated transitions", asyn
   const { shim, db, events } = fixture();
   for (const invalid of [
     { ...group(0, null), deadlines: { 2401: "завтра" } },
+    { ...group(0, null), deadlines: [] },
+    { ...group(0, null), deadlines: { 2401: Number.MAX_SAFE_INTEGER } },
+    { ...group(0, null), deadlines: { 2401: 8_640_000_000_000_000 } },
     { ...group(0, null), retrieved_at: -1 },
     group(0, null, "  "),
     { ...group(0, null), contests: { bad: { a: { 1: null } } } },

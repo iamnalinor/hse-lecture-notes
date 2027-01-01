@@ -42,12 +42,23 @@ function isValidStudents(students: unknown): boolean {
   );
 }
 
+// The grades API emits a four-digit year in Moscow time.
+const lastDeadline = Date.parse("9999-12-31T23:59:59.999+03:00");
+
 function isValidDeadlines(deadlines: unknown): boolean {
   return (
     deadlines === undefined ||
     (typeof deadlines === "object" &&
       deadlines !== null &&
-      Object.entries(deadlines).every(([id, at]) => isHomeworkId(id) && Number.isSafeInteger(at)))
+      !Array.isArray(deadlines) &&
+      Object.entries(deadlines).every(
+        ([id, at]) =>
+          isHomeworkId(id) &&
+          typeof at === "number" &&
+          Number.isSafeInteger(at) &&
+          at > 0 &&
+          at <= lastDeadline,
+      ))
   );
 }
 
@@ -131,9 +142,9 @@ function isNewer(key: string, old: Group | undefined, page: Group): boolean {
     });
   }
   return (
-    delta > 0 ||
-    (page.retrieved_at >= old.retrieved_at &&
-      (page.retrieved_at !== old.retrieved_at || page.etag !== old.etag))
+    page.retrieved_at > old.retrieved_at ||
+    (page.retrieved_at === old.retrieved_at &&
+      (page.etag !== old.etag || (old.deadlines === undefined && page.deadlines !== undefined)))
   );
 }
 
