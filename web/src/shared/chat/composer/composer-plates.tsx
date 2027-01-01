@@ -8,7 +8,6 @@ import {
   formatCountdown,
   formatDegradedCaption,
 } from "#web/domain/chat/model.ts";
-import { RotateCwIcon } from "#web/shared/ui/icons.tsx";
 
 import { AlertIcon, InfoIcon, TelegramIcon } from "../icons.tsx";
 import { ChatQuoteCard } from "../messages/quote-card.tsx";
@@ -94,29 +93,12 @@ const GuestLimit = ({ block }: { readonly block: ChatBlock | null }) => (
   </>
 );
 
-const TelegramLoginLabel = ({
-  failed,
-  loading,
-}: {
-  readonly failed: boolean;
-  readonly loading: boolean;
-}) => {
-  const icon = failed ? <RotateCwIcon /> : <TelegramIcon />;
-  return (
-    <>
-      {loading ? <span aria-hidden="true" className="ai-spin" /> : icon}
-      {failed ? "Повторить загрузку Telegram" : "Войти через Telegram"}
-    </>
-  );
-};
-
 export const BottomPlate = ({
   mode,
 }: {
   readonly mode: Exclude<BottomMode, "composer">;
 }): JSX.Element => {
-  const { block, clearQuote, draft, isLoginBusy, telegramLoadFailed, login, quote, tier } =
-    useChat();
+  const { block, clearQuote, draft, isLoginBusy, login, quote, tier } = useChat();
   const hasDraft = draft.trim() !== "" || quote !== null;
   const keepNote = hasDraft ? " Черновик сохранится." : "";
   const plateQuote =
@@ -158,7 +140,8 @@ export const BottomPlate = ({
             }}
             type="button"
           >
-            <TelegramLoginLabel failed={telegramLoadFailed} loading={isLoginBusy} />
+            {isLoginBusy ? <span aria-hidden="true" className="ai-spin" /> : <TelegramIcon />}
+            Войти через Telegram
           </button>
         </div>
       </div>
@@ -190,7 +173,7 @@ type CaptionProps = {
 };
 
 const AccountCaption = ({ compact }: { readonly compact: boolean }): JSX.Element | null => {
-  const { isLoginBusy, isStreaming, switchAccount, telegramLoadFailed, tier, user } = useChat();
+  const { isLoginBusy, isStreaming, switchAccount, tier, user } = useChat();
   if (tier !== "default" || user === null) {
     return null;
   }
@@ -207,20 +190,15 @@ const AccountCaption = ({ compact }: { readonly compact: boolean }): JSX.Element
         )}
         {`Ты вошел как ${user.name}. `}
         <button
+          aria-busy={isLoginBusy}
           disabled={isLoginBusy || isStreaming}
           onClick={() => {
             void switchAccount();
           }}
           type="button"
         >
-          {telegramLoadFailed ? (
-            <span className="inline-flex items-center gap-1">
-              <RotateCwIcon />
-              Повторить загрузку Telegram
-            </span>
-          ) : (
-            "Сменить аккаунт"
-          )}
+          {isLoginBusy && <span aria-hidden="true" className="ai-spin" />}
+          Сменить аккаунт
         </button>
       </span>
     </p>

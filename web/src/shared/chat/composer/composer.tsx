@@ -246,18 +246,10 @@ const VerificationStatus = () => {
   const { loginError, draftError, verificationError } = useChat();
   const accessError = loginError ?? verificationError;
   return (
-    <>
-      {typeof draftError === "string" && (
-        <p className="ai-caption" role="status">
-          {draftError}
-        </p>
-      )}
-      {typeof accessError === "string" && (
-        <p className="ai-caption" role="status">
-          {accessError}
-        </p>
-      )}
-    </>
+    <div aria-atomic="true" role="status">
+      {typeof draftError === "string" && <p className="ai-caption">{draftError}</p>}
+      {typeof accessError === "string" && <p className="ai-caption">{accessError}</p>}
+    </div>
   );
 };
 

@@ -12,12 +12,16 @@ vi.mock("@fingerprintjs/fingerprintjs", () => ({
   load: vi.fn(() => Promise.resolve({ get: () => Promise.resolve({ visitorId: "fingerprint" }) })),
 }));
 
+const telegramScript = () =>
+  document.querySelector<HTMLScriptElement>("#hse-telegram-login-script");
+
 it("opens an already loaded SDK in the click call stack", async () => {
   const auth = vi.fn((_options: unknown, done: (result: { id_token: string }) => void) => {
     done({ id_token: "signed" });
   });
   vi.stubGlobal("Telegram", { Login: { auth } });
   try {
+    expect(loadTelegramSdk("login")).toBeNull();
     const result = openTelegramLoginPopup("123");
     expect(auth).toHaveBeenCalledExactlyOnceWith(
       { client_id: "123", scope: ["profile"] },
@@ -29,17 +33,42 @@ it("opens an already loaded SDK in the click call stack", async () => {
   }
 });
 
-it("shares a pending SDK load and can retry after a network failure", async () => {
-  const first = loadTelegramSdk();
-  const second = loadTelegramSdk();
+it("detects a refused popup synchronously and restores window.open for the next click", async () => {
+  vi.useFakeTimers();
+  const open = vi.fn().mockReturnValueOnce(null).mockReturnValueOnce({});
+  const close = vi.fn();
+  const auth = vi.fn((_options: unknown, done: (result: { id_token: string }) => void) => {
+    if (globalThis.window.open("about:blank") !== null) {
+      done({ id_token: "signed" });
+    }
+  });
+  vi.stubGlobal("open", open);
+  vi.stubGlobal("Telegram", { Login: { auth, close } });
+  try {
+    const refused = openTelegramLoginPopup("123");
+    expect(globalThis.open).toBe(open);
+    await expect(refused).rejects.toMatchObject({ reason: "popup_blocked" });
+    expect(vi.getTimerCount()).toBe(0);
+    expect(close).toHaveBeenCalledOnce();
+    await expect(openTelegramLoginPopup("123")).resolves.toBe("signed");
+    expect(open).toHaveBeenCalledTimes(2);
+  } finally {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  }
+});
+
+it("shares the preload but only reports network failure to a login attempt", async () => {
+  const first = loadTelegramSdk("preload");
+  const second = loadTelegramSdk("login");
   const scripts = document.querySelectorAll("script[src*='telegram-login.js']");
   expect(scripts).toHaveLength(1);
   scripts[0]?.dispatchEvent(new Event("error"));
-  const failed = await Promise.allSettled([first, second]);
-  expect(failed.map((result) => result.status)).toEqual(["rejected", "rejected"]);
+  await expect(first).resolves.toBeUndefined();
+  await expect(second).rejects.toMatchObject({ reason: "sdk_unavailable" });
 
-  const retry = loadTelegramSdk();
-  const script = document.querySelector("#hse-telegram-login-script");
+  const retry = loadTelegramSdk("login");
+  const script = telegramScript();
   expect(script).not.toBe(scripts[0]);
   vi.stubGlobal("Telegram", {
     Login: {
@@ -55,6 +84,88 @@ it("shares a pending SDK load and can retry after a network failure", async () =
   } finally {
     vi.unstubAllGlobals();
     script?.remove();
+  }
+});
+
+it("gives a hanging preload five seconds from the click and ignores late errors", async () => {
+  vi.resetModules();
+  const { loadTelegramSdk } = await import("#web/api/chat/widgets.ts");
+  vi.useFakeTimers();
+  try {
+    const preload = loadTelegramSdk("preload");
+    const first = telegramScript();
+    vi.advanceTimersByTime(10_000);
+    const login = loadTelegramSdk("login");
+    vi.advanceTimersByTime(4999);
+    expect(telegramScript()).toBe(first);
+    vi.advanceTimersByTime(1);
+    await expect(login).rejects.toMatchObject({ reason: "sdk_unavailable" });
+    await preload;
+    expect(telegramScript()).toBeNull();
+
+    const retry = loadTelegramSdk("login");
+    const second = telegramScript();
+    expect(second?.src).not.toBe(first?.src);
+    first?.dispatchEvent(new Event("error"));
+    const shared = loadTelegramSdk("preload");
+    expect(telegramScript()).toBe(second);
+    expect(document.querySelectorAll("script[src*='telegram-login.js']")).toHaveLength(1);
+    vi.stubGlobal("Telegram", { Login: { auth: vi.fn() } });
+    second?.dispatchEvent(new Event("load"));
+    await Promise.all([retry, shared]);
+    expect(vi.getTimerCount()).toBe(0);
+  } finally {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    telegramScript()?.remove();
+  }
+});
+
+it("accepts a late load of the first Telegram script while the retry hangs", async () => {
+  vi.resetModules();
+  const { loadTelegramSdk } = await import("#web/api/chat/widgets.ts");
+  vi.useFakeTimers();
+  try {
+    const login = loadTelegramSdk("login");
+    const first = telegramScript();
+    vi.advanceTimersByTime(5000);
+    await expect(login).rejects.toMatchObject({ reason: "sdk_unavailable" });
+    const retry = loadTelegramSdk("login");
+    expect(telegramScript()).not.toBe(first);
+    vi.stubGlobal("Telegram", { Login: { auth: vi.fn() } });
+    first?.dispatchEvent(new Event("load"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(vi.getTimerCount()).toBe(0);
+    await expect(retry).resolves.toBeUndefined();
+  } finally {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    telegramScript()?.remove();
+  }
+});
+
+it("cancels the login wait without timing out the shared preload", async () => {
+  vi.resetModules();
+  const { loadTelegramSdk } = await import("#web/api/chat/widgets.ts");
+  vi.useFakeTimers();
+  try {
+    const preload = loadTelegramSdk("preload");
+    const script = telegramScript();
+    const controller = new AbortController();
+    const login = loadTelegramSdk("login", controller.signal);
+    controller.abort();
+    await expect(login).rejects.toMatchObject({ name: "TelegramLoginCancelled" });
+    expect(vi.getTimerCount()).toBe(0);
+    vi.advanceTimersByTime(6000);
+    expect(telegramScript()).toBe(script);
+    vi.stubGlobal("Telegram", { Login: { auth: vi.fn() } });
+    script?.dispatchEvent(new Event("load"));
+    await preload;
+    expect(loadTelegramSdk("login")).toBeNull();
+  } finally {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    telegramScript()?.remove();
   }
 });
 
@@ -208,13 +319,33 @@ it("rejects subsequent attempts immediately after CSP blocks in-app login", asyn
   }
 });
 
+it("closes an abandoned popup, but never the popup of a newer attempt", async () => {
+  const close = vi.fn();
+  vi.stubGlobal("Telegram", { Login: { auth: vi.fn(), close } });
+  const [older, newer] = [new AbortController(), new AbortController()];
+  try {
+    const first = openTelegramLoginPopup("123", { signal: older.signal });
+    const second = openTelegramLoginPopup("123", { signal: newer.signal });
+    older.abort();
+    await expect(first).rejects.toBeInstanceOf(TelegramLoginCancelled);
+    expect(close).not.toHaveBeenCalled();
+    newer.abort();
+    await expect(second).rejects.toBeInstanceOf(TelegramLoginCancelled);
+    expect(close).toHaveBeenCalledOnce();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
 it("times out when Telegram never calls back", async () => {
   vi.useFakeTimers();
-  vi.stubGlobal("Telegram", { Login: { auth: vi.fn() } });
+  const close = vi.fn();
+  vi.stubGlobal("Telegram", { Login: { auth: vi.fn(), close } });
   try {
     const pending = openTelegramLoginPopup("123");
     vi.advanceTimersByTime(180_000);
     await expect(pending).rejects.toMatchObject({ reason: "timeout" });
+    expect(close).toHaveBeenCalledOnce();
     expect(vi.getTimerCount()).toBe(0);
   } finally {
     vi.useRealTimers();

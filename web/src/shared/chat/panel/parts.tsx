@@ -103,7 +103,6 @@ const HistoryMenu = ({
 
 const LoginButton = () => {
   const chat = useChat();
-  const icon = chat.telegramLoadFailed ? <RotateCwIcon /> : <TelegramIcon />;
   return (
     <button
       aria-busy={chat.isLoginBusy}
@@ -114,8 +113,8 @@ const LoginButton = () => {
       }}
       type="button"
     >
-      {chat.isLoginBusy ? <span className="ai-spin" /> : icon}
-      {chat.telegramLoadFailed ? "Повторить загрузку Telegram" : "Войти"}
+      {chat.isLoginBusy ? <span aria-hidden="true" className="ai-spin" /> : <TelegramIcon />}
+      Войти
     </button>
   );
 };

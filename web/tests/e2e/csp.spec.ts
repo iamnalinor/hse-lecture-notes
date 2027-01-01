@@ -67,7 +67,10 @@ test.beforeEach(async ({ page }) => {
 test("home, Analytics and chat widgets load under CSP", async ({ page }) => {
   const violations = await observe(page);
   await page.route("https://oauth.telegram.org/js/telegram-login.js", async (route) => {
-    await route.fulfill({ contentType: "text/javascript", body: "window.Telegram={Login:{}}" });
+    await route.fulfill({
+      contentType: "text/javascript",
+      body: 'window.Telegram={Login:{auth(){}}}; document.body.dataset.telegramReady="true";',
+    });
   });
   await page.route("https://challenges.cloudflare.com/**", async (route) => {
     if (route.request().isNavigationRequest()) {
@@ -92,6 +95,7 @@ test("home, Analytics and chat widgets load under CSP", async ({ page }) => {
   await page.getByTitle("Чат с ИИ").click();
   await expect(page.getByRole("textbox", { name: "Сообщение в чат" })).toBeVisible();
   await Promise.all([analytics, telegram, widget]);
+  await expect(page.locator("body")).toHaveAttribute("data-telegram-ready", "true");
   await expect(page.getByRole("button", { name: "Войти", exact: true })).toBeEnabled();
   expect(violations).toEqual([]);
 });

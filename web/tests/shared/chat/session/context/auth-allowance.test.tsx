@@ -459,6 +459,44 @@ it("sends a guest's question with an explicit null session", async () => {
   });
 });
 
+it("releases login on a session change and ignores the old attempt during a new login", async () => {
+  const first = Promise.withResolvers<never>();
+  const second = Promise.withResolvers<never>();
+  vi.mocked(loginViaTelegram)
+    .mockReturnValueOnce(first.promise)
+    .mockReturnValueOnce(second.promise);
+  const chat = mount();
+  act(() => {
+    chat.current.toggle();
+  });
+  let oldLogin: Promise<void> | undefined;
+  act(() => {
+    oldLogin = chat.current.login();
+  });
+  expect(chat.current.isLoginBusy).toBe(true);
+  act(() => {
+    seedChatAuth({ sessionToken: "two", tier: "default", user: { id: 2, name: "Two" } });
+    globalThis.dispatchEvent(new StorageEvent("storage", { key: "hse_chat_auth" }));
+  });
+  expect(chat.current.isLoginBusy).toBe(false);
+  expect(vi.mocked(loginViaTelegram).mock.calls[0]?.[1]?.aborted).toBe(true);
+  let newLogin: Promise<void> | undefined;
+  act(() => {
+    newLogin = chat.current.switchAccount();
+  });
+  await act(async () => {
+    first.reject(new Error("Chat session changed"));
+    await oldLogin;
+  });
+  expect(chat.current.isLoginBusy).toBe(true);
+  expect(chat.current.loginError).toBeNull();
+  await act(async () => {
+    second.reject(new TelegramLoginCancelled());
+    await newLogin;
+  });
+  expect(chat.current.isLoginBusy).toBe(false);
+});
+
 it("discards a former account's verification after another tab switches accounts", async () => {
   const first = { sessionToken: "one", tier: "student", user: { id: 1, name: "One" } } as const;
   const second = { sessionToken: "two", tier: "extended", user: { id: 2, name: "Two" } } as const;
@@ -508,6 +546,7 @@ it("does not send an old draft using credentials another tab already replaced", 
 
 it.each([
   ["blocked", "CSP"],
+  ["popup_blocked", "Разреши всплывающие окна"],
   ["timeout", "3 минуты"],
   ["missing_token", "не вернул токен"],
 ] as const)("unlocks login and explains the Telegram failure: %s", async (reason, detail) => {

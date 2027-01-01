@@ -139,6 +139,9 @@ it("counts the trimmed question near the cached limit and warns about excess tex
 it("lets a question go while the browser is checked after login and shows a verification failure", () => {
   Object.assign(state, { checkingLogin: true, draft: "Вопрос" });
   const view = render(<ChatComposer />);
+  const status = screen.getByRole("status");
+  expect(status).toHaveAttribute("aria-atomic", "true");
+  expect(status).toBeEmptyDOMElement();
   expect(screen.queryByText(/Проверяю браузер/u)).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Отправить" }));
   expect(state.send).toHaveBeenCalledOnce();
@@ -147,8 +150,15 @@ it("lets a question go while the browser is checked after login and shows a veri
     verificationError: "Ошибка доступа к чату: HTTP 429",
   });
   view.rerender(<ChatComposer />);
-  expect(screen.getByText("Ошибка доступа к чату: HTTP 429")).toBeVisible();
-  Object.assign(state, { verificationError: null });
+  expect(status).toHaveTextContent("Ошибка доступа к чату: HTTP 429");
+  expect(status).toBeVisible();
+  Object.assign(state, { verificationError: null, draftError: "Сократи вопрос." });
+  view.rerender(<ChatComposer />);
+  expect(status).toHaveTextContent("Сократи вопрос.");
+  state.draftError = null;
+  view.rerender(<ChatComposer />);
+  expect(status).toBeEmptyDOMElement();
+  expect(screen.getByRole("status")).toBe(status);
 });
 
 /** A device whose main input is a finger (phone, tablet): `(hover: none) and (pointer: coarse)` matches. */
