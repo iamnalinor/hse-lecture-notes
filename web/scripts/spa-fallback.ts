@@ -15,14 +15,13 @@ source (a shallow clone has no history, then the pages carry no dates rather tha
 */
 import { COURSE_DOC_ORDER, type CourseDocId } from "../src/domain/course-docs.ts";
 import { type CourseId, COURSES } from "../src/domain/courses.ts";
+import { type LlmsSection, llmsTxt } from "../src/domain/llms-txt.ts";
 import { CatalogSchema } from "../src/domain/schemas.ts";
 import {
   escapeHtml,
   fallbackBody,
   headTags,
   hubMarkdown,
-  type LlmsSection,
-  llmsTxt,
   markdownComment,
   markdownList,
   pageTitle,
@@ -171,7 +170,7 @@ const renderNotFound = (): string => {
     [OG_DESCRIPTION, (open, close) => `${open}${text}${close}`],
     [OG_TITLE, (open, close) => `${open}${title}${close}`],
     ["</head>", () => '    <meta name="robots" content="noindex" />\n  </head>'],
-    [ROOT, () => `${ROOT}${fallbackBody(notFound, { isNotFound: true })}`],
+    [ROOT, () => `${ROOT}${fallbackBody(notFound, { base: deployBase, isNotFound: true })}`],
   ];
   let html = shell;
   for (const [pattern, replace] of steps) {
@@ -279,10 +278,11 @@ const sections: LlmsSection[] = [
 const pages = [...sections.flatMap((section) => section.pages), ...extra];
 await renderCards([...commonCovers(dist), ...documentCovers(pages, dist)]);
 const site: SitePage = { ...home, created: oldest(pages), modified: newest(pages) };
-const llms = llmsTxt(home.description, [
-  ...sections,
-  ...(extra.length > 0 ? [{ pages: extra, title: "Другие конспекты" }] : []),
-]);
+const llms = llmsTxt(
+  home.description,
+  [...sections, ...(extra.length > 0 ? [{ pages: extra, title: "Другие конспекты" }] : [])],
+  deployBase,
+);
 await Promise.all([
   (async () => {
     // The home page lists the course pages and legal section. Each hub lists its documents.

@@ -2,7 +2,7 @@
 The Markdown files of a page: `<route>.md`, its copy at `<route>/index.md` and, for a long page, its
 parts at `<route>/<part id>.md`. The page address keeps the full text, with a table of the parts on top.
 */
-import { markdownUrl, type SitePage } from "../src/domain/seo.ts";
+import { markdownUrl, SITE_URL, type SitePage } from "../src/domain/seo.ts";
 import {
   type GroupOf,
   type MarkdownPart,
@@ -64,12 +64,19 @@ const partMarkdown = (of: PartsOf, part: MarkdownPart): string => {
   ].join("\n\n");
 };
 
+const FIGURE = /(!\[[^\]]*\]\(|<img\b[^>]*?\ssrc=")fig\//gu;
+
+/** Sources name images relative to the page data (`fig/<name>`); the Markdown lies elsewhere and needs full addresses. */
+const withFigureUrls = (markdown: string, route: string, base = SITE_URL): string =>
+  markdown.replaceAll(FIGURE, (_, open: string) => `${open}${base}data/${route}/fig/`);
+
 /** Paths in `dist/` and texts of all Markdown files of a page. */
 export const pageMarkdownFiles = (
   page: SitePage,
-  markdown: string,
+  source: string,
   { base, groupOf }: { readonly base?: string | undefined; readonly groupOf: GroupOf },
 ): [path: string, text: string][] => {
+  const markdown = withFigureUrls(source, page.route, base);
   const parts = splitMarkdown(markdown, groupOf);
   const of = { base, page, parts };
   const text = parts.length === 0 ? markdown : withPartsTable(of, markdown);

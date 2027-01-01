@@ -121,6 +121,27 @@ describe("files of a long page", () => {
     expect(text.endsWith(section("## Приложение 1. Форма", 40_000))).toBe(true);
   });
 
+  it("give images the address of the page data, whole page and parts alike", () => {
+    const images = '![Форма](fig/a.png)\n\n<img src="fig/b.png" alt="" />\n\n[ссылка](fig/c.png)\n';
+    const url = "https://x.test/data/legal/doc/fig";
+    const written = pageMarkdownFiles(page, `${source}\n${images}`, {
+      base: "https://x.test/",
+      groupOf: legalGroup,
+    });
+    const withImages = written.filter(([, text]) => text.includes("a.png"));
+
+    expect(withImages.map(([path]) => path)).toEqual([
+      "legal/doc.md",
+      "legal/doc/index.md",
+      "legal/doc/app-1.md",
+    ]);
+    for (const [, text] of withImages) {
+      expect(text).toContain(`![Форма](${url}/a.png)`);
+      expect(text).toContain(`<img src="${url}/b.png"`);
+      expect(text).toContain("[ссылка](fig/c.png)");
+    }
+  });
+
   it("lead from a part to the next one and to the contents", () => {
     const main = files.get("legal/doc/main.md");
     const appendix = files.get("legal/doc/app-1.md");

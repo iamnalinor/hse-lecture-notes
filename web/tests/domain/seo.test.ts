@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 
+import { llmsTxt } from "#web/domain/llms-txt.ts";
 import {
   DESCRIPTION_MAX,
   FALLBACK_CLASS,
   fallbackBody,
   headTags,
-  llmsTxt,
+  hubMarkdown,
   markdownComment,
   markdownUrl,
   pageUrl,
@@ -143,6 +144,7 @@ describe("seo", () => {
     );
     for (const text of [markdownComment(""), fallbackBody(home)]) {
       expect(text).toContain("На сайте есть конспекты, подготовка");
+      expect(text).toContain("есть версия .md (адрес страницы + .md), например /legal/popatkus.md");
       expect(text).toContain("https://hse.nalinor.dev/index.md");
       expect(text).toContain("https://hse.nalinor.dev/grades.md");
     }
@@ -251,6 +253,29 @@ describe("seo", () => {
     );
     expect(llms).toContain("https://github.com/iamnalinor/hse-lecture-notes");
     expect(llms).toContain("`/algebra/theory/index.md`");
+  });
+
+  it("keeps an agent that reads a PR preview inside it", () => {
+    const base = "https://hse-preview.nalinor.dev/pr-1/";
+    const sections = [{ pages: [lecture], title: "Алгебра" }];
+    const neighbours = { next: { ...lecture, route: "algebra/02_sep09" } };
+    expect(llmsTxt("Конспекты", sections, base)).not.toContain("https://hse.nalinor.dev");
+    expect(hubMarkdown(home, [lecture], base)).not.toContain("https://hse.nalinor.dev");
+    const body = fallbackBody(lecture, { base, children: [lecture], neighbours });
+    for (const path of [
+      "llms.txt",
+      "algebra/",
+      "algebra/02_sep09/",
+      "algebra/01_sep03_matrices/",
+      "pdf/algebra_01_sep03_matrices.pdf",
+    ]) {
+      expect(body).toContain(`href="${base}${path}"`);
+    }
+    // Search engines still get the production address.
+    expect(headTags(lecture, base)).toContain(
+      '<link rel="canonical" href="https://hse.nalinor.dev/algebra/01_sep03_matrices/" />',
+    );
+    expect(headTags(lecture, base)).toContain(`href="${base}llms.txt"`);
   });
 
   it("dates pages from git in the sitemap and structured data, and skips unknown dates", () => {
